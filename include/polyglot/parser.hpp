@@ -6,10 +6,12 @@
 #include <type_traits>
 #include <utility>
 #include <algorithm>
+#include <ranges>
 #include <array>
 #include <span>
 #include <optional>
 #include <expected>
+#include <functional>
 #include <tuple>
 
 #include "error.hpp"
@@ -17,376 +19,567 @@
 #include "schema/check/structure.hpp"
 #include "schema/check/config.hpp"
 #include "schema/traits.hpp"
+#include "schema/frame_data.hpp"
 
 
 namespace polyglot
 {
-  template<typename Frame>
+  template<typename Frame, typename Callback>
   class Parser
   {
   public:
-    explicit Parser(Frame frame)
-      : m_frame(std::move(frame))
+    using ByteView = std::span<const std::uint8_t>;
+
+    static_assert(std::is_invocable_r_v<void, Callback&, const schema::FrameData<Frame>&>, "Parser: expected callback signature: void(const polyglot::schema::FrameData<Frame>&)");
+
+  public:
+    explicit Parser(Frame frame, Callback callback)
+      : m_error{}
+      , m_frame{std::move(frame)}
+      , m_data{m_frame}
+      , m_callback{std::move(callback)}
+      , m_cursor_field{}
+      , m_cursor_data{}
     {
       schema::check::validate_structure(std::type_identity<Frame>{});
       m_error = schema::check::validate_config(m_frame);
     }
 
+    Parser(const Parser&) = delete;
+    Parser& operator=(const Parser&) = delete;
+
+    Parser(Parser&&) = delete;
+    Parser& operator=(Parser&&) = delete;
+
     bool ok() const noexcept { return !m_error.has_value(); }
     std::optional<err::ID> error() const noexcept { return m_error; }
 
-    std::expected<std::size_t, err::ID> process(std::span<const std::uint8_t> data)
+    std::expected<std::size_t, err::ID> process(ByteView data)
     {
-      if (!ok())
-        return std::unexpected(err::ID::InvalidConfiguration);
-
-      auto remaining = data;
-      std::optional<err::ID> error_process;
-
-      auto process_next = [&](auto& field)
+      auto fail = [&](err::ID error) -> std::expected<std::size_t, err::ID>
       {
-        error_process = process_field(field, remaining);
+        if (error != err::ID::FrameNotReady)
+        {
+          m_cursor_field = 0;
+          m_cursor_data = 0;
+        }
 
-        return !error_process;
+        return std::unexpected(error);
       };
 
-      std::apply([&](auto&... fields)
-      {
-        (process_next(fields) && ...);
-      }, m_frame.fields);
+      std::size_t index = 0;
+      std::optional<err::ID> error;
 
-      if (error_process)
-        return std::unexpected(*error_process);
+      auto process_next = [&](auto& field) -> bool
+      {
+        if (index++ < m_cursor_field)
+          return true;
+
+        auto consumed = process_field(data.subspan(m_cursor_data), field);
+        if (!consumed)
+        {
+          error = consumed.error();
+          return false;
+        }
+
+        m_cursor_data += *consumed;
+        ++m_cursor_field;
+
+        return true;
+      };
+
+      const bool success = std::apply([&](auto&... fields) { return (process_next(fields) && ...); }, m_frame.fields);
+      if (!success)
+        return fail(*error);
+
+      if constexpr (schema::traits::position_length<Frame> != schema::traits::npos)
+      {
+        if (error = validate_length())
+          return fail(*error);
+      }
 
       if constexpr (schema::traits::position_checksum<Frame> != schema::traits::npos)
       {
-        if (auto error_checksum = validate_checksum(data))
-          return std::unexpected(*error_checksum);
+        if (error = validate_checksum(data))
+          return fail(*error);
       }
 
-      return data.size() - remaining.size();
+      if (m_cursor_data == 0)
+        return fail(err::ID::FrameInvalidSize);
+
+      const auto consumed = m_cursor_data;
+
+      m_cursor_field = 0;
+      m_cursor_data = 0;
+
+      std::invoke(m_callback, std::as_const(m_data));
+
+      return consumed;
     }
 
   private:
-    static constexpr std::size_t FrameElementsNum = std::tuple_size_v<decltype(std::declval<Frame>().fields)>;
-
-    template<typename T>
-    static consteval auto checksum_value_type()
+    struct FieldBytes
     {
-      if constexpr (schema::traits::position_checksum<T> == schema::traits::npos)
-        return std::type_identity<std::monostate>{};
-      else
-      {
-        using Checksum = std::remove_cvref_t<decltype(schema::traits::field_checksum(std::declval<const T&>()))>;
+      ByteView bytes;
+      std::size_t consumed;
+    };
 
-        return std::type_identity<typename Checksum::ValueT>{};
-      }
-    }
-
-    using ChecksumValue = typename decltype(checksum_value_type<Frame>())::type;
-
-    template<typename Field>
-    static constexpr auto custom_fields_tuple()
-    {
-      if constexpr (schema::traits::is_custom<Field>)
-      {
-        using Result = decltype(std::declval<const Field&>().codec.decode(schema::field::ByteView{}));
-
-        return std::tuple<typename Result::value_type>{};
-      }
-      else
-        return std::tuple<>{};
-    }
-
-    using CustomFields = decltype([]<typename... Fields>(std::type_identity<schema::Frame<Fields...>>)
-    {
-      return std::tuple_cat(custom_fields_tuple<Fields>()...);
-    }(std::type_identity<Frame>{}));
-
-    Frame                  m_frame;
-    CustomFields           m_custom_fields;
-    ChecksumValue          m_checksum_value;
+  private:
     std::optional<err::ID> m_error;
 
-    std::optional<std::size_t>                   m_length;
-    std::optional<std::span<const std::uint8_t>> m_data;
+    Frame                    m_frame;
+    schema::FrameData<Frame> m_data;
+    Callback                 m_callback;
+
+    std::size_t m_cursor_field;
+    std::size_t m_cursor_data;
 
   private:
-    std::expected<std::span<const std::uint8_t>, err::ID> read_bytes(std::span<const std::uint8_t>& remaining, std::size_t count)
+    inline std::expected<ByteView, err::ID> read_bytes(ByteView data, std::size_t count)
     {
-      if (remaining.size() < count)
+      if (data.size() < count)
         return std::unexpected(err::ID::FrameNotReady);
 
-      auto bytes = remaining.first(count);
-      remaining = remaining.subspan(count);
-
-      return bytes;
+      return data.first(count);
     }
+
 
     template<std::size_t From, std::size_t To, std::size_t Excluded = schema::traits::npos>
     constexpr std::expected<std::size_t, err::ID> sum_field_sizes() const
     {
-      static_assert(From <= To && To < FrameElementsNum);
-      static_assert(Excluded == schema::traits::npos || (From <= Excluded && Excluded <= To));
+      using Fields = decltype(std::declval<Frame>().fields);
+      static constexpr std::size_t FrameElementsNum = std::tuple_size_v<Fields>;
+
+      static_assert(From <= To && To < FrameElementsNum, "Parser: field range must be within the Frame");
+      static_assert(Excluded == schema::traits::npos || (From <= Excluded && Excluded <= To), "Parser: excluded field must be within the range");
+
+      using Fields = decltype(std::declval<Frame>().fields);
 
       constexpr auto fixed_bytes = []<std::size_t... I>(std::index_sequence<I...>)
       {
         return (std::size_t{0} + ... +
-        ([]{
-          using Field = std::tuple_element_t<From + I, decltype(std::declval<Frame>().fields)>;
+        ([] {
+          using Field = std::tuple_element_t<From + I, Fields>;
 
-          if constexpr (Field::dynamic_size)
-            return std::size_t{0};
-          else if constexpr ((From + I) == Excluded)
+          if constexpr (From + I == Excluded || !schema::traits::is_size_policy_fixed<typename Field::SizePolicy>)
             return std::size_t{0};
           else
-            return Field::size;
+          {
+            using SizePolicy = typename Field::SizePolicy;
+
+            return SizePolicy::size;
+          }
         }()));
       }(std::make_index_sequence<To - From + 1>{});
 
-      using FieldsTuple = decltype(std::declval<Frame>().fields);
-
       constexpr auto dynamic_indexes = []<std::size_t... I>(std::index_sequence<I...>)
       {
-        constexpr std::size_t count = (std::size_t{0} + ... + static_cast<std::size_t>(From + I != Excluded && std::tuple_element_t<From + I, FieldsTuple>::dynamic_size));
+        constexpr std::size_t count = (std::size_t{0} + ... + static_cast<std::size_t>(From + I != Excluded && !schema::traits::is_size_policy_fixed<typename std::tuple_element_t<From + I, Fields>::SizePolicy>));
 
         std::array<std::size_t, count> indexes{};
         std::size_t next = 0;
 
         (([&] {
-          if constexpr (From + I != Excluded && std::tuple_element_t<From + I, FieldsTuple>::dynamic_size)
+          if constexpr (From + I != Excluded && !schema::traits::is_size_policy_fixed<typename std::tuple_element_t<From + I, Fields>::SizePolicy>)
             indexes[next++] = From + I;
         }()), ...);
 
         return indexes;
       }(std::make_index_sequence<To - From + 1>{});
 
-      std::expected<std::size_t, err::ID> size = fixed_bytes;
-
-      [&]<std::size_t... I>(std::index_sequence<I...>)
+      if constexpr (dynamic_indexes.empty())
+        return fixed_bytes;
+      else
       {
-        ((size = size.and_then([&](std::size_t total) -> std::expected<std::size_t, err::ID>
+        std::expected<std::size_t, err::ID> size = fixed_bytes;
+
+        [&]<std::size_t... I>(std::index_sequence<I...>)
         {
-          const auto& resolved = std::get<dynamic_indexes[I]>(m_frame.fields).resolved_size;
+          ((size = size.and_then([&](std::size_t total) -> std::expected<std::size_t, err::ID> {
+            const auto& resolved = std::get<dynamic_indexes[I]>(m_frame.fields).size_policy.payload_size;
 
-          if (!resolved)
-            return std::unexpected(err::ID::FrameNotReady);
+            if (!resolved)
+              return std::unexpected(err::ID::FrameNotReady);
 
-          if (*resolved > std::numeric_limits<std::size_t>::max() - total)
-            return std::unexpected(err::ID::InvalidFrameLength);
+            if (*resolved > std::numeric_limits<std::size_t>::max() - total)
+              return std::unexpected(err::ID::FieldInvalidLength);
 
-          return total + *resolved;
-        })), ...);
-      }(std::make_index_sequence<dynamic_indexes.size()>{});
+            return total + *resolved;
+          })), ...);
+        }(std::make_index_sequence<dynamic_indexes.size()>{});
 
-      return size;
+        return size;
+      }
     }
 
-    template<typename Length>
-    std::expected<std::size_t, err::ID> data_size_from_length(std::size_t frame_length) const
+    template<std::size_t Pos>
+    std::expected<std::size_t, err::ID> data_size_from_length() const
     {
-      static_assert(schema::traits::is_length_field<Length>);
+      constexpr auto length_position = schema::traits::position_length<Frame>;
+      const auto& frame_length = std::get<length_position>(m_frame.fields).value;
 
-      constexpr auto data_pos = schema::traits::position_data<Frame>;
+      if (!frame_length)
+        return std::unexpected(err::ID::FrameLengthNotRead);
 
-      static_assert(Length::from <= data_pos && data_pos <= Length::to);
-
-      auto other_bytes = sum_field_sizes<Length::from, Length::to, data_pos>();
+      using Length = std::tuple_element_t<length_position, decltype(m_frame.fields)>;
+      auto other_bytes = sum_field_sizes<Length::from, Length::to, Pos>();
       if (!other_bytes)
         return std::unexpected(other_bytes.error());
 
-      if (frame_length < *other_bytes)
-        return std::unexpected(err::ID::InvalidFrameLength);
+      if (*frame_length < *other_bytes)
+        return std::unexpected(err::ID::FieldInvalidLength);
 
-      return frame_length - *other_bytes;
+      return *frame_length - *other_bytes;
     }
 
-    std::expected<std::size_t, err::ID> data_size_from_marker(std::span<const std::uint8_t> remaining) const
+    template<std::size_t Pos>
+    std::expected<std::size_t, err::ID> data_size_from_marker(ByteView data) const
     {
-      constexpr auto data_pos = schema::traits::position_data<Frame>;
       constexpr auto delimiter_pos = schema::traits::position_delimiter<Frame>;
       constexpr auto stop_pos = schema::traits::position_stop<Frame>;
       constexpr auto boundary_pos = delimiter_pos != schema::traits::npos ? delimiter_pos : stop_pos;
 
-      static_assert(boundary_pos != schema::traits::npos);
+      static_assert(boundary_pos != schema::traits::npos, "Parser: target field requires Stop or Delimiter");
+      static_assert(Pos < boundary_pos, "Parser: boundary marker must follow the target field");
 
-      const auto marker = std::get<boundary_pos>(m_frame.fields).bytes;
-      const auto found = std::ranges::search(remaining, marker);
+      const auto& marker = std::get<boundary_pos>(m_frame.fields).sequence;
+      const auto found = std::ranges::search(data, marker);
 
       if (found.empty())
         return std::unexpected(err::ID::FrameNotReady);
 
-      const auto bytes_before_marker = static_cast<std::size_t>(found.begin() - remaining.begin());
+      const auto bytes_before_marker = static_cast<std::size_t>(found.begin() - data.begin());
 
-      if constexpr (data_pos + 1 == boundary_pos)
+      if constexpr (Pos + 1 == boundary_pos)
         return bytes_before_marker;
       else
       {
-        auto trailing_size = sum_field_sizes<data_pos + 1, boundary_pos - 1>();
+        auto trailing_size = sum_field_sizes<Pos + 1, boundary_pos - 1>();
         if (!trailing_size)
           return std::unexpected(trailing_size.error());
 
         if (bytes_before_marker < *trailing_size)
-          return std::unexpected(err::ID::InvalidFrameLength);
+          return std::unexpected(err::ID::FieldInvalidLength);
 
         return bytes_before_marker - *trailing_size;
       }
     }
 
-    std::optional<err::ID> validate_checksum(std::span<const std::uint8_t> data)
+    template<std::size_t Pos, typename Field>
+    std::expected<std::size_t, err::ID> resolve_field_size(ByteView data, Field& field)
     {
-      using Checksum = std::remove_cvref_t<decltype(schema::traits::field_checksum(m_frame))>;
+      using SizePolicy = typename Field::SizePolicy;
+
+      static_assert(
+        schema::traits::is_size_policy_fixed<SizePolicy>      ||
+        schema::traits::is_size_policy_dynamic<SizePolicy>    ||
+        schema::traits::is_size_policy_terminated<SizePolicy> ||
+        schema::traits::is_size_policy_remaining<SizePolicy>,
+        "Parser: unsupported size policy for resolve_field_size");
+
+      if constexpr (schema::traits::is_size_policy_fixed<SizePolicy>)
+      {
+        return SizePolicy::size;
+      }
+      else if constexpr (schema::traits::is_size_policy_dynamic<SizePolicy>)
+      {
+        constexpr auto prefix_size = SizePolicy::size_field_size;
+        auto prefix = read_bytes(data, prefix_size);
+        if (!prefix)
+          return std::unexpected(prefix.error());
+
+        auto decoded_size = field.size_policy.size_field_codec.decode(*prefix);
+        if (!decoded_size || !std::in_range<std::size_t>(*decoded_size))
+          return std::unexpected(err::ID::FieldInvalidLength);
+
+        return static_cast<std::size_t>(*decoded_size);
+      }
+      else if constexpr (schema::traits::is_size_policy_terminated<SizePolicy>)
+      {
+        const auto found = std::ranges::search(data, field.size_policy.terminator_sequence);
+        if (found.empty())
+          return std::unexpected(err::ID::FrameNotReady);
+
+        return static_cast<std::size_t>(found.begin() - data.begin());
+      }
+      else if constexpr (schema::traits::is_size_policy_remaining<SizePolicy>)
+      {
+        constexpr auto length_pos = schema::traits::position_length<Frame>;
+
+        if constexpr (length_pos < Pos && schema::traits::length_covers<Frame, Pos>)
+          return data_size_from_length<Pos>();
+        else
+          return data_size_from_marker<Pos>(data);
+      }
+
+      std::unreachable();
+    }
+
+    template<std::size_t Pos, typename Field>
+    std::expected<FieldBytes, err::ID> read_field_bytes(ByteView data, Field& field)
+    {
+      using SizePolicy = typename Field::SizePolicy;
+
+      auto value_size = resolve_field_size<Pos>(data, field);
+      if (!value_size)
+        return std::unexpected(value_size.error());
+
+      std::size_t value_offset{};
+      std::size_t overhead{};
+
+      if constexpr (schema::traits::is_size_policy_dynamic<SizePolicy>)
+      {
+        value_offset = SizePolicy::size_field_size;
+        overhead = SizePolicy::size_field_size;
+      }
+      else if constexpr (schema::traits::is_size_policy_terminated<SizePolicy>)
+      {
+        overhead = SizePolicy::terminator_size;
+      }
+
+      if (*value_size > std::numeric_limits<std::size_t>::max() - overhead)
+        return std::unexpected(err::ID::FieldInvalidLength);
+
+      auto bytes = read_bytes(data.subspan(value_offset), *value_size);
+      if (!bytes)
+        return std::unexpected(bytes.error());
+
+      return FieldBytes{*bytes, *value_size + overhead};
+    }
+
+
+    std::optional<err::ID> validate_length()
+    {
+      const auto& length = schema::traits::field_length(m_frame);
+      if (!length.value)
+        return err::ID::FrameLengthNotRead;
+
+      auto actual = sum_field_sizes<length.from, length.to>();
+      if (!actual)
+        return actual.error();
+
+      if (*actual != *length.value)
+        return err::ID::FieldInvalidLength;
+
+      return std::nullopt;
+    }
+
+    std::optional<err::ID> validate_checksum(ByteView data)
+    {
+      const auto& checksum = schema::traits::field_checksum(m_frame);
+
+      if (!checksum.value)
+        return err::ID::ChecksumNotRead;
 
       std::expected<std::size_t, err::ID> from = std::size_t{0};
-      if constexpr (Checksum::from > 0)
-        from = sum_field_sizes<0, Checksum::from - 1>();
-
-      auto to = sum_field_sizes<0, Checksum::to>();
-
+      if constexpr (checksum.from > 0)
+        from = sum_field_sizes<0, checksum.from - 1>();
       if (!from)
         return from.error();
 
+      auto to = sum_field_sizes<0, checksum.to>();
       if (!to)
         return to.error();
 
       auto bytes = data.subspan(*from, *to - *from);
-      if (Checksum::calculate(bytes) != m_checksum_value)
-        return err::ID::InvalidChecksum;
+      if (checksum.calculate(bytes) != *checksum.value)
+        return err::ID::ChecksumInvalid;
 
       return std::nullopt;
     }
 
-
-    std::optional<err::ID> process_marker(std::span<const std::uint8_t> marker, std::span<const std::uint8_t>& remaining, err::ID mismatch)
+  private:
+    std::expected<std::size_t, err::ID> process_marker(ByteView data, ByteView marker, err::ID mismatch_error)
     {
-      auto bytes = read_bytes(remaining, marker.size());
+      auto bytes = read_bytes(data, marker.size_bytes());
       if (!bytes)
-        return bytes.error();
+        return std::unexpected(bytes.error());
 
       if (!std::ranges::equal(*bytes, marker))
-        return mismatch;
+        return std::unexpected(mismatch_error);
 
-      return std::nullopt;
+      return marker.size_bytes();
     }
 
-    template<std::size_t N>
-    std::optional<err::ID> process_field(schema::field::Start<N>& field, std::span<const std::uint8_t>& remaining)
+    template<auto... Bytes>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Start<Bytes...>& field)
     {
-      return process_marker(field.bytes, remaining, err::ID::InvalidStart);
+      return process_marker(data, field.sequence, err::ID::FieldInvalidStart);
     }
 
-    template<std::size_t N>
-    std::optional<err::ID> process_field(schema::field::Stop<N>& field, std::span<const std::uint8_t>& remaining)
+    template<auto... Bytes>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Stop<Bytes...>& field)
     {
-      return process_marker(field.bytes, remaining, err::ID::InvalidStop);
+      return process_marker(data, field.sequence, err::ID::FieldInvalidStop);
     }
 
-    template<std::size_t N>
-    std::optional<err::ID> process_field(schema::field::Delimiter<N>& field, std::span<const std::uint8_t>& remaining)
+    template<auto... Bytes>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Delimiter<Bytes...>& field)
     {
-      return process_marker(field.bytes, remaining, err::ID::InvalidDelimetr);
+      return process_marker(data, field.sequence, err::ID::FieldInvalidDelimetr);
     }
 
-    template<std::size_t From, std::size_t To, std::size_t Size, typename Codec>
-    std::optional<err::ID> process_field(schema::field::Length<From, To, Size, Codec>& field, std::span<const std::uint8_t>& remaining)
+    template<std::size_t From, std::size_t To, std::size_t N, typename Codec>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Length<From, To, N, Codec>& field)
     {
-      auto bytes = read_bytes(remaining, field.size);
+      auto bytes = read_bytes(data, N);
       if (!bytes)
-        return bytes.error();
+        return std::unexpected(bytes.error());
 
-      auto value = field.codec.decode(*bytes);
-      if (!value || !std::in_range<std::size_t>(*value))
-        return err::ID::InvalidFrameLength;
+      auto decoded = field.codec.decode(*bytes);
+      if (!decoded || !std::in_range<std::size_t>(*decoded))
+        return std::unexpected(err::ID::FieldInvalidLength);
 
-      using Data = std::remove_cvref_t<decltype(schema::traits::field_data(m_frame))>;
-      if constexpr (schema::traits::is_fixed_data<Data>)
-      {
-        if (static_cast<std::size_t>(*value) != Data::size)
-          return err::ID::InvalidFrameLength;
-      }
+      field.value = static_cast<std::size_t>(*decoded);
 
-      m_length = static_cast<std::size_t>(*value);
-
-      return std::nullopt;
-    }
-
-    template<typename Size>
-    std::optional<err::ID> process_field(schema::field::Data<Size>& field, std::span<const std::uint8_t>& data)
-    {
-      auto size = [&]() -> std::expected<std::size_t, err::ID>
-      {
-        if constexpr (schema::traits::is_fixed_data<schema::field::Data<Size>>)
-        {
-          return Size::size;
-        }
-        else if constexpr (schema::traits::length_covers_data<Frame>)
-        {
-          if (!m_length)
-            return std::unexpected(err::ID::FrameLengthNotRead);
-
-          using Length = std::tuple_element_t<schema::traits::position_length<Frame>, decltype(m_frame.fields)>;
-
-          return data_size_from_length<Length>(*m_length);
-        }
-        else
-        {
-          return data_size_from_marker(data);
-        }
-      }();
-
-      if (!size)
-        return size.error();
-
-      auto bytes = read_bytes(data, *size);
-      if (!bytes)
-        return bytes.error();
-
-      m_data = *bytes;
-
-      if constexpr (std::is_same_v<Size, schema::field::Auto>)
-        field.resolved_size = *size;
-
-      return std::nullopt;
+      return bytes->size_bytes();
     }
 
     template<std::size_t From, std::size_t To, std::size_t Size, typename Value, typename Codec, auto Calculate>
-    std::optional<err::ID> process_field(schema::field::Checksum<From, To, Size, Value, Codec, Calculate>& field, std::span<const std::uint8_t>& remaining)
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Checksum<From, To, Size, Value, Codec, Calculate>& field)
     {
-      auto bytes = read_bytes(remaining, Size);
+      auto bytes = read_bytes(data, Size);
       if (!bytes)
-        return bytes.error();
+        return std::unexpected(bytes.error());
 
       auto decoded = field.codec.decode(*bytes);
       if (!decoded)
-        return err::ID::InvalidChecksum;
+        return std::unexpected(err::ID::ChecksumInvalid);
 
-      m_checksum_value = std::move(*decoded);
+      field.value = *decoded;
 
-      return std::nullopt;
+      return bytes->size_bytes();
     }
 
-    template<auto ID, std::size_t Size, typename Codec>
-    std::optional<err::ID> process_field(schema::field::Custom<ID, Size, Codec>& field, std::span<const std::uint8_t>& remaining)
+    template<auto ID, typename SizePolicy>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Bytes<ID, SizePolicy>& field)
     {
-      constexpr auto index = []<typename... Fields>(std::type_identity<schema::Frame<Fields...>>)
-      {
-        constexpr std::array custom{schema::traits::is_custom<Fields>...};
-        constexpr auto position = schema::traits::position_custom<ID, Frame>;
+      constexpr auto Pos = schema::traits::position_bytes<ID, Frame>;
 
-        return std::count(custom.begin(), custom.begin() + position, true);
-      }(std::type_identity<Frame>{});
+      static_assert(Pos != schema::traits::npos, "Parser: Bytes field ID must exist in Frame");
 
-      auto bytes = read_bytes(remaining, Size);
-      if (!bytes)
-        return bytes.error();
+      auto result = read_field_bytes<Pos>(data, field);
+      if (!result)
+        return std::unexpected(result.error());
 
-      auto decoded = field.codec.decode(*bytes);
+      field.bytes = result->bytes;
+
+      if constexpr (!schema::traits::is_size_policy_fixed<SizePolicy>)
+        field.size_policy.payload_size = result->consumed;
+
+      return result->consumed;
+    }
+
+    template<typename T, auto ID, typename SizePolicy, typename Codec>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Value<T, ID, SizePolicy, Codec>& field)
+    {
+      constexpr auto Pos = schema::traits::position_value<ID, Frame>;
+
+      static_assert(Pos != schema::traits::npos, "Parser: Value field ID must exist in Frame");
+
+      auto result = read_field_bytes<Pos>(data, field);
+      if (!result)
+        return std::unexpected(result.error());
+
+      auto decoded = field.codec.decode(result->bytes);
       if (!decoded)
-        return err::ID::InvalidCustomField;
+        return std::unexpected(decoded.error());
 
-      std::get<index>(m_custom_fields) = std::move(*decoded);
+      field.value = std::move(*decoded);
 
-      return std::nullopt;
+      if constexpr (!schema::traits::is_size_policy_fixed<SizePolicy>)
+        field.size_policy.payload_size = result->consumed;
+
+      return result->consumed;
+    }
+
+    template<typename T, auto ID, typename SizePolicy, typename... Cases>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, schema::field::Enum<T, ID, SizePolicy, Cases...>& field)
+    {
+      using Field = schema::field::Enum<T, ID, SizePolicy, Cases...>;
+      constexpr auto Pos = schema::traits::position_enum<ID, Frame>;
+
+      static_assert(Pos != schema::traits::npos, "Parser: Enum field ID must exist in Frame");
+
+      if constexpr (schema::traits::is_size_policy_fixed<SizePolicy>)
+      {
+        auto result = read_field_bytes<Pos>(data, field);
+        if (!result)
+          return std::unexpected(result.error());
+
+        for (const auto& entry : Field::entries)
+        {
+          if (entry.sequence.size() > result->bytes.size())
+            continue;
+
+          if (!std::ranges::equal(result->bytes.first(entry.sequence.size()), entry.sequence))
+            continue;
+
+          if (!std::ranges::all_of(result->bytes.subspan(entry.sequence.size()), [](std::uint8_t byte) { return byte == 0; }))
+            continue;
+
+          field.value = entry.value;
+
+          return result->consumed;
+        }
+      }
+      else if constexpr (schema::traits::is_size_policy_dynamic<SizePolicy> || schema::traits::is_size_policy_terminated<SizePolicy> || schema::traits::is_size_policy_remaining<SizePolicy>)
+      {
+        auto result = read_field_bytes<Pos>(data, field);
+        if (!result)
+          return std::unexpected(result.error());
+
+        for (const auto& entry : Field::entries)
+        {
+          if (!std::ranges::equal(result->bytes, entry.sequence))
+            continue;
+
+          field.value = entry.value;
+          field.size_policy.payload_size = result->consumed;
+
+          return result->consumed;
+        }
+      }
+      else if constexpr (schema::traits::is_size_policy_shortest_match<SizePolicy>)
+      {
+        for (const auto& entry : Field::entries)
+        {
+          const auto count = std::min(data.size(), entry.sequence.size());
+          if (!std::ranges::equal(data.first(count), entry.sequence.first(count)))
+            continue;
+
+          if (data.size() < entry.sequence.size())
+            return std::unexpected(err::ID::FrameNotReady);
+
+          field.value = entry.value;
+          field.size_policy.payload_size = entry.sequence.size();
+
+          return entry.sequence.size();
+        }
+
+        return std::unexpected(err::ID::FieldInvalidEnum);
+      }
+      else if constexpr (schema::traits::is_size_policy_longest_match<SizePolicy>)
+      {
+        for (const auto& entry : Field::entries | std::views::reverse)
+        {
+          const auto count = std::min(data.size(), entry.sequence.size());
+          if (!std::ranges::equal(data.first(count), entry.sequence.first(count)))
+            continue;
+
+          if (data.size() < entry.sequence.size())
+            return std::unexpected(err::ID::FrameNotReady);
+
+          field.value = entry.value;
+          field.size_policy.payload_size = entry.sequence.size();
+
+          return entry.sequence.size();
+        }
+
+        return std::unexpected(err::ID::FieldInvalidEnum);
+      }
+
+      return std::unexpected(err::ID::FieldInvalidEnum);
     }
   };
 }

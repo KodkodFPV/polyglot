@@ -1,10 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <tuple>
 
 #include <polyglot/schema/fields.hpp>
+#include <polyglot/schema/frame.hpp>
 
-#include <polyglot/schema/traits/identity.hpp>
+#include "identity.hpp"
+#include "position.hpp"
 
 
 namespace polyglot::schema::traits
@@ -38,12 +41,6 @@ namespace polyglot::schema::traits
   }
 
   template<typename... Fields>
-  constexpr decltype(auto) field_data(const Frame<Fields...>& frame)
-  {
-    return std::get<position_data<Frame<Fields...>>>(frame.fields);
-  }
-
-  template<typename... Fields>
   constexpr decltype(auto) field_checksum(const Frame<Fields...>& frame)
     requires ((is_checksum<Fields> || ...))
   {
@@ -51,9 +48,23 @@ namespace polyglot::schema::traits
   }
 
   template<auto ID, typename... Fields>
-  constexpr decltype(auto) field_custom(const Frame<Fields...>& frame)
-    requires ((is_custom_id<ID, Fields> || ...))
+  constexpr decltype(auto) field_bytes(const Frame<Fields...>& frame)
+    requires ((is_bytes_id<ID, Fields> || ...))
   {
-    return std::get<position_custom<ID, Frame<Fields...>>>(frame.fields);
+    return std::get<position_bytes<ID, Frame<Fields...>>>(frame.fields);
+  }
+
+  template<auto ID, typename... Fields>
+  constexpr decltype(auto) field_value(const Frame<Fields...>& frame)
+    requires ((is_value_id<ID, Fields> || ...))
+  {
+    return std::get<position_value<ID, Frame<Fields...>>>(frame.fields);
+  }
+
+  template<auto ID, typename... Fields>
+  constexpr decltype(auto) field_enum(const Frame<Fields...>& frame)
+    requires ((is_enum_id<ID, Fields> || ...))
+  {
+    return std::get<position_enum<ID, Frame<Fields...>>>(frame.fields);
   }
 }

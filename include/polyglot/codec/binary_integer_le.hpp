@@ -5,10 +5,10 @@
 #include <bit>
 #include <type_traits>
 #include <span>
-#include <expected>
 #include <optional>
+#include <expected>
 
-#include "error.hpp"
+#include <polyglot/error.hpp>
 
 
 namespace polyglot::codec::bin
@@ -20,17 +20,19 @@ namespace polyglot::codec::bin
                   std::is_same_v<T, std::uint16_t> || std::is_same_v<T, std::int16_t> ||
                   std::is_same_v<T, std::uint32_t> || std::is_same_v<T, std::int32_t> ||
                   std::is_same_v<T, std::uint64_t> || std::is_same_v<T, std::int64_t>,
-                  "bin::IntegerLE requires an 8, 16, 32, or 64-bit integer type");
+                  "Codec bin::IntegerLE: type must be an 8, 16, 32, or 64-bit integer");
+
+    using ValueT = T;
 
     static constexpr bool accepts_size(std::size_t size) noexcept
     {
       return size >= 1 && size <= sizeof(T);
     }
 
-    constexpr std::expected<T, Error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(Error::InvalidSize);
+        return std::unexpected(err::ID::CodecInvalidSize);
 
       using U = std::make_unsigned_t<T>;
       U bits{};
@@ -54,10 +56,10 @@ namespace polyglot::codec::bin
         return static_cast<T>(bits);
     }
 
-    constexpr std::optional<Error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::optional<err::ID> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return Error::InvalidSize;
+        return err::ID::CodecInvalidSize;
 
       if (bytes.size() < sizeof(T))
       {
@@ -66,10 +68,10 @@ namespace polyglot::codec::bin
         {
           const auto limit = std::int64_t{1} << (bit_count - 1);
           if (static_cast<std::int64_t>(value) < -limit || static_cast<std::int64_t>(value) >= limit)
-            return Error::ValueOutOfRange;
+            return err::ID::CodecValueOutOfRange;
         }
         else if (static_cast<std::uint64_t>(value) >= (std::uint64_t{1} << bit_count))
-          return Error::ValueOutOfRange;
+          return err::ID::CodecValueOutOfRange;
       }
 
       using U = std::make_unsigned_t<T>;

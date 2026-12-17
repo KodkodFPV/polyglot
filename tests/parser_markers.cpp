@@ -5,90 +5,57 @@
 #include <cstdint>
 #include <array>
 #include <span>
-
+#include <expected>
 
 namespace field = polyglot::schema::field;
+namespace size = polyglot::schema::size;
 
-
-TEST_CASE("parser markers")
+TEST_CASE("parser marked frame reports marker errors")
 {
-  const std::array<std::uint8_t, 2> start{0xAA, 0x55};
-  const std::array<std::uint8_t, 1> stop{0x03};
-  const std::array<std::uint8_t, 2> delimiter{0x0D, 0x0A};
-  using Marked = polyglot::schema::Frame<field::Start<2>, field::Data<field::Fixed<1>>, field::Stop<1>, field::Delimiter<2>>;
-  polyglot::Parser marked{Marked{field::Start<2>{start}, {}, field::Stop<1>{stop}, field::Delimiter<2>{delimiter}}};
+  using Marked = polyglot::schema::Frame<field::Start<0xAA, 0x55>, field::Bytes<1, size::Fixed<1>>, field::Stop<0x03>, field::Delimiter<0x0D, 0x0A>>;
+  polyglot::Parser marked{Marked{{}, {}, {}, {}}, [](const auto&) {}};
+  REQUIRE(marked.ok());
 
   const std::array<std::uint8_t, 6> valid{0xAA, 0x55, 0x41, 0x03, 0x0D, 0x0A};
   CHECK(marked.process(valid) == valid.size());
   const std::array<std::uint8_t, 6> bad_start{0xAA, 0x54, 0x41, 0x03, 0x0D, 0x0A};
-  {
-    auto result = marked.process(bad_start);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidStart);
-  }
+  CHECK(marked.process(bad_start) == std::unexpected(polyglot::err::ID::FieldInvalidStart));
   const std::array<std::uint8_t, 6> bad_stop{0xAA, 0x55, 0x41, 0x04, 0x0D, 0x0A};
-  {
-    auto result = marked.process(bad_stop);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidStop);
-  }
+  CHECK(marked.process(bad_stop) == std::unexpected(polyglot::err::ID::FieldInvalidStop));
   const std::array<std::uint8_t, 6> bad_delimiter{0xAA, 0x55, 0x41, 0x03, 0x0D, 0x0B};
-  {
-    auto result = marked.process(bad_delimiter);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidDelimetr);
-  }
-  {
-    auto result = marked.process(std::span{valid}.first(1));
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::FrameNotReady);
-  }
+  CHECK(marked.process(bad_delimiter) == std::unexpected(polyglot::err::ID::FieldInvalidDelimetr));
+  CHECK(marked.process(std::span{valid}.first(1)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+}
 
-  // The caller owns marker bytes; the parser observes changes to that storage.
-  std::array<std::uint8_t, 1> source_start{0x7E};
-  using StartOnly = polyglot::schema::Frame<field::Start<1>, field::Data<field::Fixed<0>>>;
-  polyglot::Parser borrowed_start{StartOnly{field::Start<1>{source_start}, {}}};
-  source_start[0] = 0x7F;
-  const std::array<std::uint8_t, 1> updated_start{0x7F};
-  const std::array<std::uint8_t, 1> previous_start{0x7E};
-  CHECK(borrowed_start.process(updated_start) == updated_start.size());
-  {
-    auto result = borrowed_start.process(previous_start);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidStart);
-  }
+TEST_CASE("parser Start alone forms a frame")
+{
+  using StartOnly = polyglot::schema::Frame<field::Start<0x7E>>;
+  polyglot::Parser start_only{StartOnly{{}}, [](const auto&) {}};
+  REQUIRE(start_only.ok());
+  const std::array<std::uint8_t, 1> valid_start{0x7E};
+  const std::array<std::uint8_t, 1> invalid_start{0x7F};
+  CHECK(start_only.process(valid_start) == valid_start.size());
+  CHECK(start_only.process(invalid_start) == std::unexpected(polyglot::err::ID::FieldInvalidStart));
+}
 
-  std::array<std::uint8_t, 1> source_stop{0x03};
-  using StopOnly = polyglot::schema::Frame<field::Data<field::Fixed<0>>, field::Stop<1>>;
-  polyglot::Parser borrowed_stop{StopOnly{{}, field::Stop<1>{source_stop}}};
-  source_stop[0] = 0x04;
-  const std::array<std::uint8_t, 1> updated_stop{0x04};
-  const std::array<std::uint8_t, 1> previous_stop{0x03};
-  CHECK(borrowed_stop.process(updated_stop) == updated_stop.size());
-  {
-    auto result = borrowed_stop.process(previous_stop);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidStop);
-  }
+TEST_CASE("parser Stop alone forms a frame")
+{
+  using StopOnly = polyglot::schema::Frame<field::Stop<0x03>>;
+  polyglot::Parser stop_only{StopOnly{{}}, [](const auto&) {}};
+  REQUIRE(stop_only.ok());
+  const std::array<std::uint8_t, 1> valid_stop{0x03};
+  const std::array<std::uint8_t, 1> invalid_stop{0x04};
+  CHECK(stop_only.process(valid_stop) == valid_stop.size());
+  CHECK(stop_only.process(invalid_stop) == std::unexpected(polyglot::err::ID::FieldInvalidStop));
+}
 
-  std::array<std::uint8_t, 1> source_delimiter{0x0A};
-  using DelimiterOnly = polyglot::schema::Frame<field::Data<field::Fixed<0>>, field::Delimiter<1>>;
-  polyglot::Parser borrowed_delimiter{DelimiterOnly{{}, field::Delimiter<1>{source_delimiter}}};
-  source_delimiter[0] = 0x0B;
-  const std::array<std::uint8_t, 1> updated_delimiter{0x0B};
-  const std::array<std::uint8_t, 1> previous_delimiter{0x0A};
-  CHECK(borrowed_delimiter.process(updated_delimiter) == updated_delimiter.size());
-  {
-    auto result = borrowed_delimiter.process(previous_delimiter);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidDelimetr);
-  }
-
+TEST_CASE("parser Delimiter alone forms a frame")
+{
+  using DelimiterOnly = polyglot::schema::Frame<field::Delimiter<0x0A>>;
+  polyglot::Parser delimiter_only{DelimiterOnly{{}}, [](const auto&) {}};
+  REQUIRE(delimiter_only.ok());
+  const std::array<std::uint8_t, 1> valid_delimiter{0x0A};
+  const std::array<std::uint8_t, 1> invalid_delimiter{0x0B};
+  CHECK(delimiter_only.process(valid_delimiter) == valid_delimiter.size());
+  CHECK(delimiter_only.process(invalid_delimiter) == std::unexpected(polyglot::err::ID::FieldInvalidDelimetr));
 }

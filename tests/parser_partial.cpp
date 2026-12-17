@@ -3,87 +3,126 @@
 #include <polyglot/parser.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 
+#include "checksum.hpp"
+
 #include <cstdint>
 #include <cstddef>
+#include <algorithm>
 #include <array>
 #include <span>
-
+#include <expected>
 
 namespace field = polyglot::schema::field;
-
-
+namespace size = polyglot::schema::size;
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
 
-
-std::uint8_t checksum8(field::ByteView bytes)
+TEST_CASE("parser resumes an accumulated frame at every split position")
 {
-  std::uint8_t result = 0;
-  for (auto byte : bytes)
-    result = static_cast<std::uint8_t>(result + byte);
-  return result;
+  using Frame = polyglot::schema::Frame<field::Start<0x02>, field::Length<2, 2, 1, U8>, field::Bytes<1, size::Remaining>, field::Checksum<2, 2, 1, std::uint8_t, U8, checksum8>, field::Stop<0x03>>;
+  const std::array<std::uint8_t, 6> input{0x02, 2, 0x41, 0x42, 0x83, 0x03};
+
+  for (std::size_t split = 0; split < input.size(); ++split)
+  {
+    CAPTURE(split);
+    std::size_t calls = 0;
+    polyglot::Parser parser{Frame{{}, {}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data)
+    {
+      ++calls;
+      const auto payload = data.get_bytes<1>();
+      CHECK(payload.data() == input.data() + 2);
+      CHECK(payload.size() == 2);
+      CHECK(std::ranges::equal(payload, std::span{input}.subspan(2, 2)));
+    }};
+    REQUIRE(parser.ok());
+    CHECK(parser.process(std::span{input}.first(split)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+    CHECK(calls == 0);
+    // Repeating the same prefix must neither advance nor deliver a partial frame.
+    CHECK(parser.process(std::span{input}.first(split)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+    CHECK(calls == 0);
+    CHECK(parser.process(input) == input.size());
+    CHECK(calls == 1);
+  }
 }
 
-
-TEST_CASE("parser partial input")
+TEST_CASE("parser delivers one frame per call from concatenated input")
 {
-  using Frame = polyglot::schema::Frame<field::Start<1>, field::Length<2, 2, 1, U8>, field::Data<>, field::Checksum<2, 2, 1, std::uint8_t, U8, checksum8>, field::Stop<1>>;
-  const std::array<std::uint8_t, 1> start{0x02};
-  const std::array<std::uint8_t, 1> stop{0x03};
-  polyglot::Parser parser{Frame{field::Start<1>{start}, {}, {}, {}, field::Stop<1>{stop}}};
-  const std::array<std::uint8_t, 6> first{0x02, 0x02, 0x41, 0x42, 0x83, 0x03};
-
-  for (std::size_t size = 0; size < first.size(); ++size)
+  using Frame = polyglot::schema::Frame<field::Start<0x02>, field::Length<2, 2, 1, U8>, field::Bytes<1, size::Remaining>, field::Checksum<2, 2, 1, std::uint8_t, U8, checksum8>, field::Stop<0x03>>;
+  const std::array<std::uint8_t, 11> input{0x02, 2, 0x41, 0x42, 0x83, 0x03, 0x02, 1, 0x43, 0x43, 0x03};
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data)
   {
-    auto result = parser.process(std::span{first}.first(size));
-    REQUIRE_FALSE(result.has_value());
-    CHECK(result.error() == polyglot::err::ID::FrameNotReady);
-  }
-  CHECK(parser.process(first) == first.size());
+    ++calls;
+    CHECK(data.get_bytes<1>().size() == (calls == 1 ? 2 : 1));
+    CHECK(data.get_bytes<1>().data() == input.data() + (calls == 1 ? 2 : 8));
+  }};
+  REQUIRE(parser.ok());
+  const auto first = parser.process(input);
+  REQUIRE(first == 6);
+  CHECK(calls == 1);
+  CHECK(parser.process(std::span{input}.subspan(*first)) == 5);
+  CHECK(calls == 2);
+}
 
-  const std::array<std::uint8_t, 5> second{0x02, 0x01, 0x43, 0x43, 0x03};
-  CHECK(parser.process(second) == second.size());
-
-  const std::array<std::uint8_t, 11> combined{0x02, 0x02, 0x41, 0x42, 0x83, 0x03, 0x02, 0x01, 0x43, 0x43, 0x03};
-  auto consumed = parser.process(combined);
-  CHECK(consumed == first.size());
-  if (consumed)
-    CHECK(parser.process(std::span{combined}.subspan(*consumed)) == second.size());
-
-  using MarkerBoundary = polyglot::schema::Frame<field::Data<>, field::Stop<1>>;
-  polyglot::Parser marker_boundary{MarkerBoundary{{}, field::Stop<1>{stop}}};
-  const std::array<std::uint8_t, 3> marker_frame{0x41, 0x42, 0x03};
+TEST_CASE("parser waits for split local prefixes and multi-byte terminators")
+{
+  using U16 = polyglot::codec::bin::IntegerLE<std::uint16_t>;
+  using Frame = polyglot::schema::Frame<field::Bytes<1, size::Dynamic<2, U16>>, field::Bytes<2, size::Terminated<'\r', '\n'>>, field::Value<std::uint8_t, 3, size::Fixed<1>, U8>, field::Stop<'!'>>;
+  const std::array<std::uint8_t, 9> input{2, 0, 'A', 'B', 'C', '\r', '\n', 7, '!'};
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data)
   {
-    auto result = marker_boundary.process(std::span{marker_frame}.first(2));
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::FrameNotReady);
+    ++calls;
+    CHECK(data.get_bytes<1>().data() == input.data() + 2);
+    CHECK(data.get_bytes<1>().size() == 2);
+    CHECK(data.get_bytes<2>().data() == input.data() + 4);
+    CHECK(data.get_bytes<2>().size() == 1);
+    CHECK(data.get_value<3>() == 7);
+  }};
+  REQUIRE(parser.ok());
+  for (std::size_t count = 0; count < input.size(); ++count)
+  {
+    CAPTURE(count);
+    CHECK(parser.process(std::span{input}.first(count)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+    CHECK(calls == 0);
   }
-  CHECK(marker_boundary.process(marker_frame) == marker_frame.size());
+  CHECK(parser.process(input) == input.size());
+  CHECK(calls == 1);
+}
 
-  const std::array<std::uint8_t, 1> delimiter{0x0A};
-  using TrailingFields = polyglot::schema::Frame<field::Data<>, field::Custom<1, 1, U8>, field::Stop<1>, field::Delimiter<1>>;
-  polyglot::Parser trailing{TrailingFields{{}, {}, field::Stop<1>{stop}, field::Delimiter<1>{delimiter}}};
-  const std::array<std::uint8_t, 5> trailing_frame{0x41, 0x42, 0x55, 0x03, 0x0A};
-  CHECK(trailing.process(trailing_frame) == trailing_frame.size());
-  const std::array<std::uint8_t, 5> trailing_bad_stop{0x41, 0x42, 0x55, 0x04, 0x0A};
+TEST_CASE("parser resolves Remaining before fixed suffix fields and a delimiter")
+{
+  using Frame = polyglot::schema::Frame<field::Bytes<1, size::Remaining>, field::Value<std::uint8_t, 1, size::Fixed<1>, U8>, field::Stop<0x03>, field::Delimiter<0x0A>>;
+  const std::array<std::uint8_t, 5> input{0x41, 0x42, 0x55, 0x03, 0x0A};
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data)
   {
-    auto result = trailing.process(trailing_bad_stop);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidStop);
-  }
-  {
-    auto result = trailing.process(std::span{trailing_frame}.first(4));
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::FrameNotReady);
-  }
-  const std::array<std::uint8_t, 1> delimiter_too_early{0x0A};
-  {
-    auto result = trailing.process(delimiter_too_early);
-    CHECK_FALSE(result.has_value());
-    if (!result)
-      CHECK(result.error() == polyglot::err::ID::InvalidFrameLength);
-  }
+    ++calls;
+    CHECK(data.get_bytes<1>().size() == 2);
+    CHECK(data.get_value<1>() == 0x55);
+  }};
+  REQUIRE(parser.ok());
 
+  SECTION("delimiter must arrive before delivery")
+  {
+    CHECK(parser.process(std::span{input}.first(4)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+    CHECK(calls == 0);
+    CHECK(parser.process(input) == input.size());
+    CHECK(calls == 1);
+  }
+  SECTION("a bad stop is a terminal error and resets progress")
+  {
+    const std::array<std::uint8_t, 5> invalid{0x41, 0x42, 0x55, 0x04, 0x0A};
+    CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::FieldInvalidStop));
+    CHECK(calls == 0);
+    CHECK(parser.process(input) == input.size());
+    CHECK(calls == 1);
+  }
+  SECTION("boundary before the fixed suffix cannot define a valid length")
+  {
+    const std::array<std::uint8_t, 2> invalid{0x03, 0x0A};
+    CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
+    CHECK(calls == 0);
+    CHECK(parser.process(input) == input.size());
+    CHECK(calls == 1);
+  }
 }

@@ -2,32 +2,19 @@
 
 #include <polyglot/codec/ascii_float.hpp>
 
+#include "ascii.hpp"
+
 #include <cstdint>
+#include <bit>
 #include <limits>
+#include <initializer_list>
 #include <cmath>
 #include <charconv>
-#include <bit>
 #include <array>
 #include <span>
-#include <string_view>
-
+#include <expected>
 
 using polyglot::codec::ascii::Float;
-using polyglot::codec::Error;
-
-
-std::span<const std::uint8_t> ascii_float_bytes(std::string_view text)
-{
-  return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
-}
-
-
-template<std::size_t N>
-std::string_view ascii_float_text(const std::array<std::uint8_t, N>& bytes)
-{
-  return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
-}
-
 
 TEST_CASE("ASCII float places text first and zero pads the field")
 {
@@ -39,20 +26,19 @@ TEST_CASE("ASCII float places text first and zero pads the field")
 
   std::array<std::uint8_t, 5> exact{};
   REQUIRE_FALSE(codec.encode(-12.5f, exact).has_value());
-  CHECK(ascii_float_text(exact).compare("-12.5") == 0);
+  CHECK(ascii_text(exact).compare("-12.5") == 0);
   CHECK(codec.decode(exact) == -12.5f);
 
   std::array<std::uint8_t, 4> narrow{};
-  CHECK(codec.encode(-12.5f, narrow) == Error::ValueOutOfRange);
-  CHECK(codec.encode(1.0f, {}) == Error::InvalidSize);
-  CHECK(codec.decode({}) == std::unexpected(Error::InvalidFormat));
+  CHECK(codec.encode(-12.5f, narrow) == polyglot::err::ID::CodecValueOutOfRange);
+  CHECK(codec.encode(1.0f, {}) == polyglot::err::ID::CodecInvalidSize);
+  CHECK(codec.decode({}) == std::unexpected(polyglot::err::ID::CodecInvalidFormat));
 
   std::array<std::uint8_t, 7> guarded{'L', '?', '?', '?', '?', '?', 'R'};
   REQUIRE_FALSE(codec.encode(-12.5f, std::span{guarded}.subspan(1, 5)).has_value());
   CHECK(guarded.front() == 'L');
   CHECK(guarded.back() == 'R');
 }
-
 
 TEST_CASE("ASCII float writing format and precision are compile-time parameters")
 {
@@ -64,8 +50,8 @@ TEST_CASE("ASCII float writing format and precision are compile-time parameters"
 
   std::array<std::uint8_t, 5> exact{};
   REQUIRE_FALSE(fixed.encode(12.0f, exact).has_value());
-  CHECK(ascii_float_text(exact).compare("12.00") == 0);
-  CHECK(fixed.encode(12.0f, std::span{exact}.first(4)) == Error::ValueOutOfRange);
+  CHECK(ascii_text(exact).compare("12.00") == 0);
+  CHECK(fixed.encode(12.0f, std::span{exact}.first(4)) == polyglot::err::ID::CodecValueOutOfRange);
 
   Float<float, std::chars_format::fixed, 0> no_fraction;
   std::array<std::uint8_t, 3> integer{};
@@ -89,7 +75,7 @@ TEST_CASE("ASCII float writing format and precision are compile-time parameters"
 
   Float<float, std::chars_format::scientific, 2> scientific;
   REQUIRE_FALSE(scientific.encode(12.3456f, bytes).has_value());
-  CHECK(ascii_float_text(bytes).compare("1.23e+01") == 0);
+  CHECK(ascii_text(bytes).compare("1.23e+01") == 0);
   CHECK(scientific.decode(bytes) == 12.3f);
 
   Float<float, std::chars_format::general, 3> general;
@@ -101,66 +87,63 @@ TEST_CASE("ASCII float writing format and precision are compile-time parameters"
   CHECK((bytes == std::array<std::uint8_t, 8>{'1', '2', '.', '3', '4', '5', '7', 0}));
 }
 
-
 TEST_CASE("ASCII float reader follows the selected format and accepts special values")
 {
   Float<double, std::chars_format::fixed, 2> fixed;
-  CHECK(fixed.decode(ascii_float_bytes("12")) == 12.0);
-  CHECK(fixed.decode(ascii_float_bytes("12.")) == 12.0);
-  CHECK(fixed.decode(ascii_float_bytes(".5")) == 0.5);
-  CHECK(fixed.decode(ascii_float_bytes("-0.25")) == -0.25);
-  CHECK(fixed.decode(ascii_float_bytes("1e3")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(fixed.decode(ascii_float_bytes("1.8p+1")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(fixed.decode(ascii_float_bytes("0x1.8p+1")) == std::unexpected(Error::InvalidCharacter));
-  const auto negative_zero = fixed.decode(ascii_float_bytes("-0"));
+  CHECK(fixed.decode(ascii_bytes("12")) == 12.0);
+  CHECK(fixed.decode(ascii_bytes("12.")) == 12.0);
+  CHECK(fixed.decode(ascii_bytes(".5")) == 0.5);
+  CHECK(fixed.decode(ascii_bytes("-0.25")) == -0.25);
+  CHECK(fixed.decode(ascii_bytes("1e3")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(fixed.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(fixed.decode(ascii_bytes("0x1.8p+1")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  const auto negative_zero = fixed.decode(ascii_bytes("-0"));
   REQUIRE(negative_zero);
   CHECK(std::signbit(*negative_zero));
 
   Float<double, std::chars_format::scientific, 2> scientific;
-  CHECK(scientific.decode(ascii_float_bytes("1e3")) == 1000.0);
-  CHECK(scientific.decode(ascii_float_bytes("1E+3")) == 1000.0);
-  CHECK(scientific.decode(ascii_float_bytes("12")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(scientific.decode(ascii_float_bytes("1.8p+1")) == std::unexpected(Error::InvalidCharacter));
+  CHECK(scientific.decode(ascii_bytes("1e3")) == 1000.0);
+  CHECK(scientific.decode(ascii_bytes("1E+3")) == 1000.0);
+  CHECK(scientific.decode(ascii_bytes("12")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(scientific.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
   std::array<std::uint8_t, 5> padded{'1', 'e', '3', 0, 0};
   CHECK(scientific.decode(padded) == 1000.0);
 
   Float<double, std::chars_format::general, 2> general;
-  CHECK(general.decode(ascii_float_bytes("12")) == 12.0);
-  CHECK(general.decode(ascii_float_bytes("1e3")) == 1000.0);
-  CHECK(general.decode(ascii_float_bytes("1.8p+1")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(general.decode(ascii_float_bytes("0x10")) == std::unexpected(Error::InvalidCharacter));
+  CHECK(general.decode(ascii_bytes("12")) == 12.0);
+  CHECK(general.decode(ascii_bytes("1e3")) == 1000.0);
+  CHECK(general.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(general.decode(ascii_bytes("0x10")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
 
-  const auto infinity = fixed.decode(ascii_float_bytes("inf"));
+  const auto infinity = fixed.decode(ascii_bytes("inf"));
   REQUIRE(infinity);
   CHECK(std::isinf(*infinity));
-  const auto negative_infinity = scientific.decode(ascii_float_bytes("-INFINITY"));
+  const auto negative_infinity = scientific.decode(ascii_bytes("-INFINITY"));
   REQUIRE(negative_infinity);
   CHECK(std::isinf(*negative_infinity));
   CHECK(std::signbit(*negative_infinity));
-  const auto nan = general.decode(ascii_float_bytes("nan"));
+  const auto nan = general.decode(ascii_bytes("nan"));
   REQUIRE(nan);
   CHECK(std::isnan(*nan));
-  CHECK(fixed.decode(ascii_float_bytes("1.23456789012345678901234567890123456789")).has_value());
+  CHECK(fixed.decode(ascii_bytes("1.23456789012345678901234567890123456789")).has_value());
 }
-
 
 TEST_CASE("ASCII float reader rejects malformed and out-of-range input")
 {
   Float<float> codec;
-  CHECK(codec.decode(std::array<std::uint8_t, 3>{0, 0, 0}) == std::unexpected(Error::InvalidFormat));
-  CHECK(codec.decode(ascii_float_bytes("-")) == std::unexpected(Error::InvalidFormat));
-  CHECK(codec.decode(ascii_float_bytes("0x")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{'1', 0, '2', 0}) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("+1")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("12,5")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("1e")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("1p")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("0x1p")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("1e3x")) == std::unexpected(Error::InvalidCharacter));
-  CHECK(codec.decode(ascii_float_bytes("1e1000")) == std::unexpected(Error::ValueOutOfRange));
-  CHECK(codec.decode(ascii_float_bytes("1e-1000")) == std::unexpected(Error::ValueOutOfRange));
+  CHECK(codec.decode(std::array<std::uint8_t, 3>{0, 0, 0}) == std::unexpected(polyglot::err::ID::CodecInvalidFormat));
+  CHECK(codec.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::ID::CodecInvalidFormat));
+  CHECK(codec.decode(ascii_bytes("0x")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{'1', 0, '2', 0}) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("+1")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("12,5")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("1e")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("1p")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("0x1p")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("1e3x")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+  CHECK(codec.decode(ascii_bytes("1e1000")) == std::unexpected(polyglot::err::ID::CodecValueOutOfRange));
+  CHECK(codec.decode(ascii_bytes("1e-1000")) == std::unexpected(polyglot::err::ID::CodecValueOutOfRange));
 }
-
 
 TEST_CASE("ASCII float writes and reads infinity and NaN")
 {
@@ -179,7 +162,6 @@ TEST_CASE("ASCII float writes and reads infinity and NaN")
   REQUIRE(nan);
   CHECK(std::isnan(*nan));
 }
-
 
 TEST_CASE("ASCII float can round trip values when enough fractional digits are configured")
 {

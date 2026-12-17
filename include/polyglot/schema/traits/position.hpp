@@ -6,6 +6,8 @@
 #include <polyglot/schema/fields.hpp>
 #include <polyglot/schema/frame.hpp>
 
+#include "identity.hpp"
+
 
 namespace polyglot::schema::traits
 {
@@ -46,20 +48,26 @@ namespace polyglot::schema::traits
   inline constexpr std::size_t position_length<Frame<Fields...>> = position(std::array{is_length_field<Fields>...});
 
   template<typename T>
-  inline constexpr std::size_t position_data = npos;
-
-  template<typename... Fields>
-  inline constexpr std::size_t position_data<Frame<Fields...>> = position(std::array{is_data<Fields>...});
-
-  template<typename T>
   inline constexpr std::size_t position_checksum = npos;
 
   template<typename... Fields>
   inline constexpr std::size_t position_checksum<Frame<Fields...>> = position(std::array{is_checksum<Fields>...});
 
   template<auto ID, typename T>
-  inline constexpr std::size_t position_custom = npos;
+  inline constexpr std::size_t position_bytes = npos;
 
   template<auto ID, typename... Fields>
-  inline constexpr std::size_t position_custom<ID, Frame<Fields...>> = position(std::array{is_custom_id<ID, Fields>...});
+  inline constexpr std::size_t position_bytes<ID, Frame<Fields...>> = position(std::array{is_bytes_id<ID, Fields>...});
+
+  template<auto ID, typename T>
+  inline constexpr std::size_t position_value = npos;
+
+  template<auto ID, typename... Fields>
+  inline constexpr std::size_t position_value<ID, Frame<Fields...>> = position(std::array{is_value_id<ID, Fields>...});
+
+  template<auto ID, typename T>
+  inline constexpr std::size_t position_enum = npos;
+
+  template<auto ID, typename... Fields>
+  inline constexpr std::size_t position_enum<ID, Frame<Fields...>> = position(std::array<bool, sizeof...(Fields)>{is_enum_id<ID, Fields>...});
 }

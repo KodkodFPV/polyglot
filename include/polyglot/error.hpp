@@ -7,16 +7,21 @@ namespace polyglot::err
 {
   enum class ID : std::uint8_t
   {
-    InvalidConfiguration,
-    UnsupportedCodecWidth,
-    NotImplemented,
+    FieldNotReady,
+    FieldInvalidStart,
+    FieldInvalidStop,
+    FieldInvalidDelimetr,
+    FieldInvalidLength,
+    FieldInvalidEnum,
+    FieldInvalidIndex,
+    CodecInvalidSize,
+    CodecInvalidCharacter,
+    CodecInvalidFormat,
+    CodecValueOutOfRange,
+    ChecksumNotRead,
+    ChecksumInvalid,
     FrameNotReady,
-    InvalidStart,
-    InvalidStop,
-    InvalidDelimetr,
-    InvalidFrameLength,
-    InvalidCustomField,
-    InvalidChecksum,
     FrameLengthNotRead,
+    FrameInvalidSize,
   };
 };

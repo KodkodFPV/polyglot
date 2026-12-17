@@ -1,9 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
+#include <tuple>
 
 #include <polyglot/schema/fields.hpp>
 #include <polyglot/schema/frame.hpp>
+
+#include "position.hpp"
 
 
 namespace polyglot::schema::traits
@@ -20,21 +24,20 @@ namespace polyglot::schema::traits
     }
   }
 
-  template<typename T>
-  inline constexpr bool length_covers_data = false;
+  template<typename T, std::size_t Pos>
+  inline constexpr bool length_covers = false;
 
-  template<typename... Fields>
-  inline constexpr bool length_covers_data<Frame<Fields...>> = []
+  template<typename... Fields, std::size_t Pos>
+  inline constexpr bool length_covers<Frame<Fields...>, Pos> = []
   {
     constexpr auto length_pos = position_length<Frame<Fields...>>;
-    constexpr auto data_pos = position_data<Frame<Fields...>>;
 
-    if constexpr (length_pos == npos || data_pos == npos)
+    if constexpr (length_pos == npos || Pos >= sizeof...(Fields))
       return false;
     else
     {
       constexpr auto bounds = range<length_pos, Fields...>();
-      return bounds.first <= data_pos && data_pos <= bounds.second;
+      return bounds.first <= Pos && Pos <= bounds.second;
     }
   }();
 }

@@ -5,13 +5,11 @@
 #include <cstdint>
 #include <cstddef>
 #include <limits>
+#include <initializer_list>
 #include <array>
 #include <span>
 
-
 using polyglot::codec::bin::IntegerLE;
-using polyglot::codec::Error;
-
 
 template<typename T>
 void full_width_round_trip()
@@ -31,7 +29,6 @@ void full_width_round_trip()
     CHECK(*decoded == value);
   }
 }
-
 
 TEST_CASE("little endian integer codec")
 {
@@ -56,7 +53,7 @@ TEST_CASE("little endian integer codec")
   CHECK(narrow[0] == 0xFF);
   {
     auto result = unsigned32.encode(256, narrow);
-    CHECK(result == Error::ValueOutOfRange);
+    CHECK(result == polyglot::err::ID::CodecValueOutOfRange);
   }
   CHECK(narrow[0] == 0xFF);
 
@@ -71,11 +68,11 @@ TEST_CASE("little endian integer codec")
   CHECK(signed_byte[0] == 0x7F);
   {
     auto result = signed64.encode(-129, signed_byte);
-    CHECK(result == Error::ValueOutOfRange);
+    CHECK(result == polyglot::err::ID::CodecValueOutOfRange);
   }
   {
     auto result = signed64.encode(128, signed_byte);
-    CHECK(result == Error::ValueOutOfRange);
+    CHECK(result == polyglot::err::ID::CodecValueOutOfRange);
   }
   CHECK(signed_byte[0] == 0x7F);
 
@@ -93,7 +90,7 @@ TEST_CASE("little endian integer codec")
     if (width < 8)
     {
       auto overflow = unsigned64.encode(unsigned_max + 1, bytes_for_width);
-      CHECK(overflow == Error::ValueOutOfRange);
+      CHECK(overflow == polyglot::err::ID::CodecValueOutOfRange);
     }
 
     const auto signed_limit = std::uint64_t{1} << (width * 8 - 1);
@@ -106,9 +103,9 @@ TEST_CASE("little endian integer codec")
     if (width < 8)
     {
       auto underflow = signed64.encode(signed_min - 1, bytes_for_width);
-      CHECK(underflow == Error::ValueOutOfRange);
+      CHECK(underflow == polyglot::err::ID::CodecValueOutOfRange);
       auto overflow = signed64.encode(signed_max + 1, bytes_for_width);
-      CHECK(overflow == Error::ValueOutOfRange);
+      CHECK(overflow == polyglot::err::ID::CodecValueOutOfRange);
     }
   }
 
@@ -117,21 +114,20 @@ TEST_CASE("little endian integer codec")
     auto result = unsigned32.decode(std::span<const std::uint8_t>{});
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == Error::InvalidSize);
+      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
   }
   {
     auto result = unsigned32.decode(oversized);
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == Error::InvalidSize);
+      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
   }
   {
     auto result = unsigned32.encode(1, std::span<std::uint8_t>{});
-    CHECK(result == Error::InvalidSize);
+    CHECK(result == polyglot::err::ID::CodecInvalidSize);
   }
   {
     auto result = unsigned32.encode(1, oversized);
-    CHECK(result == Error::InvalidSize);
+    CHECK(result == polyglot::err::ID::CodecInvalidSize);
   }
-
 }

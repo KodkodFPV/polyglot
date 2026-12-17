@@ -4,14 +4,14 @@
 #include <cstddef>
 #include <bit>
 #include <type_traits>
+#include <algorithm>
 #include <ranges>
 #include <charconv>
-#include <algorithm>
 #include <span>
 #include <optional>
 #include <expected>
 
-#include "error.hpp"
+#include <polyglot/error.hpp>
 
 
 namespace polyglot::codec::ascii
@@ -33,8 +33,9 @@ namespace polyglot::codec::ascii
                   std::is_same_v<T, std::uint16_t> || std::is_same_v<T, std::int16_t> ||
                   std::is_same_v<T, std::uint32_t> || std::is_same_v<T, std::int32_t> ||
                   std::is_same_v<T, std::uint64_t> || std::is_same_v<T, std::int64_t>,
-                  "ascii::Binary requires an 8/16/32/64-bit integer");
+                  "Codec ascii::Binary: type must be an 8, 16, 32, or 64-bit integer");
 
+    using ValueT = T;
     using U = std::make_unsigned_t<T>;
     static constexpr std::size_t bit_count = sizeof(T) * 8;
 
@@ -48,10 +49,10 @@ namespace polyglot::codec::ascii
       return false;
     }
 
-    static constexpr std::expected<std::uint8_t, Error> is_valid(std::span<const std::uint8_t> bytes)
+    static constexpr std::expected<std::uint8_t, err::ID> is_valid(std::span<const std::uint8_t> bytes)
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(Error::InvalidSize);
+        return std::unexpected(err::ID::CodecInvalidSize);
 
       std::uint8_t offset{0};
 
@@ -64,7 +65,7 @@ namespace polyglot::codec::ascii
         }
         else
         {
-          return std::unexpected(Error::InvalidFormat);
+          return std::unexpected(err::ID::CodecInvalidFormat);
         }
       }
       else if constexpr (Prefix == bin::Prefix::Upper)
@@ -76,21 +77,21 @@ namespace polyglot::codec::ascii
         }
         else
         {
-          return std::unexpected(Error::InvalidFormat);
+          return std::unexpected(err::ID::CodecInvalidFormat);
         }
       }
 
       for (auto byte : bytes)
         if ((byte != '0') && (byte != '1'))
-          return std::unexpected(Error::InvalidCharacter);
+          return std::unexpected(err::ID::CodecInvalidCharacter);
 
       return offset;
     }
 
-    constexpr std::expected<T, Error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(Error::InvalidSize);
+        return std::unexpected(err::ID::CodecInvalidSize);
 
       auto offset = is_valid(bytes);
       if (!offset)
@@ -103,15 +104,15 @@ namespace polyglot::codec::ascii
 
       const auto result = std::from_chars(first, last, bits, 2);
       if (result.ec == std::errc::result_out_of_range)
-        return std::unexpected(Error::ValueOutOfRange);
+        return std::unexpected(err::ID::CodecValueOutOfRange);
 
       return std::bit_cast<T>(bits);
     }
 
-    constexpr std::optional<Error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::optional<err::ID> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return Error::InvalidSize;
+        return err::ID::CodecInvalidSize;
 
       if constexpr (Prefix == bin::Prefix::Lower)
       {
@@ -130,11 +131,12 @@ namespace polyglot::codec::ascii
       char* last = reinterpret_cast<char*>(first + bit_count);
       const auto result = std::to_chars(first, last, std::bit_cast<U>(value), 2);
       if (result.ec != std::errc{})
-        return Error::ValueOutOfRange;
+        return err::ID::CodecValueOutOfRange;
 
       const std::size_t written = static_cast<std::size_t>(result.ptr - first);
       const std::size_t padding = bytes.size() - written;
-      std::copy_backward(first, result.ptr, first + bytes.size());
+      if (padding != 0)
+        std::copy_backward(first, result.ptr, first + bytes.size());
       std::fill_n(first, padding, '0');
 
       return std::nullopt;
