@@ -1,3 +1,4 @@
+#include <polyglot/schema/fields/containers.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <polyglot/parser.hpp>
@@ -11,14 +12,13 @@
 #include <span>
 #include <expected>
 
-namespace field = polyglot::schema::field;
-namespace size = polyglot::schema::size;
+namespace size = polyglot::size;
 
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
 
 TEST_CASE("parser Checksum follows its range")
 {
-  using AfterBytes = polyglot::schema::Frame<field::Bytes<1, size::Fixed<2>>, field::Checksum<0, 0, 1, std::uint8_t, U8, checksum8>>;
+  using AfterBytes = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>, polyglot::Checksum<std::uint8_t, 1, 0, 0, U8, checksum8>>;
   polyglot::Parser after_bytes{AfterBytes{{}, {}}, [](const auto&) {}};
   REQUIRE(after_bytes.ok());
   const std::array<std::uint8_t, 3> valid{0x41, 0x42, 0x83};
@@ -30,15 +30,15 @@ TEST_CASE("parser Checksum follows its range")
 
 TEST_CASE("parser Checksum covers physical Enum bytes after variable-width fields")
 {
-  using Fixed = field::Enum<int, 1, size::Fixed<3>, field::Case<1, 'A'>>;
-  using Dynamic = field::Enum<int, 2, size::Dynamic<1, U8>, field::Case<2, 'A', 'B'>>;
-  using Terminated = field::Enum<int, 3, size::Terminated<';'>, field::Case<3, 'C'>>;
-  using Matching = field::Enum<int, 4, size::LongestMatch, field::Case<4, 'D'>, field::Case<5, 'D', 'E'>>;
-  using Frame = polyglot::schema::Frame<field::Start<'$'>, field::Bytes<9, size::Dynamic<1, U8>>, field::Checksum<3, 6, 1, std::uint8_t, U8, checksum8>, Fixed, Dynamic, Terminated, Matching, field::Stop<'!'>>;
+  using Fixed = polyglot::Field<1, polyglot::Enum<int, size::Fixed<3>, polyglot::CaseByte<1, 'A'>>>;
+  using Dynamic = polyglot::Field<2, polyglot::Enum<int, size::Dynamic<1, U8>, polyglot::CaseByte<2, 'A', 'B'>>>;
+  using Terminated = polyglot::Field<3, polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<3, 'C'>>>;
+  using Matching = polyglot::Field<4, polyglot::Enum<int, size::LongestMatch, polyglot::CaseByte<4, 'D'>, polyglot::CaseByte<5, 'D', 'E'>>>;
+  using Frame = polyglot::Frame<polyglot::Start<'$'>, polyglot::Field<9, polyglot::Bytes<size::Dynamic<1, U8>>>, polyglot::Checksum<std::uint8_t, 1, 3, 6, U8, checksum8>, Fixed, Dynamic, Terminated, Matching, polyglot::Stop<'!'>>;
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data) {
+  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data) {
     ++calls;
-    CHECK(data.get_enum<4>() == (calls == 1 ? 4 : 5));
+    CHECK(data.get<4>().value() == (calls == 1 ? 4 : 5));
   }};
   REQUIRE(parser.ok());
   constexpr std::array<std::uint8_t, 9> covered{'A', 0, 0, 2, 'A', 'B', 'C', ';', 'D'};
@@ -57,8 +57,8 @@ TEST_CASE("parser Checksum covers physical Enum bytes after variable-width field
 
 TEST_CASE("parser Checksum covers only the selected ShortestMatch sequence")
 {
-  using Status = field::Enum<int, 1, size::ShortestMatch, field::Case<2, 'A', 'B'>, field::Case<1, 'A'>>;
-  using Frame = polyglot::schema::Frame<field::Checksum<1, 1, 1, std::uint8_t, U8, checksum8>, Status, field::Stop<'B'>>;
+  using Status = polyglot::Field<1, polyglot::Enum<int, size::ShortestMatch, polyglot::CaseByte<2, 'A', 'B'>, polyglot::CaseByte<1, 'A'>>>;
+  using Frame = polyglot::Frame<polyglot::Checksum<std::uint8_t, 1, 1, 1, U8, checksum8>, Status, polyglot::Stop<'B'>>;
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}, {}, {}}, [&](const auto&) { ++calls; }};
   REQUIRE(parser.ok());
@@ -72,8 +72,8 @@ TEST_CASE("parser Checksum covers only the selected ShortestMatch sequence")
 
 TEST_CASE("parser Checksum accepts an empty Enum range in a nonempty frame")
 {
-  using Status = field::Enum<int, 1, size::ShortestMatch, field::Case<0>>;
-  using Frame = polyglot::schema::Frame<Status, field::Checksum<0, 0, 1, std::uint8_t, U8, checksum8>>;
+  using Status = polyglot::Field<1, polyglot::Enum<int, size::ShortestMatch, polyglot::CaseByte<0>>>;
+  using Frame = polyglot::Frame<Status, polyglot::Checksum<std::uint8_t, 1, 0, 0, U8, checksum8>>;
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
   REQUIRE(parser.ok());
@@ -87,7 +87,7 @@ TEST_CASE("parser Checksum accepts an empty Enum range in a nonempty frame")
 
 TEST_CASE("parser Checksum precedes its range")
 {
-  using BeforeBytes = polyglot::schema::Frame<field::Checksum<1, 1, 1, std::uint8_t, U8, checksum8>, field::Bytes<1, size::Fixed<2>>>;
+  using BeforeBytes = polyglot::Frame<polyglot::Checksum<std::uint8_t, 1, 1, 1, U8, checksum8>, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>>;
   polyglot::Parser before_bytes{BeforeBytes{{}, {}}, [](const auto&) {}};
   REQUIRE(before_bytes.ok());
   const std::array<std::uint8_t, 3> before_valid{0x83, 0x41, 0x42};
@@ -98,7 +98,7 @@ TEST_CASE("parser Checksum precedes its range")
 
 TEST_CASE("parser Checksum includes the start marker")
 {
-  using IncludesStart = polyglot::schema::Frame<field::Start<0x02>, field::Bytes<1, size::Fixed<2>>, field::Checksum<0, 1, 1, std::uint8_t, U8, checksum8>>;
+  using IncludesStart = polyglot::Frame<polyglot::Start<0x02>, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>, polyglot::Checksum<std::uint8_t, 1, 0, 1, U8, checksum8>>;
   polyglot::Parser includes_start{IncludesStart{{}, {}, {}}, [](const auto&) {}};
   REQUIRE(includes_start.ok());
   const std::array<std::uint8_t, 4> includes_start_valid{0x02, 0x41, 0x42, 0x85};
@@ -108,7 +108,7 @@ TEST_CASE("parser Checksum includes the start marker")
 TEST_CASE("parser Checksum includes local prefixes and terminators")
 {
   // Physical bytes include the Dynamic size prefix and Terminated terminator.
-  using PhysicalBytes = polyglot::schema::Frame<field::Bytes<1, size::Dynamic<1, U8>>, field::Bytes<2, size::Terminated<','>>, field::Checksum<0, 1, 1, std::uint8_t, U8, checksum8>>;
+  using PhysicalBytes = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Dynamic<1, U8>>>, polyglot::Field<2, polyglot::Bytes<size::Terminated<','>>>, polyglot::Checksum<std::uint8_t, 1, 0, 1, U8, checksum8>>;
   polyglot::Parser physical{PhysicalBytes{{}, {}, {}}, [](const auto&) {}};
   REQUIRE(physical.ok());
   const std::array<std::uint8_t, 6> physical_valid{2, 0x41, 0x42, 0x43, ',', 0xF4};

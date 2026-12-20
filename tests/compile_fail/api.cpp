@@ -1,18 +1,18 @@
+#include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/parser.hpp>
 #include <polyglot/codec/ascii_float.hpp>
 
 #include <charconv>
 
-namespace field = polyglot::schema::field;
-namespace size = polyglot::schema::size;
+namespace size = polyglot::size;
 
 void instantiate()
 {
 #if defined(POLYGLOT_CASE_invalid_callback)
-  polyglot::schema::Frame<field::Bytes<1, size::Fixed<1>>> frame{{}};
+  polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>> frame{{}};
   polyglot::Parser parser{frame, [](int) {}};
 #elif defined(POLYGLOT_CASE_missing_bytes_policy)
-  field::Bytes<1> invalid;
+  polyglot::Field<1, polyglot::Bytes<>> invalid;
 #elif defined(POLYGLOT_CASE_negative_float_precision)
   polyglot::codec::ascii::Float<float, std::chars_format::general, -1> invalid;
 #elif defined(POLYGLOT_CASE_hex_float_format)

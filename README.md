@@ -14,7 +14,7 @@ A schema describes the bytes on the wire in order. For example:
 └─────────────────── Start marker
 ```
 
-The corresponding field layout is `Start → Length → Bytes → Stop`. The [step-by-step guide](docs/guide.md) builds this schema and explains how its boundaries are resolved. The [schema reference](docs/schema.md) lists every field, size policy, and structural rule.
+The corresponding field layout is `Start → Length → Bytes → Stop`. The [step-by-step guide](docs/guide.md) builds this schema and explains how its boundaries are resolved. The [schema reference](docs/schema.md) records the agreed target model and behavior, including features awaiting implementation.
 
 ## What the schema provides
 
@@ -23,10 +23,12 @@ The corresponding field layout is `Start → Length → Bytes → Stop`. The [st
 - Opaque `Bytes` fields and codec-decoded `Value` fields.
 - `Enum` fields that map preset byte sequences to typed values, with explicit boundaries or shortest/longest matching.
 - Optional `Length` and `Checksum` fields over declared field ranges.
+- Target recursive composition through `Field`, bounded `List`, and heterogeneous `Tuple`, with local IDs and ID-based field access.
+- Split policies for adjacent, fixed-width, or delimited elements, with configurable byte-sequence quotes and escape prefixes.
 
 The framing core does not define commands or own an input stream. Applications and protocol-specific layers decide what the payload bytes mean.
 
-> **Current status:** `Parser(frame, callback)` delivers each validated frame through `const schema::FrameData<Frame>&`, with `get_bytes`, `get_value`, and `get_enum` accessors. `process()` reports consumed bytes or an error. A writer is not yet available.
+> **Status:** The recursive type model is declared; parser, accessors, checks, and tests are still being migrated. The existing `get_bytes`, `get_value`, and `get_enum` API is legacy. The [schema reference](docs/schema.md) defines target behavior, not a claim that every feature is implemented. A writer is not yet available.
 
 ## CMake integration
 

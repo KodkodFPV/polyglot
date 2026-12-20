@@ -1,159 +1,90 @@
+
 #pragma once
 
-#include <cstdint>
 #include <cstddef>
 #include <type_traits>
-#include <utility>
-#include <span>
-#include <optional>
-#include <expected>
-#include <functional>
-#include <tuple>
 
-#include <polyglot/error.hpp>
-#include <polyglot/schema/traits/field.hpp>
-
-#include "traits/identity.hpp"
+#include "fields/containers.hpp"
+#include "fields/elements.hpp"
+#include "traits/field.hpp"
 #include "traits/position.hpp"
-
 #include "frame.hpp"
 
 
-namespace polyglot::schema
+namespace polyglot
 {
-  template<typename Frame>
+  template<typename Container>
   class FrameData
   {
   public:
-    explicit FrameData(const Frame& frame)
-      : m_frame{frame}
+    explicit constexpr FrameData(const Container& container)
+      : m_container{container}
     {
 
     }
 
 
     template<auto ID>
-    std::span<const std::uint8_t> get_bytes() const
-      requires (schema::traits::position_bytes<ID, Frame> != schema::traits::npos)
+    constexpr decltype(auto) get() const
+      requires (traits::position_id<ID, Container> != traits::npos)
     {
-      constexpr auto position = schema::traits::position_bytes<ID, Frame>;
+      const auto& field = traits::field<ID>(m_container);
+      using Element = typename std::remove_cvref_t<decltype(field)>::ElementT;
 
-      return *std::get<position>(m_frame.fields).bytes;
+      return view(static_cast<const Element&>(field));
     }
 
-    template<auto ID>
-    decltype(auto) get_value() const
-      requires (schema::traits::position_value<ID, Frame> != schema::traits::npos)
+    // Requires Index < size().
+    template<std::size_t Index>
+    constexpr decltype(auto) get() const
+      requires (traits::is_list<Container> && Index < Container::max_num)
     {
-      constexpr auto position = schema::traits::position_value<ID, Frame>;
-
-      return (*std::get<position>(m_frame.fields).value);
+      return view(traits::field<Index>(m_container));
     }
 
-    template<auto ID>
-    decltype(auto) get_enum() const
-      requires (schema::traits::position_enum<ID, Frame> != schema::traits::npos)
+    constexpr std::size_t size() const
+      requires traits::is_list<Container>
     {
-      return (*schema::traits::field_enum<ID>(m_frame).value);
+      return m_container.count;
     }
 
-    std::expected<std::span<const std::uint8_t>, err::ID> get_bytes(std::size_t position) const
+    constexpr bool empty() const
+      requires traits::is_list<Container>
     {
-      std::expected<std::span<const std::uint8_t>, err::ID> result = std::unexpected(err::ID::FieldInvalidIndex);
-      std::size_t index = 0;
-
-      auto read = [&](const auto& field) -> bool
-      {
-        if (index++ != position)
-          return false;
-
-        using Field = std::remove_cvref_t<decltype(field)>;
-
-        if constexpr (schema::traits::is_bytes<Field>)
-        {
-          if (field.bytes)
-            result = *field.bytes;
-          else
-            result = std::unexpected(err::ID::FieldNotReady);
-        }
-
-        return true;
-      };
-
-      std::apply([&](const auto&... fields) { return (read(fields) || ...); }, m_frame.fields);
-
-      return result;
-    }
-
-    template<typename T>
-    std::expected<std::reference_wrapper<const T>, err::ID> get_value(std::size_t position) const
-    {
-      std::expected<std::reference_wrapper<const T>, err::ID> result = std::unexpected(err::ID::FieldInvalidIndex);
-      std::size_t index = 0;
-
-      auto read = [&](const auto& field) -> bool
-      {
-        if (index++ != position)
-          return false;
-
-        using Field = std::remove_cvref_t<decltype(field)>;
-
-        if constexpr (schema::traits::is_value<Field>)
-        {
-          using Value = typename std::remove_cvref_t<decltype(field.value)>::value_type;
-
-          if constexpr (std::is_same_v<T, Value>)
-          {
-            if (field.value)
-              result = std::cref(*field.value);
-            else
-              result = std::unexpected(err::ID::FieldNotReady);
-          }
-        }
-
-        return true;
-      };
-
-      std::apply([&](const auto&... fields) { return (read(fields) || ...); }, m_frame.fields);
-
-      return result;
-    }
-
-    template<typename T>
-    std::expected<std::reference_wrapper<const T>, err::ID> get_enum(std::size_t position) const
-    {
-      std::expected<std::reference_wrapper<const T>, err::ID> result = std::unexpected(err::ID::FieldInvalidIndex);
-      std::size_t index = 0;
-
-      auto read = [&](const auto& field) -> bool
-      {
-        if (index++ != position)
-          return false;
-
-        using Field = std::remove_cvref_t<decltype(field)>;
-
-        if constexpr (schema::traits::is_enum<Field>)
-        {
-          using Value = typename std::remove_cvref_t<decltype(field.value)>::value_type;
-
-          if constexpr (std::is_same_v<T, Value>)
-          {
-            if (field.value)
-              result = std::cref(*field.value);
-            else
-              result = std::unexpected(err::ID::FieldNotReady);
-          }
-        }
-
-        return true;
-      };
-
-      std::apply([&](const auto&... fields) { return (read(fields) || ...); }, m_frame.fields);
-
-      return result;
+      return size() == 0;
     }
 
   private:
-    const Frame& m_frame;
+    template<typename SizePolicy>
+    static constexpr decltype(auto) view(const Bytes<SizePolicy>& element)
+    {
+      return (element.value);
+    }
+
+    template<typename Element, typename SizePolicy, typename Codec>
+    static constexpr decltype(auto) view(const Value<Element, SizePolicy, Codec>& element)
+    {
+      return (element.value);
+    }
+
+    template<typename Element, typename SizePolicy, typename... Cases>
+    static constexpr decltype(auto) view(const Enum<Element, SizePolicy, Cases...>& element)
+    {
+      return (element.value);
+    }
+
+    template<typename SizePolicy, typename SplitPolicy, typename... Fields>
+    static constexpr auto view(const Tuple<SizePolicy, SplitPolicy, Fields...>& element)
+    {
+      return FrameData<Tuple<SizePolicy, SplitPolicy, Fields...>>{element};
+    }
+
+    template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
+    static constexpr auto view(const List<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& element)
+    {
+      return FrameData<List<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>{element};
+    }
+
+    const Container& m_container;
   };
 }

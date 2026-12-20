@@ -2,10 +2,10 @@
 
 #include <cstddef>
 
-#include <polyglot/schema/size.hpp>
+#include <polyglot/schema/policy/size.hpp>
 
 
-namespace polyglot::schema::traits
+namespace polyglot::traits
 {
   template<typename SizePolicy>
   inline constexpr bool is_size_policy_fixed = false;
@@ -26,10 +26,10 @@ namespace polyglot::schema::traits
   inline constexpr bool is_size_policy_terminated<size::Terminated<Bytes...>> = true;
 
   template<typename SizePolicy>
-  inline constexpr bool is_size_policy_remaining = false;
+  inline constexpr bool is_size_policy_to_region_end = false;
 
   template<>
-  inline constexpr bool is_size_policy_remaining<size::Remaining> = true;
+  inline constexpr bool is_size_policy_to_region_end<size::ToRegionEnd> = true;
 
   template<typename SizePolicy>
   inline constexpr bool is_size_policy_shortest_match = false;
@@ -43,24 +43,21 @@ namespace polyglot::schema::traits
   template<>
   inline constexpr bool is_size_policy_longest_match<size::LongestMatch> = true;
 
-  template<typename SizePolicy>
-  inline constexpr bool is_size_policy = false;
+  template<typename T>
+  inline constexpr bool is_size_policy = is_size_policy_fixed<T>          ||
+                                         is_size_policy_dynamic<T>        ||
+                                         is_size_policy_terminated<T>     ||
+                                         is_size_policy_to_region_end<T>  ||
+                                         is_size_policy_shortest_match<T> ||
+                                         is_size_policy_longest_match<T>;
 
-  template<std::size_t N>
-  inline constexpr bool is_size_policy<size::Fixed<N>> = true;
+  template<typename T>
+  inline constexpr bool is_size_explicit_policy = is_size_policy_fixed<T>      ||
+                                                  is_size_policy_dynamic<T>    ||
+                                                  is_size_policy_terminated<T> ||
+                                                  is_size_policy_to_region_end<T>;
 
-  template<std::size_t N, typename Codec>
-  inline constexpr bool is_size_policy<size::Dynamic<N, Codec>> = true;
-
-  template<auto... Bytes>
-  inline constexpr bool is_size_policy<size::Terminated<Bytes...>> = true;
-
-  template<>
-  inline constexpr bool is_size_policy<size::Remaining> = true;
-
-  template<>
-  inline constexpr bool is_size_policy<size::ShortestMatch> = true;
-
-  template<>
-  inline constexpr bool is_size_policy<size::LongestMatch> = true;
+  template<typename T>
+  inline constexpr bool is_size_match_policy = is_size_policy_shortest_match<T> ||
+                                               is_size_policy_longest_match<T>;
 }

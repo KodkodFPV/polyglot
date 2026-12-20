@@ -1,3 +1,4 @@
+#include <polyglot/schema/fields/containers.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <polyglot/parser.hpp>
@@ -12,22 +13,21 @@
 #include <span>
 #include <expected>
 
-namespace field = polyglot::schema::field;
-namespace size = polyglot::schema::size;
+namespace size = polyglot::size;
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
 
 TEST_CASE("parser delivers a validated frame once to its registered callback")
 {
-  using Frame = polyglot::schema::Frame<field::Start<2>, field::Bytes<7, size::Fixed<2>>, field::Value<std::uint8_t, 7, size::Fixed<1>, U8>, field::Stop<3>>;
+  using Frame = polyglot::Frame<polyglot::Start<2>, polyglot::Field<7, polyglot::Bytes<size::Fixed<2>>>, polyglot::Field<8, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>, polyglot::Stop<3>>;
   const std::array<std::uint8_t, 5> input{2, 0x41, 0x42, 9, 3};
   std::size_t calls = 0;
 
-  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data)
+  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data)
   {
     ++calls;
-    CHECK(data.get_bytes<7>().data() == input.data() + 1);
-    CHECK(data.get_bytes<7>().size() == 2);
-    CHECK(data.get_value<7>() == 9);
+    CHECK(data.get<7>().value().data() == input.data() + 1);
+    CHECK(data.get<7>().value().size() == 2);
+    CHECK(data.get<8>().value() == 9);
     return 42;
   }};
 
@@ -48,12 +48,12 @@ TEST_CASE("parser delivers a validated frame once to its registered callback")
 
 TEST_CASE("parser resets its state before invoking the callback")
 {
-  using Frame = polyglot::schema::Frame<field::Bytes<1, size::Fixed<1>>>;
+  using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>>;
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}}, [&](const auto& data)
   {
     ++calls;
-    CHECK(data.template get_bytes<1>().front() == calls);
+    CHECK(data.template get<1>().value().front() == calls);
     if (calls == 1)
       throw 7;
   }};
@@ -68,7 +68,7 @@ TEST_CASE("parser resets its state before invoking the callback")
 
 TEST_CASE("parser delivers only after length and checksum validation")
 {
-  using Frame = polyglot::schema::Frame<field::Start<2>, field::Length<2, 2, 1, U8>, field::Bytes<1, size::Fixed<2>>, field::Checksum<2, 2, 1, std::uint8_t, U8, checksum8>, field::Stop<3>>;
+  using Frame = polyglot::Frame<polyglot::Start<2>, polyglot::Length<2, 2, 1, U8>, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>, polyglot::Checksum<std::uint8_t, 1, 2, 2, U8, checksum8>, polyglot::Stop<3>>;
   const std::array<std::uint8_t, 6> valid{2, 2, 'A', 'B', 0x83, 3};
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}, {}, {}, {}, {}}, [&](const auto&) { ++calls; }};
@@ -96,7 +96,7 @@ TEST_CASE("parser maps length and checksum decode failures to field errors")
   std::size_t calls = 0;
   SECTION("length codec failure")
   {
-    using Frame = polyglot::schema::Frame<field::Length<1, 1, 1, Decimal>, field::Bytes<1, size::Remaining>>;
+    using Frame = polyglot::Frame<polyglot::Length<1, 1, 1, Decimal>, polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>>;
     polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
     REQUIRE(parser.ok());
     const std::array<std::uint8_t, 1> invalid{'x'};
@@ -107,7 +107,7 @@ TEST_CASE("parser maps length and checksum decode failures to field errors")
   }
   SECTION("checksum codec failure")
   {
-    using Frame = polyglot::schema::Frame<field::Bytes<1, size::Fixed<1>>, field::Checksum<0, 0, 1, std::uint8_t, Decimal, checksum8>>;
+    using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>, polyglot::Checksum<std::uint8_t, 1, 0, 0, Decimal, checksum8>>;
     polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
     REQUIRE(parser.ok());
     const std::array<std::uint8_t, 2> invalid{7, 'x'};
@@ -119,19 +119,19 @@ TEST_CASE("parser maps length and checksum decode failures to field errors")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser delivers Value and Remaining Bytes after validating the payload checksum")
+TEST_CASE("parser delivers Value and ToRegionEnd Bytes after validating the payload checksum")
 {
-  using Frame = polyglot::schema::Frame<field::Start<0x02>, field::Length<3, 3, 1, U8>, field::Value<std::uint8_t, 1, size::Fixed<1>, U8>, field::Bytes<2, size::Remaining>, field::Checksum<3, 3, 1, std::uint8_t, U8, checksum8>, field::Stop<0x03>>;
+  using Frame = polyglot::Frame<polyglot::Start<0x02>, polyglot::Length<3, 3, 1, U8>, polyglot::Field<1, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>, polyglot::Field<2, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Checksum<std::uint8_t, 1, 3, 3, U8, checksum8>, polyglot::Stop<0x03>>;
 
   const std::array<std::uint8_t, 7> bytes{0x02, 0x02, 0x05, 0x41, 0x42, 0x83, 0x03};
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}, {}}, [&](const polyglot::schema::FrameData<Frame>& data)
+  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data)
   {
     ++calls;
-    CHECK(data.get_value<1>() == 5);
-    CHECK(data.get_bytes<2>().data() == bytes.data() + 3);
-    CHECK(data.get_bytes<2>().size() == 2);
+    CHECK(data.get<1>().value() == 5);
+    CHECK(data.get<2>().value().data() == bytes.data() + 3);
+    CHECK(data.get<2>().value().size() == 2);
   }};
   REQUIRE(parser.ok());
   CHECK(parser.process(bytes) == bytes.size());

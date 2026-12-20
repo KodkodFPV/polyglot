@@ -41,6 +41,8 @@ namespace polyglot::codec::ascii
 
     using ValueT = T;
 
+    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
+
     static constexpr std::optional<err::ID> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if (bytes.empty())
