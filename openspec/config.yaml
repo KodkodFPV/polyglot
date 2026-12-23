@@ -1,0 +1,62 @@
+# Standalone OpenSpec config (use when not linking a shared preset repo).
+# Mirrors presets/sdd-core.yaml so standalone repos follow the exact same workflow.
+schema: spec-driven
+
+context: |
+  Follow AGENTS.md for all domain guardrails and build/test commands.
+
+rules:
+  proposal:
+    - "Keep concise (<300 words). Explicitly list Out of Scope items."
+  specs:
+    - "Every requirement must include concrete WHEN/THEN scenarios. Untagged scenarios are verified by automated tests; tag every other scenario with the verification level that proves it ([compile-check], [HIL], or [manual]) as declared in AGENTS.md. The tag comes first in the scenario name: '#### Scenario: [HIL] <name>'."
+    - "Never silently guess external contracts, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions'."
+  design:
+    - "Document resource, performance, concurrency, or target-specific impacts."
+  tasks:
+    - "Use Red-Green pairs for host-testable logic: (1) add failing test(s) from delta spec scenarios, (2) implement minimal code to pass."
+    - "Put every [HIL] and [manual] check in verification.md next to tasks.md, never in tasks.md: tasks.md holds only work that can be finished without target hardware. Give each check a heading '### [HIL] <requirement or scenario>' (or [manual]), Setup, Steps, Expected, and 'Status: open'."
+
+operations:
+  apply:
+    guidance:
+      - "Execute one Red-Green pair at a time for host-testable logic: verify the new test FAILS (Red) before implementing code to pass (Green)."
+      - "Never weaken existing test assertions to hide regressions."
+  archive:
+    guidance:
+      - "Verify all tasks are complete and every check in verification.md (if any) is done or explicitly skipped by the user, with the reason and what stays unverified. Review the merged living spec diff and run strict validation after archiving."
+
+lifecycle:
+  actions:
+    spec-check:
+      title: Validate Spec & Resolve Open Questions
+      instructions: |
+        1. Run `openspec validate <change> --strict --json` and fix any errors or warnings.
+        2. Check proposal.md, design.md, and delta specs for unresolved "## Open Questions" or ambiguous contracts.
+        3. If anything is unresolved, STOP and ask the user clarifying questions before editing source files.
+
+    run-tests:
+      title: Build & Run Tests
+      instructions: |
+        Run every automated verification level declared in AGENTS.md (build, plus automated tests if declared).
+        The build must succeed with zero warnings beyond the baseline declared in AGENTS.md (if any), and all automated tests must pass.
+        List the [HIL] and [manual] checks in verification.md that are still open for the user.
+
+    code-review:
+      title: Fresh Read-Only Code Review
+      instructions: |
+        Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `sdd-change-review` skill to check `git diff` against:
+        1. Every requirement and scenario in `openspec/changes/<change>/specs/`.
+        2. Every guardrail in `AGENTS.md`.
+        Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving: add each fix as a task to tasks.md, then repeat every `change.apply.completed` action.
+
+  triggers:
+    - on: change.apply.before
+      action: spec-check
+      mode: auto
+    - on: change.apply.completed
+      action: run-tests
+      mode: auto
+    - on: change.apply.completed
+      action: code-review
+      mode: suggest

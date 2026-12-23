@@ -1,0 +1,49 @@
+name: OpenSpec Validation
+
+# NOTE on GitHub Branch Protection:
+# Because this workflow uses `paths: ["openspec/**"]`, do NOT mark `validate` as a
+# Required Status Check in Branch Protection — otherwise PRs touching only `src/`
+# will wait forever for a status that never triggers. If you want a required check
+# that still skips non-SDD PRs, remove `paths:` and gate steps with a `git diff` check.
+
+on:
+  pull_request:
+    paths:
+      - "openspec/**"
+  push:
+    branches: [main, master]
+    paths:
+      - "openspec/**"
+
+env:
+  OPENSPEC_VERSION: "v2.4.1"
+  OPENSPEC_TELEMETRY: "0"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        # If the linked preset lives in a submodule (e.g. a family layer), check it out too
+        # (private submodules also need `token:` with read access to them):
+        # with:
+        #   submodules: true
+
+      # If openspec/config.yaml links a PRIVATE preset repo, configure read-only Git auth here:
+      # - name: Configure Git auth for private preset repo
+      #   run: git config --global url."https://x-access-token:${{ secrets.PRESET_REPO_TOKEN }}@github.com/".insteadOf "https://github.com/"
+
+      # Official installer: honours OPENSPEC_VERSION and verifies the release's SHA256SUMS.
+      - name: Install pinned OpenSpec CLI (SHA256 verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL https://openspec.dev/cli/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/openspec" --version
+
+      - name: Validate active changes, living specs, and config (strict)
+        run: openspec validate --all --strict --json
+
+      - name: Validate archived changes have all tasks complete
+        run: openspec validate --all --strict --archived --json
