@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <bit>
+#include <limits>
 #include <type_traits>
 #include <span>
 #include <optional>
@@ -27,6 +28,11 @@ namespace polyglot::codec::bin
     static constexpr bool accepts_size(std::size_t size) noexcept
     {
       return size >= 1 && size <= sizeof(T);
+    }
+
+    static constexpr T max_value(std::size_t size) noexcept
+    {
+      return static_cast<T>(std::numeric_limits<T>::max() >> (8 * (sizeof(T) - size)));
     }
 
     constexpr std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept

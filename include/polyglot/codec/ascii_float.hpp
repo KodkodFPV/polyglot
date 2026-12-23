@@ -23,6 +23,8 @@ namespace polyglot::codec::ascii
 
     using ValueT = T;
 
+    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
+
     std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       const auto zero = std::find(bytes.begin(), bytes.end(), std::uint8_t{0});

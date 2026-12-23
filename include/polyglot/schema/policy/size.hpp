@@ -1,0 +1,63 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <array>
+
+#include <polyglot/schema/concepts.hpp>
+
+
+namespace polyglot
+{
+  namespace size
+  {
+    // Fixed size policy
+    template<std::size_t N>
+      requires (N > 0)
+    struct Fixed
+    {
+      static constexpr std::size_t size = N;
+    };
+    // =================
+
+    // Dynamic size policy
+    template<std::size_t N, concepts::CodecLength Codec>
+      requires (N > 0) && (Codec::accepts_size(N))
+    struct Dynamic
+    {
+      static constexpr std::size_t payload_size_field_size = N;
+
+      Codec codec{};
+    };
+    // ===================
+
+    // Terminated size policy
+    template<auto... Bytes>
+      requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
+    struct Terminated
+    {
+      using Data = std::array<std::uint8_t, sizeof...(Bytes)>;
+
+      static constexpr std::size_t terminator_size = sizeof...(Bytes);
+      static constexpr Data        terminator_sequence{Bytes...};
+    };
+    // ======================
+
+    // ToRegionEnd size policy
+    struct ToRegionEnd
+    {
+
+    };
+    // =====================
+  }
+
+  // Size policy holder
+  template<typename SizePolicy>
+  struct Size
+  {
+    using SizePolicyT = SizePolicy;
+
+    [[no_unique_address]] SizePolicy policy_size{};
+  };
+  // ==================
+}

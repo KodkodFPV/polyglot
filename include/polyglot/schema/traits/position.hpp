@@ -1,18 +1,35 @@
+
 #pragma once
 
 #include <cstddef>
+#include <concepts>
 #include <array>
 
-#include <polyglot/schema/fields.hpp>
+#include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/elements.hpp>
+#include <polyglot/schema/fields/framing.hpp>
 #include <polyglot/schema/frame.hpp>
 
 #include "identity.hpp"
 
 
-namespace polyglot::schema::traits
+namespace polyglot::traits
 {
   inline constexpr std::size_t npos = static_cast<std::size_t>(-1);
 
+  namespace detail
+  {
+    template<auto First, auto Second>
+    consteval bool same_id()
+    {
+      if constexpr (std::same_as<decltype(First), decltype(Second)>)
+        return First == Second;
+      else
+        return false;
+    }
+  }
+
+  // Helpers section
   template<std::size_t N>
   consteval std::size_t position(const std::array<bool, N>& found)
   {
@@ -22,7 +39,32 @@ namespace polyglot::schema::traits
 
     return npos;
   }
+  // ===============
 
+  // Containers section
+  template<auto ID, typename T>
+  inline constexpr std::size_t position_id = npos;
+
+  template<auto ID, typename... Fields>
+  inline constexpr std::size_t position_id<ID, Frame<Fields...>> = position(std::array<bool, sizeof...(Fields)>{[]
+  {
+    if constexpr (is_field<Fields>)
+      return detail::same_id<Fields::id, ID>();
+    else
+      return false;
+  }()...});
+
+  template<auto ID, typename SizePolicy, typename SplitPolicy, typename... Fields>
+  inline constexpr std::size_t position_id<ID, Tuple<SizePolicy, SplitPolicy, Fields...>> = position(std::array<bool, sizeof...(Fields)>{[]
+  {
+    if constexpr (is_field<Fields>)
+      return detail::same_id<Fields::id, ID>();
+    else
+      return false;
+  }()...});
+  // =================
+
+  // Fields section
   template<typename T>
   inline constexpr std::size_t position_start = npos;
 
@@ -45,29 +87,12 @@ namespace polyglot::schema::traits
   inline constexpr std::size_t position_length = npos;
 
   template<typename... Fields>
-  inline constexpr std::size_t position_length<Frame<Fields...>> = position(std::array{is_length_field<Fields>...});
+  inline constexpr std::size_t position_length<Frame<Fields...>> = position(std::array{is_length<Fields>...});
 
   template<typename T>
   inline constexpr std::size_t position_checksum = npos;
 
   template<typename... Fields>
   inline constexpr std::size_t position_checksum<Frame<Fields...>> = position(std::array{is_checksum<Fields>...});
-
-  template<auto ID, typename T>
-  inline constexpr std::size_t position_bytes = npos;
-
-  template<auto ID, typename... Fields>
-  inline constexpr std::size_t position_bytes<ID, Frame<Fields...>> = position(std::array{is_bytes_id<ID, Fields>...});
-
-  template<auto ID, typename T>
-  inline constexpr std::size_t position_value = npos;
-
-  template<auto ID, typename... Fields>
-  inline constexpr std::size_t position_value<ID, Frame<Fields...>> = position(std::array{is_value_id<ID, Fields>...});
-
-  template<auto ID, typename T>
-  inline constexpr std::size_t position_enum = npos;
-
-  template<auto ID, typename... Fields>
-  inline constexpr std::size_t position_enum<ID, Frame<Fields...>> = position(std::array<bool, sizeof...(Fields)>{is_enum_id<ID, Fields>...});
+  // ==============
 }

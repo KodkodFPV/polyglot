@@ -1,171 +1,423 @@
 # Frame schema reference
 
-This page is the reference for the current `polyglot` field model and `FrameData` access API. For a concrete walk-through, start with [Build a frame schema](guide.md). The parser delivers validated frames through a registered callback. The writer is still planned.
+This document defines the contract for Polyglot schemas and for parsing them. The parser implements it; the writer is planned. For an introduction, start with the [guide](guide.md).
+
+## Contents
+
+- [Schema model](#schema-model)
+- [Regions and slots](#regions-and-slots)
+- [Size policies](#size-policies)
+- [Split policies](#split-policies)
+- [Resolving ToRegionEnd](#resolving-toregionend)
+- [Byte-sequence enclosure](#byte-sequence-enclosure)
+- [Positions, omissions, and empty values](#positions-omissions-and-empty-values)
+- [Framing fields and ranges](#framing-fields-and-ranges)
+- [Enum parsing](#enum-parsing)
+- [Codecs](#codecs)
+- [Structural rules](#structural-rules)
+- [Parsing](#parsing)
+- [Frame data access](#frame-data-access)
+- [Composition examples](#composition-examples)
+- [Planned writer](#planned-writer)
 
 ## Schema model
 
-`schema::Frame<Fields...>` is an ordered list of fields. Their order is their order on the wire. Field positions start at zero; they are separate from application-defined `Bytes`, `Value`, and `Enum` IDs.
+`Frame<Fields...>` is an ordered sequence of top-level wire fields. It contains `Field<ID, Element>` members and framing fields: `Start`, `Stop`, `Delimiter`, `Length`, and `Checksum`. Framing fields may appear only directly in `Frame`.
 
-Each field occupies a region of the wire format. For `Bytes`, `Value`, and `Enum`, an explicitly supplied size policy determines that region; none has a default size policy. Structural checks are defined in `schema/check/structure.hpp`; codec-width configuration checks are defined in `schema/check/config.hpp`.
+`Field<ID, Element>` gives an element a local name. It adds no bytes and no parsing behavior of its own.
 
-## Fields
+| Element                                                  | Purpose                            | Stored result                                            |
+| :------------------------------------------------------- | :--------------------------------- | :------------------------------------------------------- |
+| `Bytes<SizePolicy>`                                      | Opaque value bytes                 | Optional span into application-owned input               |
+| `Value<T, SizePolicy, Codec>`                            | Decode value bytes through a codec | Optional value of type `T`                               |
+| `Enum<T, SizePolicy, Cases...>`                          | Match preset byte sequences        | Optional value of type `T`                               |
+| `Tuple<SizePolicy, SplitPolicy, Fields...>`              | Ordered heterogeneous members      | `Field` members in `elements`, a `std::tuple`            |
+| `List<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>` | Repeated elements                  | `std::array<Element, MaxNum>` in `elements`, and `count` |
 
-| Field                                                   | Wire representation                   | Role and placement                                             |
-| :------------------------------------------------------ | :------------------------------------ | :------------------------------------------------------------- |
-| `field::Start<Bytes...>`                                | Its compile-time byte sequence.       | Optional start marker; first field if present.                 |
-| `field::Stop<Bytes...>`                                 | Its compile-time byte sequence.       | Optional end marker; last, except for an optional `Delimiter`. |
-| `field::Delimiter<Bytes...>`                            | Its compile-time byte sequence.       | Optional final frame delimiter; always last.                   |
-| `field::Length<From, To, N, Codec>`                     | An `N`-byte encoded count.            | Counts physical wire bytes of the inclusive field range.       |
-| `field::Checksum<From, To, N, Value, Codec, Calculate>` | An `N`-byte encoded checksum.         | Covers physical wire bytes of the inclusive field range.       |
-| `field::Bytes<ID, Policy>`                              | A byte region determined by `Policy`. | Exposes opaque bytes to the layer above.                       |
-| `field::Value<T, ID, Policy, Codec>`                    | A byte region determined by `Policy`. | Decodes its value bytes through `Codec` into `T`.              |
-| `field::Enum<T, ID, SizePolicy, Cases...>`              | A preset sequence bounded by `SizePolicy`. | Maps a preset sequence to a value of type `T`. |
+Every element has a size policy; containers also have a split policy. Containers nest to any depth. A list repeats an unwrapped element description, so its repetitions have no IDs.
 
-`Start`, `Stop`, and `Delimiter` have nonempty, compile-time sequences and fixed widths. `Length` and `Checksum` also have fixed widths, with `N > 0`. `Bytes` and `Value` accept `Fixed`, `Dynamic`, `Terminated`, and `Remaining`; `ShortestMatch` and `LongestMatch` are exclusive to `Enum`.
+IDs are unique among the immediate `Field` members of one `Frame` or `Tuple`. Separate scopes may reuse them.
 
-IDs must be unique within each of `Bytes`, `Value`, and `Enum`. The same ID may occur once in each kind.
+Parsing uses no heap and copies no payload. Containers own fixed storage for their descendants.
 
-For `Value`, `T` must match `Codec::ValueT`.
+## Regions and slots
 
-`Enum` maps preset sequences to typed values during parsing and exposes the result through `FrameData::get_enum`. Each `field::Case<Value, Bytes...>` associates one value with a compile-time byte sequence; `T` need not be a C++ enum type. Case values must have type `T`, and the case list must be nonempty. `Enum` supports all six size policies and does not use a value codec.
+| Concept          | Meaning                                                                                                                                                                   |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Permitted region | The byte interval in which a field may parse. Its end comes from the schema and the wire, never from the amount of available input.                                       |
+| Wire extent      | All bytes consumed by a field, including its own size prefix or terminator.                                                                                               |
+| Content          | The wire extent without the field's own prefix or terminator. Container content includes complete child representations, separators, enclosure markers, and escape bytes. |
+| Exact slot       | A region assigned to one present child that the child must consume completely.                                                                                            |
 
-`validate_structure` rejects duplicate case values and duplicate wire representations. For `Fixed<N>`, each sequence must contain at most `N` bytes; its wire representation is the sequence followed by zero bytes up to width `N`. Thus `{'A'}` and `{'A', 0}` collide for `Fixed<2>`. Other size policies compare sequences exactly, including their lengths and any zero bytes. Shared prefixes and individual empty sequences are allowed.
+The parent resolves separators, enclosures, and reserved suffixes, then passes a region to the child. The child applies its own size policy inside that region and cannot read beyond it.
 
-## Frame data access
-
-Include `polyglot/schema/frame_data.hpp` to use `schema::FrameData<Frame>`. It stores a const reference to a `Frame` and provides read-only access to its `Bytes`, `Value`, and `Enum` fields. The parser creates this view over its own frame and passes it to the registered callback once per validated frame.
-
-| Method | Result |
-| :----- | :----- |
-| `get_bytes<ID>()` | `std::span<const std::uint8_t>` |
-| `get_value<ID>()` | `const T&`, where `T` is the field's decoded type |
-| `get_enum<ID>()` | `const T&`, where `T` is the `Enum` value type |
-| `get_bytes(std::size_t position)` | `std::expected<std::span<const std::uint8_t>, err::ID>` |
-| `get_value<T>(std::size_t position)` | `std::expected<std::reference_wrapper<const T>, err::ID>` |
-| `get_enum<T>(std::size_t position)` | `std::expected<std::reference_wrapper<const T>, err::ID>` |
-
-Template IDs are resolved at compile time; an ID absent from the requested field kind causes a compilation error. A `Bytes`, a `Value`, and an `Enum` may share an ID; each getter accesses only its own field kind. Getters by ID access populated fields directly, as guaranteed in a successful parser callback.
-
-Runtime positions count **all fields in the complete schema**, starting at zero, including markers, lengths, and checksums. They are neither IDs nor indices into a filtered collection. `get_value<T>(position)` and `get_enum<T>(position)` require an exact type match and do not convert values. Use `result->get()` to access the referenced value after checking success.
-
-| Runtime access condition | Result |
-| :----------------------- | :----- |
-| Position outside the frame | `FieldInvalidIndex` |
-| Position refers to the wrong field kind | `FieldInvalidIndex` |
-| Requested `T` differs from the `Value` or `Enum` type | `FieldInvalidIndex` |
-| Matching field has no stored value yet | `FieldNotReady` |
-| A populated `Bytes` field contains zero bytes | Success with an empty span |
-
-`FieldNotReady` describes an unpopulated field accessed through `FrameData`. `FrameNotReady` is returned by `Parser::process()` when more input is needed. `FrameData` itself does not validate a frame; the parser performs validation before delivering it.
-
-The view owns no frame or payload data. Its getters expose spans into the application's input and references to decoded values in the frame. See the [guide](guide.md#6-access-values-and-retain-data) for lifetimes and callback behavior.
+Unused slot bytes are an error. The framing layer never ignores them or invents padding; only padding defined by a codec or an `Enum` case is accepted.
 
 ## Size policies
 
-The `size::` namespace contains six policies. A policy describes the extent of one field, not the extent of every frame.
+| Policy                       | Wire representation                          | How its end is established                      |
+| :--------------------------- | :------------------------------------------- | :---------------------------------------------- |
+| `size::Fixed<N>`             | Exactly `N` content bytes                    | Start offset plus `N`                           |
+| `size::Dynamic<N, Codec>`    | `N` prefix bytes followed by content         | The decoded prefix gives the content byte count |
+| `size::Terminated<Bytes...>` | Content followed by the terminator sequence  | The first complete occurrence of that sequence  |
+| `size::ToRegionEnd`          | Content without a local prefix or terminator | The end assigned by the parent                  |
 
-| Policy                | Wire representation                          | Boundary of the value                                       |
-| :-------------------- | :------------------------------------------- | :---------------------------------------------------------- |
-| `Fixed<N>`            | Exactly `N` value bytes.                     | Known at compile time.                                      |
-| `Dynamic<N, Codec>`   | `N`-byte size prefix, then value.            | Decoded prefix gives the number of value bytes.             |
-| `Terminated<Bytes...>` | Value, then the specified sequence.          | First occurrence of that sequence ends the value.           |
-| `Remaining`           | Value, without a local prefix or terminator. | Known frame end, excluding any following fixed-size fields. |
-| `ShortestMatch`       | An `Enum` preset sequence. | First complete match, including an empty match. |
-| `LongestMatch`        | An `Enum` preset sequence. | Longest complete match once longer candidates are excluded. |
+All sizes count bytes. A dynamic prefix excludes its own width: `02 41 42` under `Dynamic<1, U8>` occupies three wire bytes and exposes two value bytes.
 
-For `Dynamic`, `N > 0` is the width of the **size prefix**, not the value. Its codec decodes that prefix. For `Terminated`, the terminating sequence is part of the field on the wire and must be nonempty. A `Value` codec receives only value bytes: neither a `Dynamic` prefix nor a `Terminated` terminator is passed to it.
+`Terminated` ends at the first match even if a nested element or enclosure would read those bytes differently. The field consumes its terminator, so a framing `Delimiter` with the same bytes must occur separately.
 
-Individual fields may have zero value bytes: `Fixed<0>`, a `Dynamic` prefix containing zero, an immediate `Terminated` terminator, or a `Remaining` extent of zero. `Bytes` exposes an empty span in these cases. For `Value`, the codec determines whether an empty representation is valid, including any configuration-time width check. The complete frame must still occupy at least one wire byte.
+Every policy except `Fixed` permits empty content. `Bytes` then exposes an empty span, while a `Value` codec must accept the empty representation. A valid frame still occupies at least one wire byte: only `ToRegionEnd` can have an empty wire extent, and at root its end comes from a `Length`, `Stop`, or `Delimiter` that occupies bytes itself.
 
-`size::Terminated<...>` and `field::Delimiter<...>` serve different purposes. The former terminates one field; the latter is a separate field at the end of a frame. If both are declared, both sequences must appear on the wire.
+### Terminator conflicts
 
-| Field                            | Wire bytes | Exposed value                       |
-| :------------------------------- | :--------- | :---------------------------------- |
-| `Bytes<1, size::Terminated<','>>` | `61 62 2C` | `61 62`; `2C` terminates the field. |
-| `Stop<'!'>`                      | `21`       | Separate end marker.                |
-| `Delimiter<'\n'>`                | `0A`       | Separate final frame delimiter.     |
+An outer terminator scan examines every byte inside the container, whatever policies the children use. A descendant terminator that contains the complete terminator of an enclosing container would therefore end that container too early, and the schema is rejected. A shared prefix alone is allowed.
+
+```cpp
+// Invalid: the outer scan would consume the element's terminator.
+using Invalid = List<Bytes<size::Terminated<0x00>>, 1, 4, size::Terminated<0x00>, split::Implicit>;
+
+// Valid with respect to this rule: the terminator sequences differ.
+using Valid = List<Bytes<size::Terminated<0x00>>, 1, 4, size::Terminated<0xFF>, split::Implicit>;
+```
+
+The same applies to a `Stop` or `Delimiter` that is [scanned for](#top-level-frames) to find a region's end. A marker checked at an already known position imposes no such restriction.
+
+The separator of a container with more than one position follows the same rule, because the same scans would find it: it must not contain the container's own terminator, an enclosing container's terminator, or a scanned marker. An enclosing `Delimited` container scans its raw bytes too, so a nested terminator or separator must not contain its separator. `Quoted` lifts that last restriction for its own container, since an enclosure hides the element.
+
+An `Enum` case under `Terminated` must not complete the terminator early, alone or together with the terminator that follows it. Other payload bytes are not checked against terminators, separators, or markers at compile time. The schema author must choose sequences that occur only where intended, including matches across a join: value `ab` followed by terminator `aba` gives `ababa`, whose first terminator starts at offset zero.
+
+### Container size and element count
+
+The size policy establishes a container's bytes, the split policy partitions them, and the resulting positions are then counted. A count never establishes a byte boundary, even when `MinNum == MaxNum`:
+
+```cpp
+// Needs a boundary from its parent.
+List<Bytes<size::Fixed<2>>, 3, 3, size::ToRegionEnd, split::Implicit>
+
+// Bounds itself at six bytes.
+List<Bytes<size::Fixed<2>>, 3, 3, size::Fixed<6>, split::Implicit>
+```
+
+`MaxNum` is both the count limit and the storage capacity. `MinNum == 0` permits an empty list.
+
+## Split policies
+
+### Implicit
+
+`split::Implicit` places children consecutively, without separators or padding. Each child reports its own wire extent.
+
+A tuple parses its members in order and must exhaust its content. A list parses positions until its content is exhausted.
+
+### Fixed slots
+
+`split::Fixed<N>` assigns exactly `N` wire bytes to each position. A tuple with `K` members requires `K * N` content bytes; a list requires a multiple of `N`. For `split::Fixed<8>`:
+
+| Child policy           | Required representation                                |
+| :--------------------- | :----------------------------------------------------- |
+| `size::Fixed<8>`       | Eight content bytes                                    |
+| `size::Dynamic<1, U8>` | A prefix equal to 7, followed by seven content bytes   |
+| `size::Terminated<0>`  | Its first zero terminator at the last byte of the slot |
+| `size::ToRegionEnd`    | All eight bytes                                        |
+| `size::Fixed<3>`       | Invalid: five slot bytes would remain unused           |
+
+### Delimited slots
+
+`split::Delimited<Bytes...>` separates positions with a byte sequence. A slot holds the bytes between separators, or between a separator and a container edge.
+
+Separators are found before the child is parsed, from left to right and without overlap. A child prefix or terminator does not hide a separator; use [Quoted](#byte-sequence-enclosure) or another boundary for that. A slot containing `02 41 42` can hold `Dynamic<1, U8>`; a slot containing `01 41 42` cannot, because one byte remains.
+
+## Resolving ToRegionEnd
+
+A `ToRegionEnd` field consumes everything up to the end assigned by its parent. The schema must establish that end independently of the field itself.
+
+### Exact child slots
+
+Under `split::Fixed` and `split::Delimited`, every child has its own slot, so any number of siblings may use `ToRegionEnd`. The same holds for the interior of an enclosed element.
+
+### Implicit tuples
+
+A `ToRegionEnd` member may be followed only by members with statically known wire widths. The parent reserves that suffix first:
+
+```text
+10-byte content: Fixed<2> | ToRegionEnd | Fixed<1>
+assigned widths:     2    |      7      |    1
+```
+
+Only a `Fixed<N>` size policy gives a known width. Under `Quoted<Implicit>` no width is known, because an optional enclosure may add markers.
+
+### Implicit lists
+
+A `ToRegionEnd` element requires `MaxNum == 1`, since nothing separates its repetitions. Nonempty content becomes one position; empty content has none.
+
+### Top-level frames
+
+A top-level `ToRegionEnd` field takes its end from the first available source:
+
+1. A preceding `Length` whose range contains the field, when the fields after it through `To` have known wire widths.
+2. The terminal `Stop`, or the terminal `Delimiter` if there is no `Stop`, when the fields before that marker have known wire widths.
+
+The known suffix up to that source is reserved. The parser uses the first complete marker occurrence and does not backtrack to a later one.
+
+When a `Length` supplies the end, the marker is checked at its resulting position instead of being searched for. With `Length<1, 1, 1, U8>`, a list of zero-terminated elements, and `Stop<0>`, the bytes `04 41 00 42 00 00` describe a four-byte list followed by its stop byte.
+
+A `Length` placed after the field can validate its range but cannot supply its end.
+
+| Layout                                                               | Result  | Reason                                   |
+| :------------------------------------------------------------------- | :------ | :--------------------------------------- |
+| Bounded implicit tuple: `Fixed<2>`, `ToRegionEnd`, `Fixed<1>`        | Valid   | Reserve the one-byte suffix              |
+| Bounded implicit tuple: `ToRegionEnd`, `Dynamic`                     | Invalid | The suffix width is unknown              |
+| Delimited tuple with several `ToRegionEnd` elements                  | Valid   | Each field has its own slot              |
+| Root `ToRegionEnd` without `Length`, `Stop`, or `Delimiter`          | Invalid | Available input length is not a boundary |
+| Root: `Length` covering only A, A `ToRegionEnd`, B `Dynamic`, `Stop` | Valid   | A's range ends before B                  |
+| Root: `Length` covering only A, A and B `ToRegionEnd`, `Stop`        | Valid   | A uses the length; B uses the marker     |
+| Root: A and B `ToRegionEnd`, `Stop`                                  | Invalid | Both need the same marker-bounded region |
+
+## Byte-sequence enclosure
+
+`split::Quoted<SplitPolicy, Quotes...>` adds optional enclosures to a base split policy. An enclosed element may contain bytes that would otherwise split it. Markers are arbitrary byte sequences, not only text quotation characters.
+
+```cpp
+using Marker = split::Sequence<0xAA, 0x55>;
+using Escape = split::Sequence<0x7D, 0x7E>;
+using Quote = split::Quote<Marker, Escape>;
+using Split = split::Quoted<split::Delimited<0x0D, 0x0A>, Quote>;
+```
+
+`Quote<Marker, Escape = Sequence<>>` uses the same marker to open and close an element. An empty escape disables escaping.
+
+### Recognition order
+
+At the start of an element, the longest matching marker opens an enclosure. A marker later in an unquoted element is ordinary content.
+
+Inside an enclosure, at each byte:
+
+1. A complete `Escape + Marker` of the active quote is content and is consumed as a whole.
+2. Otherwise a complete marker of the active quote closes the enclosure.
+3. Otherwise the byte is content. Other quotes have no meaning here.
+
+There is no escape for the escape sequence itself. If `Escape == Marker`, two adjacent markers inside an enclosure form an escaped marker.
+
+### Interaction with each split
+
+| Base split  | Enclosed representation                                                                                       |
+| :---------- | :------------------------------------------------------------------------------------------------------------ |
+| `Delimited` | Separators inside the enclosure are content. A separator or the container end must follow the closing marker. |
+| `Fixed<N>`  | The slot's `N` bytes include both markers, and the closing marker must end the slot.                          |
+| `Implicit`  | The next child starts right after the closing marker.                                                         |
+
+Only the outer markers are removed before the child is parsed, and the child must consume the whole interior. Escape bytes stay in the content; a decoder above the framing layer removes them.
+
+Markers count toward the container's content size. With a one-byte dynamic prefix, `"abc"` is encoded as `05 22 61 62 63 22`, and the child receives `61 62 63`.
+
+In `Quoted<Fixed<N>>`, a `Fixed<K>` child must fit at least one form: `K == N` unquoted, or `K + 2 * M == N` with a marker of length `M`.
+
+An enclosure never hides bytes from an outer boundary. `Tuple<size::Terminated<'\n'>, ...>` ends at its first newline even inside quotes; use an outer policy such as `Dynamic` if elements may contain newlines.
+
+## Positions, omissions, and empty values
+
+Empty `Delimited` content has zero positions. Nonempty content has one more position than its unprotected separators. With a comma separator and a double-quote marker:
+
+| Content | Positions                                   |
+| :------ | :------------------------------------------ |
+| Empty   | Zero                                        |
+| `a`     | One present position                        |
+| `,`     | Two omitted positions                       |
+| `a,`    | Present, omitted                            |
+| `,a`    | Omitted, present                            |
+| `a,,b`  | Present, omitted, present                   |
+| `""`    | One present position with an empty interior |
+
+An unquoted empty slot is **omitted**. It counts as a position, its element is cleared recursively, and none of the element's own rules apply. Neighboring positions do not shift.
+
+An enclosed empty slot is **present**. Its element is parsed normally, so an empty interior satisfies `ToRegionEnd` but not `Fixed<N>`.
+
+A tuple requires exactly its declared number of positions; missing trailing members are not filled in. A list requires `MinNum <= count <= MaxNum`, including omitted positions.
+
+## Framing fields and ranges
+
+| Field                                        | Wire representation          | Placement or meaning                      |
+| :------------------------------------------- | :--------------------------- | :---------------------------------------- |
+| `Start<Bytes...>`                            | Byte sequence                | First frame field                         |
+| `Stop<Bytes...>`                             | Byte sequence                | Last field before an optional `Delimiter` |
+| `Delimiter<Bytes...>`                        | Byte sequence                | Last frame field                          |
+| `Length<From, To, N, Codec>`                 | An `N`-byte encoded count    | Physical wire size of an inclusive range  |
+| `Checksum<T, N, From, To, Codec, Calculate>` | An `N`-byte encoded checksum | Calculation over an inclusive range       |
+
+Each kind is optional and may appear once.
+
+`From` and `To` are inclusive, zero-based positions of top-level frame fields, not IDs. A container is one position, and a range covers its complete wire representation. A length range may include the `Length` field itself; a checksum range must not include the `Checksum` field.
+
+Once a `Length` is decoded, the end of its range is a hard bound for every later field it covers, whatever that field's size policy. The range must end exactly at that bound. For example, a length of `01` covering only `Bytes<size::Terminated<0>>`, followed by `41`, is invalid at once: another byte cannot extend the field.
 
 ## Enum parsing
 
-For `Fixed<N>`, the parser reads exactly `N` bytes. A case matches when its sequence matches the beginning of that field and every remaining byte is zero. For example, a case containing `OK` matches `4F 4B 00 00` with `Fixed<4>`, but not `4F 4B 20 20`. Insufficient input returns `FrameNotReady`; a complete field with no matching padded case returns `FieldInvalidEnum`.
+`Enum<T, SizePolicy, Cases...>` matches value bytes against preset cases without a codec. Each case has a byte sequence and a value of exactly type `T`, which need not be a C++ enum.
 
-For `Dynamic`, `Terminated`, and `Remaining`, the parser first resolves the field boundary, then compares all value bytes with each case sequence, including its length. Local size prefixes and terminators are excluded from matching but included in consumed bytes and covered `Length` / `Checksum` ranges. No zero padding is removed for these policies. An unresolved boundary or incomplete field returns `FrameNotReady`; a complete field without an exact case returns `FieldInvalidEnum`. Size resolution errors, such as an invalid local length prefix, retain their usual error codes.
+With `Fixed<N>`, a case matches its sequence followed by zero bytes through width `N`: `OK` matches `4F 4B 00 00` under `Fixed<4>`. Cases that become identical after padding are duplicates.
 
-`ShortestMatch` and `LongestMatch` need no local prefix or terminator. Case entries are sorted by sequence length at compile time. Parsing examines them from shortest to longest or longest to shortest, respectively, independently of declaration order:
+With the other policies, the complete value bytes must equal the case, including any zero bytes. A case may be empty. The size policy resolves the value bytes first; matching never changes a field's boundary.
 
-- A candidate that disagrees with the available input prefix is skipped.
-- A matching prefix with too few bytes for that candidate returns `FrameNotReady` immediately.
-- A complete match stores its value and consumes exactly its sequence length, leaving any following bytes untouched.
-- If every candidate is excluded, parsing returns `FieldInvalidEnum`.
+## Codecs
 
-For cases `A` and `AB`, the results at this field are:
+A codec converts between value bytes and a value of its `ValueT`. The framing layer slices prefixes, terminators, and enclosures, and never reorders bytes.
 
-| Available input | `ShortestMatch` | `LongestMatch` |
-| :--------------- | :-------------- | :------------- |
-| Empty | `FrameNotReady` | `FrameNotReady` |
-| `A` | Select `A`, consume 1 byte | `FrameNotReady`: `AB` is still possible |
-| `AB` | Select `A`, leave `B` | Select `AB`, consume 2 bytes |
-| `AX` | Select `A`, leave `X` | Select `A`, leave `X` |
-| `X` | `FieldInvalidEnum` | `FieldInvalidEnum` |
+```cpp
+static constexpr bool accepts_size(std::size_t size);
+std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const;
+std::optional<err::ID> encode(T value, std::span<std::uint8_t> bytes) const; // An empty optional means success.
+```
 
-Matching does not use following schema fields to choose a case and does not retry another case when a later field fails. In particular, `LongestMatch` cannot treat the current end of input as proof that a longer candidate is absent.
+Widths known from the schema are checked at compile time through `accepts_size`; other widths are checked by the codec while parsing.
 
-An empty case matches immediately with `ShortestMatch`, even when bytes are available. With `LongestMatch`, it is a fallback after all nonempty candidates are excluded; a still-possible nonempty candidate causes `FrameNotReady`. With bounded policies, an empty case requires zero value bytes, or all-zero padding for `Fixed<N>`. Empty fields are allowed, but a complete parse consuming zero bytes is rejected as described below.
+A codec for sizes may also declare the largest value that an accepted width can represent. The integer codecs do. Without it, only the range of `T` limits a size.
 
-## `Length` and `Checksum` ranges
+```cpp
+static constexpr T max_value(std::size_t size);
+```
 
-`From` and `To` are **inclusive, zero-based field positions**. They are not `Bytes`, `Value`, or `Enum` IDs. A `Length` value is the total number of physical wire bytes occupied by the fields in its range. A `Checksum` calculation receives the physical bytes of the fields in its range; the checksum field itself must lie outside that range.
+### Binary
 
-Physical bytes include a `Dynamic` size prefix and a `Terminated` terminating sequence whenever those fields fall in the range. For example, if a range contains `Bytes<1, size::Dynamic<1, U8>>` encoded as `02 41 42`, that field contributes three bytes to the range length and all three bytes to the checksum input.
+| Codec                                      | Types                                       | Width                        |
+| :----------------------------------------- | :------------------------------------------ | :--------------------------- |
+| `codec::bin::IntegerLE<T>`, `IntegerBE<T>` | Signed and unsigned 8/16/32/64-bit integers | One byte through `sizeof(T)` |
+| `codec::bin::FloatLE<T>`, `FloatBE<T>`     | IEEE 754 `float` and `double`               | Exactly 4 or 8 bytes         |
 
-Place `Length` before the fields whose extent it establishes. A `Length` over `Remaining` can define that field's boundary only when it precedes `Remaining` and its range includes it. The `Checksum` field uses `Value`, `Codec`, and `Calculate` to decode the received checksum and calculate a comparable value from `std::span<const std::uint8_t>`.
+`LE` is least significant byte first, `BE` most significant byte first. Decoding a narrower signed integer extends its sign; encoding rejects a value that does not fit.
+
+### ASCII text
+
+`codec::ascii::Text` exposes a `std::string_view` into the input. It accepts 7-bit characters followed by optional `0x00` padding and requires a nonempty field. Encoding fills unused bytes with `0x00`.
+
+### ASCII integers
+
+`codec::ascii::Decimal<T>` writes digits at the start of the field and fills unused bytes with `0x00`. Decoding accepts `0x00` only after the digits.
+
+`codec::ascii::Hexadecimal<T, Prefix, LetterCase, ZeroPadding>` works as follows:
+
+- `Prefix` is `None`, `Lower` (`0x`), or `Upper` (`0X`). A configured prefix is both written and required.
+- `LetterCase` is `Lower`, `Upper`, or `Mixed`. `Mixed` accepts both cases and writes lowercase.
+- A sign precedes the prefix.
+- `ZeroPadding = true` uses exactly `2 * sizeof(T)` digits; `false` writes the shortest form, with one digit for zero.
+- Prefixed input longer than 19 bytes (`-0x` and 16 digits) returns `CodecInvalidFormat`, even when leading zeros make the value fit.
+- Encoding leaves extra output bytes untouched and rejects an output that is too short. Decoding must receive only the representation itself.
+
+`codec::ascii::Binary<T, Prefix>` writes one character per bit of `T`. It supports the same three prefix policies and accepts only its exact width, including the prefix.
+
+### ASCII floating point
+
+`codec::ascii::Float<T, Format, Precision>` supports `float` and `double`. `Format` is `std::chars_format::general` (the default), `fixed`, or `scientific`. `Precision` defaults to 6 and must be nonnegative; it follows `std::to_chars` and may round.
+
+Encoding fills spare bytes with `0x00` and rejects a value that does not fit. Decoding follows `std::from_chars`, accepts infinity and NaN, accepts `0x00` only after the text, and rejects values outside the range of `T`. NaN payload bits are not preserved.
 
 ## Structural rules
 
-| Area           | Rule                                                                                                          |
-| :------------- | :------------------------------------------------------------------------------------------------------------ |
-| Frame          | `Frame<>` is invalid; at least one supported field is required.                                               |
-| Wire size      | A frame consisting entirely of `Fixed<0>` fields is invalid; individual empty fields are allowed.           |
-| Markers        | At most one each of `Start`, `Stop`, and `Delimiter`.                                                         |
-| Marker order   | `Start` is first; `Delimiter` is last; `Stop` is last before an optional `Delimiter`.                         |
-| Range fields   | At most one `Length` and at most one `Checksum`. Their inclusive ranges must be ordered and inside the frame. |
-| Checksum range | A `Checksum` range cannot contain its own field.                                                              |
-| IDs            | IDs are unique within each of `Bytes`, `Value`, and `Enum`.                                                  |
-| Enum cases     | Values and wire representations are unique; sequences must fit `Fixed<N>`.                                 |
-| Remaining      | At most one field may use `size::Remaining`. Only `size::Fixed<N>` fields may follow it.                      |
+`check::validate_structure` and the declarations themselves reject an invalid schema at compile time. The parser relies on that and does not repeat these checks.
 
-`validate_structure` rejects an all-zero fixed-width frame with the diagnostic `Frame: wire size must not be zero`. Matching policies with empty cases can pass structural validation and consume zero bytes at runtime. After all fields and applicable length and checksum checks succeed, `Parser::process()` rejects a total consumed size of zero with `FrameInvalidSize`, resets its parsing cursors, and skips the callback. This check applies to the whole frame; individual empty fields remain valid within a nonempty frame.
+| Area          | Required                                                                                                                                                                    |
+| :------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame shape   | At least one field; framing fields only at root, at most one of each kind, in their required places                                                                         |
+| Composition   | A tuple has at least one member; tuple members are `Field`; list elements are unwrapped elements                                                                            |
+| IDs           | Unique among the immediate fields of each frame or tuple                                                                                                                    |
+| Parameters    | Positive fixed sizes, prefix widths, and slot widths; nonempty terminators, separators, and framing markers                                                                 |
+| Terminators   | No [conflict](#terminator-conflicts) with an enclosing container's terminator or separator, or a scanned framing marker                                                     |
+| Separators    | With more than one position: no [conflict](#terminator-conflicts) with the container's own or an enclosing terminator, an enclosing separator, or a scanned framing marker  |
+| Enclosures    | At least one quote; nonempty, distinct markers that also differ from the separator                                                                                          |
+| Counts        | `MaxNum > 0` and `MinNum <= MaxNum`                                                                                                                                         |
+| Ranges        | `From <= To`, both inside the frame; a checksum excludes itself                                                                                                             |
+| `ToRegionEnd` | An independent end for every [ToRegionEnd](#resolving-toregionend)                                                                                                          |
+| Known sizes   | An element can fill the width its parents fix: a slot, a fixed-size container, or what fixed siblings leave of it. Nested content counts, as do codec widths and enum cases |
+| Stated sizes  | A `Dynamic` prefix or a `Length` can state the smallest size of its content or range                                                                                        |
+| Codecs        | `T` matches `Codec::ValueT`; known widths are accepted; size codecs are unsigned                                                                                            |
+| Enum cases    | At least one case, exact value types, unique values and representations, sequences that fit a fixed width and do not complete a terminator early                            |
 
-`Remaining` needs a known frame boundary. A preceding `Length` whose range includes `Remaining` can supply it. Otherwise, a following `Stop` or `Delimiter` marker can supply it. If none exists, the schema is invalid. A frame made entirely of known-width or locally bounded fields does not need `Remaining`.
+Sequences conflict only when all their bytes are equal; a shared prefix is allowed.
 
-For example, this layout can be resolved when `Length` defines the frame end:
+Known-size checks take omission into account. A one-byte delimited tuple with two `Bytes<Fixed<8>>` members is valid, because a single comma represents both members as omitted.
 
-```text
-Length | Bytes<1, size::Remaining> | Checksum (2 bytes) | Stop (2 bytes)
-         └─ frame end minus the four fixed suffix bytes ───────────────┘
+Sizes are compared as ranges from the smallest to the largest possible content. A width inside the range that no combination of elements produces is not detected: three bytes for a delimited tuple with two `Bytes<Fixed<4>>` members pass the check, although only 1, 5, and 9 can occur.
+
+## Parsing
+
+`Parser(frame, callback)` stores both by value. The callback accepts `const FrameData<Frame>&`, and its return value is ignored. `Parser` can be neither copied nor moved.
+
+`process()` receives a view of application-owned input and returns `std::expected<std::size_t, err::ID>`. A successful call parses one frame, validates its length and checksum, invokes the callback once, and returns the consumed byte count. On an error the callback does not run. Recovery and transport belong to the application.
+
+Each call parses the frame from its first byte; nothing is kept between calls. After `FrameNotReady`, call `process()` again with the frame from its first byte and any new bytes appended. The buffer may move between calls.
+
+`FrameNotReady` means that the frame needs more input. A size that contradicts its region is reported immediately, while a missing terminator is reported once its whole region has arrived. A container is split only after its whole content has arrived, so its elements never wait for input and their errors appear only then.
+
+The callback must not call `process()` on the same parser: a nested call overwrites the delivered data and the consumed count. Callback exceptions propagate, so that call returns no consumed count.
+
+| Error                    | Condition                                                                                                            |
+| :----------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| `FieldInvalidLength`     | A decoded size prefix is unusable, or the declared or scanned frame extent contradicts a field                       |
+| `FieldInvalidSize`       | A field cannot fit its permitted region, a present child leaves slot bytes unused, or a container misses its content |
+| `FieldInvalidTerminator` | A region with a known end arrived without its required terminator                                                    |
+| `FieldInvalidSeparator`  | A closing marker meets neither a separator nor the container end                                                     |
+| `FieldInvalidQuote`      | An opened enclosure cannot close before a known end                                                                  |
+| `FieldInvalidEnum`       | A complete field matches no declared case                                                                            |
+| `ContainerInvalidCount`  | A position count falls outside the declared members or `MinNum`/`MaxNum`                                             |
+
+## Frame data access
+
+`get<ID>()` selects a field in its own scope, and a runtime index selects a list repetition:
+
+```cpp
+data.get<RootID::Records>()[2].get<RecordID::Signal>();
 ```
 
-The end of the currently available input is **not** a frame boundary. If a marker or terminator can occur inside a value, the format must define escaping or another rule that removes the ambiguity. A first-match delimiter ends the field at its first occurrence; the framing core does not invent an escape convention.
+A leaf returns `const std::optional<T>&`: a byte span for `Bytes`, the decoded value for `Value` and `Enum`. An omitted leaf has no value. A container returns a view object by value; a list view also offers `size()`, `empty()`, and a compile-time `get<Index>()`. List positions from `size()` through the capacity are cleared, so reading them is safe.
 
-### Valid and invalid layouts
+The data is a view, not a snapshot. Decoded values are overwritten by the next `process()` call, and byte spans are valid only while the input bytes they refer to are. Copy whatever must outlive the callback.
 
-| Layout                                                  | Result                                       | Reason                                         |
-| :------------------------------------------------------ | :------------------------------------------- | :--------------------------------------------- |
-| `Start → Bytes<1, Fixed<2>> → Stop`                     | Valid                                        | Every width is known.                          |
-| `Bytes<1, Fixed<0>>`                                    | Invalid                                      | The entire frame occupies zero wire bytes.     |
-| `Bytes<1, Fixed<0>> → Bytes<2, Fixed<0>>`                | Invalid                                      | Multiple empty fields still occupy zero bytes. |
-| `Bytes<1, Fixed<0>> → Bytes<2, Fixed<1>>`                | Valid                                        | The second field occupies one wire byte.       |
-| `Bytes<1, Fixed<0>> → Stop`                             | Valid                                        | The marker gives the frame a positive width.   |
-| `Length → Bytes<1, Remaining>`                          | Valid when the length range includes `Bytes` | `Length` establishes the frame boundary.       |
-| `Bytes<1, Remaining> → Stop`                            | Valid                                        | The following marker establishes the boundary. |
-| `Bytes<1, Remaining> → Bytes<2, Dynamic<1, U8>> → Stop` | Invalid                                      | A non-fixed field follows `Remaining`.         |
-| `Bytes<1, Remaining>`                                   | Invalid                                      | No length or marker establishes the frame end. |
-| `Bytes<1, Remaining> → Bytes<2, Remaining> → Stop`      | Invalid                                      | Only one `Remaining` field is allowed.         |
+## Composition examples
 
-## Codec width validation
+These examples use names from `polyglot`. `tests/compile_check.cpp` instantiates both of them.
 
-Configuration validation calls a codec's `accepts_size(size)` when that function exists. It checks the known wire widths of `Length`, `Checksum`, and `Value` with `Fixed<N>`. For a `Bytes` or `Value` with `Dynamic<N, SizeCodec>`, it checks that `SizeCodec` accepts the `N` bytes of the local size prefix.
+### Length-prefixed binary records
 
-The value width of a `Dynamic`, `Terminated`, or `Remaining` field is known only while parsing, so configuration validation cannot check its `Value` codec against that width. A codec without `accepts_size(size)` has no configuration-time width restriction.
+```cpp
+using namespace polyglot;
+using U8 = codec::bin::IntegerLE<std::uint8_t>;
+using I16 = codec::bin::IntegerLE<std::int16_t>;
 
-For `Enum<T, ID, Dynamic<N, SizeCodec>, Cases...>`, configuration validation also checks that `SizeCodec` accepts the `N` bytes of the size prefix.
+enum class RootID { Records };
+enum class RecordID { Channel, Signal };
+
+using Channel = Field<RecordID::Channel, Value<std::uint8_t, size::Fixed<1>, U8>>;
+using Signal = Field<RecordID::Signal, Value<std::int16_t, size::Fixed<2>, I16>>;
+using Record = Tuple<size::Fixed<3>, split::Implicit, Channel, Signal>;
+using Records = Field<RootID::Records, List<Record, 0, 8, size::Dynamic<1, U8>, split::Implicit>>;
+using Packet = Frame<Records>;
+```
+
+The prefix counts record bytes, not records: six content bytes give two records, and zero gives an empty list. A length that is not divisible by three, or that needs more than eight records, is invalid.
+
+### Nested delimited content
+
+```cpp
+using namespace polyglot;
+using Rest = Bytes<size::ToRegionEnd>;
+using DoubleQuote = split::Quote<split::Sequence<'"'>, split::Sequence<'\\'>>;
+using Csv = split::Quoted<split::Delimited<','>, DoubleQuote>;
+
+using Items = List<Rest, 0, 8, size::ToRegionEnd, split::Delimited<','>>;
+using Row = Tuple<size::Terminated<'\n'>, Csv, Field<1, Rest>, Field<2, Items>, Field<3, Rest>>;
+using Message = Frame<Start<'@'>, Field<10, Row>>;
+```
+
+For input `@12,"1,2,3",34\n` (`tests/parser_quoted.cpp` parses exactly this frame):
+
+1. `Start` consumes `@`.
+2. The row's terminator establishes its content before splitting.
+3. The outer split produces three positions: `12`, `"1,2,3"`, and `34`.
+4. Removing the second position's markers gives the slot `1,2,3`.
+5. The nested list takes that slot and splits it into three elements.
+
+## Planned writer
+
+The writer will use the same schema and write into caller-owned storage. It must emit everything the schema declares, satisfy the same slot and count rules, and calculate length and checksum over physical wire ranges. A field that precedes the bytes it covers can be reserved and filled later. The application should be able to pass `Bytes` content or fill it in place, and receive the number of bytes written or an error.
+
+It must reject a state that has no valid representation instead of dropping bytes, changing counts, or adding padding. One such state is a delimited list with exactly one omitted position, because empty content means zero positions.
+
+The concrete API and the choice among several valid representations are still open.

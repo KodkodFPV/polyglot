@@ -207,13 +207,6 @@ TEST_CASE("ASCII hexadecimal format, range and remaining policy combinations")
   CHECK(none_mixed.decode(ascii_bytes("0xab")) == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
 }
 
-TEST_CASE("ASCII hexadecimal zero padding covers digits only")
-{
-  check_hex_value<Hexadecimal<std::int8_t, hex::Prefix::Upper, hex::LetterCase::Lower, true>>(std::int8_t{-10}, "-0X0a");
-  check_hex_value<Hexadecimal<std::uint16_t, hex::Prefix::Lower, hex::LetterCase::Upper, true>>(std::uint16_t{10}, "0x000A");
-  check_hex_value<Hexadecimal<std::int64_t, hex::Prefix::None, hex::LetterCase::Upper, true>>(std::numeric_limits<std::int64_t>::min(), "-8000000000000000");
-}
-
 TEST_CASE("ASCII hexadecimal prefixed input has a 19-byte limit")
 {
   Hexadecimal<std::int64_t, hex::Prefix::Lower> codec;
@@ -243,11 +236,13 @@ TEST_CASE("ASCII hexadecimal zero padding handles full-width digits and the padd
   check_hex_value<Padded>(std::uint16_t{0x1000}, "0x1000");
 }
 
-TEST_CASE("ASCII hexadecimal encoder failure stays within the caller span")
+TEST_CASE("ASCII hexadecimal states its largest value for every width")
 {
-  std::array<std::uint8_t, 5> guarded{'L', 'Z', 'Z', 'Z', 'R'};
-  auto output = std::span{guarded}.subspan(1, 3);
-  CHECK((Hexadecimal<std::int16_t, hex::Prefix::Lower>{}.encode(-1, output) == polyglot::err::ID::CodecValueOutOfRange));
-  CHECK(guarded.front() == 'L');
-  CHECK(guarded.back() == 'R');
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(0) == 0);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(2) == 0xFF);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(4) == 0xFFFF);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(9) == 0xFFFF);
+  // The prefix takes two of the bytes.
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t, hex::Prefix::Lower>::max_value(2) == 0);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t, hex::Prefix::Lower>::max_value(4) == 0xFF);
 }

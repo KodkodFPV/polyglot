@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <limits>
 #include <type_traits>
 #include <algorithm>
 #include <charconv>
@@ -20,6 +21,19 @@ namespace polyglot::codec::ascii
     static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) <= 8, "Codec ascii::Decimal: type must be a non-bool integer of at most 64 bits");
 
     using ValueT = T;
+
+    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
+
+    static constexpr T max_value(std::size_t size) noexcept
+    {
+      constexpr T limit = std::numeric_limits<T>::max();
+      T value{};
+
+      for (std::size_t digit = 0; digit < size && value != limit; ++digit)
+        value = value > (limit - 9) / 10 ? limit : static_cast<T>(value * 10 + 9);
+
+      return value;
+    }
 
     static constexpr std::optional<err::ID> is_valid(std::span<const std::uint8_t> bytes)
     {

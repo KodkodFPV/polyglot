@@ -1,185 +1,233 @@
+
 #pragma once
 
 #include <cstddef>
 #include <type_traits>
 #include <utility>
 #include <algorithm>
-#include <array>
+#include <ranges>
 #include <tuple>
 
-#include <polyglot/schema/fields.hpp>
-#include <polyglot/schema/traits.hpp>
+#include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/elements.hpp>
+#include <polyglot/schema/fields/framing.hpp>
+#include <polyglot/schema/frame.hpp>
+
+#include <polyglot/schema/policy/split.hpp>
+
+#include <polyglot/schema/traits/identity.hpp>
+#include <polyglot/schema/traits/position.hpp>
+#include <polyglot/schema/traits/range.hpp>
+#include <polyglot/schema/traits/size_policy.hpp>
+#include <polyglot/schema/traits/split_policy.hpp>
+#include <polyglot/schema/traits/wire_size.hpp>
+#include <polyglot/schema/traits/boundary.hpp>
 
 
-namespace polyglot::schema::check
+namespace polyglot::check
 {
   namespace detail
   {
-    template<typename A, typename B>
-    inline constexpr bool same_id = false;
+    // Sequences section
+    // The sequences searched for in the raw bytes around a nested element: the framing marker that ends its
+    // root region, and the terminators and separators of its enclosing containers.
+    template<auto... Sequences>
+    struct Scans {};
 
-    template<auto ID, typename PolicyA, typename PolicyB>
-    inline constexpr bool same_id<field::Bytes<ID, PolicyA>, field::Bytes<ID, PolicyB>> = true;
-
-    template<auto ID, typename ValueA, typename PolicyA, typename CodecA, typename ValueB, typename PolicyB, typename CodecB>
-    inline constexpr bool same_id<field::Value<ValueA, ID, PolicyA, CodecA>, field::Value<ValueB, ID, PolicyB, CodecB>> = true;
-
-    template<auto ID, typename ValueA, typename SizePolicyA, typename... CasesA, typename ValueB, typename SizePolicyB, typename... CasesB>
-    inline constexpr bool same_id<field::Enum<ValueA, ID, SizePolicyA, CasesA...>, field::Enum<ValueB, ID, SizePolicyB, CasesB...>> = true;
-
-    template<typename Field, typename... Fields>
-    inline constexpr std::size_t id_occurrences = (std::size_t{0} + ... + static_cast<std::size_t>(same_id<Field, Fields>));
-
-    template<typename... Fields>
-    inline constexpr bool unique_bytes_ids = ((!traits::is_bytes<Fields> || id_occurrences<Fields, Fields...> <= 1) && ...);
-
-    template<typename... Fields>
-    inline constexpr bool unique_value_ids = ((!traits::is_value<Fields> || id_occurrences<Fields, Fields...> <= 1) && ...);
-
-    template<typename... Fields>
-    inline constexpr bool unique_enum_ids = ((!traits::is_enum<Fields> || id_occurrences<Fields, Fields...> <= 1) && ...);
-
-    template<typename Field>
-    consteval bool enum_entries_fit()
+    template<auto Sequence, auto... Sequences>
+    consteval bool conflicts(Scans<Sequences...>)
     {
-      if constexpr (traits::is_enum<Field>)
+      return (!std::ranges::search(Sequence, Sequences).empty() || ...);
+    }
+
+    template<typename Policy, auto... Sequences>
+    consteval auto with_terminator(Scans<Sequences...>)
+    {
+      if constexpr (traits::is_size_policy_terminated<Policy>)
+        return Scans<Sequences..., Policy::terminator_sequence>{};
+      else
+        return Scans<Sequences...>{};
+    }
+
+    // An enclosure hides an element from the separator scan of its own Quoted container.
+    template<typename Split, auto... Sequences>
+    consteval auto with_separator(Scans<Sequences...>)
+    {
+      if constexpr (traits::is_split_policy_delimited<Split>)
+        return Scans<Sequences..., Split::sequence>{};
+      else
+        return Scans<Sequences...>{};
+    }
+    // =================
+
+    // Traversal section
+    // Width and Size are the exact wire and content widths when the schema alone establishes them, or unbounded.
+    template<bool IndependentEnd, std::size_t Width, typename Element, typename Scan>
+    consteval void check_element(std::type_identity<Element>, Scan);
+
+    template<std::size_t Size, typename Policy, typename Split, typename... Fields, typename Scan>
+    consteval void check_children(std::type_identity<Tuple<Policy, Split, Fields...>>, Scan)
+    {
+      if constexpr (traits::is_split_policy_fixed<traits::unquoted_split_policy_t<Split>>)
+        static_assert((traits::fits_fixed_slot<Fields>(std::type_identity<Split>{}) && ...), "Split Fixed: child wire size must fit a complete slot");
+
+      []<std::size_t... I>(std::index_sequence<I...>)
       {
-        if constexpr (traits::is_size_policy_fixed<typename Field::SizePolicy>)
-        {
-          for (const auto& entry : Field::entries)
-            if (entry.sequence.size() > Field::SizePolicy::size)
-              return false;
-        }
-      }
-
-      return true;
+        (check_element<traits::independent_end<Split, I, Fields...>(), traits::member_width<Split, I, Fields...>(Size)>(std::type_identity<typename Fields::ElementT>{}, Scan{}), ...);
+      }(std::index_sequence_for<Fields...>{});
     }
 
-    template<typename Field>
-    consteval bool unique_enum_entries()
+    template<std::size_t Size, typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split, typename Scan>
+    consteval void check_children(std::type_identity<List<Element, Min, Max, Policy, Split>>, Scan)
     {
-      if constexpr (traits::is_enum<Field>)
+      using Base = traits::unquoted_split_policy_t<Split>;
+
+      if constexpr (traits::is_split_policy_fixed<Base>)
+        static_assert(traits::fits_fixed_slot<Element>(std::type_identity<Split>{}), "Split Fixed: child wire size must fit a complete slot");
+
+      // Without slots, only a sole element can take the whole content.
+      constexpr bool end = !traits::is_split_policy_implicit<Base> || Max == 1;
+      constexpr bool known = traits::is_split_policy_fixed<Split> || (Max == 1 && Size != 0);
+
+      check_element<end, known ? traits::member_width<Split, 0, Element>(Size) : traits::unbounded>(std::type_identity<Element>{}, Scan{});
+    }
+
+    // Can the container hold more than one position, so that its separator must occur?
+    template<typename Policy, typename Split, typename... Fields>
+    consteval bool separates(std::type_identity<Tuple<Policy, Split, Fields...>>)
+    {
+      return sizeof...(Fields) > 1;
+    }
+
+    template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split>
+    consteval bool separates(std::type_identity<List<Element, Min, Max, Policy, Split>>)
+    {
+      return Max > 1;
+    }
+
+    template<bool IndependentEnd, std::size_t Width, typename Element, typename Scan>
+    consteval void check_element(std::type_identity<Element> element, Scan)
+    {
+      using Policy = typename Element::SizePolicyT;
+
+      // Size policy
+      static_assert(IndependentEnd || !traits::is_size_policy_to_region_end<Policy>, "ToRegionEnd: requires an independent end and a fixed wire suffix");
+      static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
+
+      if constexpr (traits::is_size_policy_dynamic<Policy>)
+        static_assert(traits::Content<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
+
+      if constexpr (traits::is_size_policy_terminated<Policy>)
+        static_assert(!conflicts<Policy::terminator_sequence>(Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
+
+      if constexpr (traits::is_tuple<Element> || traits::is_list<Element>)
       {
-        for (std::size_t i = 0; i < Field::entries.size(); ++i)
-        {
-          for (std::size_t j = i + 1; j < Field::entries.size(); ++j)
-          {
-            if (Field::entries[i].value == Field::entries[j].value)
-              return false;
+        using Split = typename Element::SplitPolicyT;
+        using Base = traits::unquoted_split_policy_t<Split>;
+        using Content = decltype(with_terminator<Policy>(Scan{}));
 
-            auto first = Field::entries[i].sequence;
-            auto second = Field::entries[j].sequence;
+        constexpr auto size = traits::content_width<Policy>(Width);
+        static_assert(size == traits::unbounded || traits::Content<Element>::accepts(size), "Container: elements must be able to fill the known content size");
 
-            if constexpr (traits::is_size_policy_fixed<typename Field::SizePolicy>)
-            {
-              while (!first.empty() && first.back() == 0)
-                first = first.first(first.size() - 1);
-              while (!second.empty() && second.back() == 0)
-                second = second.first(second.size() - 1);
-            }
+        // A single position never needs its separator.
+        if constexpr (traits::is_split_policy_delimited<Base> && separates(std::type_identity<Element>{}))
+          static_assert(!conflicts<Base::sequence>(Content{}), "Delimited: separator conflicts with a sequence scanned around it");
 
-            if (std::ranges::equal(first, second))
-              return false;
-          }
-        }
+        // Nested elements retain every enclosing raw scan.
+        check_children<size>(element, with_separator<Split>(Content{}));
       }
-
-      return true;
     }
 
-    template<std::size_t N>
-    consteval bool all_fixed_after(const std::array<bool, N>& is_fixed, std::size_t pos)
+    // The marker scan starts at the first field it ends and passes over every field before the marker.
+    template<std::size_t Index, typename... Fields>
+    consteval auto frame_scans(std::type_identity<Frame<Fields...>>)
     {
-      for (std::size_t i = pos + 1; i < N; ++i)
-        if (!is_fixed[i])
-          return false;
+      constexpr auto marker = traits::position_marker<Frame<Fields...>>;
+      constexpr auto scanned = []<std::size_t... I>(std::index_sequence<I...>) { return ((I <= Index && marker != traits::npos && traits::boundary<I, Frame<Fields...>>.end_field == marker) || ...); }(std::index_sequence_for<Fields...>{});
 
-      return true;
+      if constexpr (scanned && Index < marker)
+        return Scans<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence>{};
+      else
+        return Scans<>{};
     }
+
+    template<typename... Fields>
+    consteval void check_frame_elements(std::type_identity<Frame<Fields...>> frame)
+    {
+      [&]<std::size_t... I>(std::index_sequence<I...>)
+      {
+        ([&]
+        {
+          if constexpr (traits::is_field<Fields>)
+            check_element<traits::boundary<I, Frame<Fields...>>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::ElementT>{}, frame_scans<I>(frame));
+        }(), ...);
+      }(std::index_sequence_for<Fields...>{});
+    }
+    // =================
   }
 
   template<typename... Fields>
   consteval void validate_structure(std::type_identity<Frame<Fields...>>)
   {
-    constexpr std::size_t field_count = sizeof...(Fields);
-    constexpr bool fields_supported = ((traits::is_start<Fields>     || traits::is_stop<Fields>         ||
-                                        traits::is_delimiter<Fields> || traits::is_length_field<Fields> ||
-                                        traits::is_checksum<Fields>  || traits::is_bytes<Fields>        ||
-                                        traits::is_value<Fields>     || traits::is_enum<Fields>) && ...);
+    using FrameType = Frame<Fields...>;
+    (void)sizeof(FrameType);
 
-    static_assert(field_count > 0,  "Frame: must contain at least one field");
-    static_assert(fields_supported, "Frame: contains an unsupported field type");
+    // Frame fields
+    constexpr std::size_t top_field_count = sizeof...(Fields);
 
-    if constexpr (field_count > 0 && fields_supported)
+    static_assert(top_field_count > 0,  "Frame: must contain at least one field");
+
+    constexpr auto count_start     = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_start<Fields>));
+    constexpr auto count_stop      = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_stop<Fields>));
+    constexpr auto count_delimiter = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_delimiter<Fields>));
+    constexpr auto count_length    = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_length<Fields>));
+    constexpr auto count_checksum  = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_checksum<Fields>));
+
+    static_assert(count_start <= 1,     "Frame: at most one Start field is allowed");
+    static_assert(count_stop <= 1,      "Frame: at most one Stop field is allowed");
+    static_assert(count_delimiter <= 1, "Frame: at most one Delimiter field is allowed");
+    static_assert(count_length <= 1,    "Frame: at most one Length field is allowed");
+    static_assert(count_checksum <= 1,  "Frame: at most one Checksum field is allowed");
+
+    // Field IDs
+    static_assert(polyglot::detail::unique_ids<Fields...>(), "Frame: field IDs must be unique");
+
+    if constexpr (top_field_count > 0 && ((traits::is_field<Fields> || traits::is_framing<Fields>) && ...))
     {
-      static_assert(([]
+      // Marker order
+      constexpr auto pos_start     = traits::position_start<FrameType>;
+      constexpr auto pos_stop      = traits::position_stop<FrameType>;
+      constexpr auto pos_delimiter = traits::position_delimiter<FrameType>;
+
+      static_assert(count_start == 0 || pos_start == 0,                                   "Frame: Start must be first");
+      static_assert(count_delimiter == 0 || pos_delimiter + 1 == top_field_count,         "Frame: Delimiter must be last");
+      static_assert(count_stop == 0 || pos_stop + 1 + count_delimiter == top_field_count, "Frame: Stop must be last before an optional Delimiter");
+
+      // Length and Checksum ranges
+      if constexpr (count_length == 1)
       {
-        if constexpr (traits::is_size_policy_fixed<typename Fields::SizePolicy>)
-          return Fields::SizePolicy::size != 0;
-        else
-          return true;
-      }() || ...), "Frame: wire size must not be zero");
+        constexpr auto pos_length = traits::position_length<FrameType>;
+        constexpr auto length_range = traits::range<pos_length, Fields...>();
 
-      constexpr auto count_start          = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_start<Fields>));
-      constexpr auto count_stop           = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_stop<Fields>));
-      constexpr auto count_delimiter      = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_delimiter<Fields>));
-      constexpr auto count_length         = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_length_field<Fields>));
-      constexpr auto count_checksum       = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_checksum<Fields>));
-      constexpr auto count_size_remaining = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_size_policy_remaining<typename Fields::SizePolicy>));
+        static_assert(length_range.first < top_field_count,  "Field Length: from must refer to an existing zero-based field position");
+        static_assert(length_range.second < top_field_count, "Field Length: to must refer to an existing zero-based field position");
 
-      static_assert(count_start <= 1,                               "Frame: at most one Start field is allowed");
-      static_assert(count_stop <= 1,                                "Frame: at most one Stop field is allowed");
-      static_assert(count_delimiter <= 1,                           "Frame: at most one Delimiter field is allowed");
-      static_assert(count_length <= 1,                              "Frame: at most one Length field is allowed");
-      static_assert(count_checksum <= 1,                            "Frame: at most one Checksum field is allowed");
-      static_assert(detail::unique_bytes_ids<Fields...>,            "Frame: Bytes field IDs must be unique");
-      static_assert(detail::unique_value_ids<Fields...>,            "Frame: Value field IDs must be unique");
-      static_assert(detail::unique_enum_ids<Fields...>,             "Frame: Enum field IDs must be unique");
-      static_assert((detail::enum_entries_fit<Fields>() && ...),    "Field Enum: sequence exceeds fixed size");
-      static_assert((detail::unique_enum_entries<Fields>() && ...), "Field Enum: values and sequences must be unique");
-      static_assert(count_size_remaining <= 1,                      "Frame: at most one field with size policy Remaining is allowed");
-
-      using FrameType = Frame<Fields...>;
-      constexpr auto pos_start           = traits::position_start<FrameType>;
-      constexpr auto pos_stop            = traits::position_stop<FrameType>;
-      constexpr auto pos_delimiter       = traits::position_delimiter<FrameType>;
-      constexpr auto pos_length          = traits::position_length<FrameType>;
-      constexpr auto pos_checksum        = traits::position_checksum<FrameType>;
-      constexpr auto pos_first_remaining = traits::position(std::array<bool, sizeof...(Fields)>{traits::is_size_policy_remaining<typename Fields::SizePolicy>...});
-
-      static_assert(count_start == 0 || pos_start == 0,                               "Frame: Start must be first");
-      static_assert(count_delimiter == 0 || pos_delimiter + 1 == field_count,         "Frame: Delimiter must be last");
-      static_assert(count_stop == 0 || pos_stop + 1 + count_delimiter == field_count, "Frame: Stop must be last before an optional Delimiter");
-
-      constexpr auto length_range = traits::range<pos_length, Fields...>();
-
-      static_assert(count_length == 0 || length_range.first < field_count,          "Field Length: from must refer to an existing zero-based field position");
-      static_assert(count_length == 0 || length_range.second < field_count,         "Field Length: to must refer to an existing zero-based field position");
-      static_assert(count_length == 0 || length_range.first <= length_range.second, "Field Length: from must not follow to");
-
-      constexpr auto checksum_range = traits::range<pos_checksum, Fields...>();
-
-      static_assert(count_checksum == 0 || checksum_range.first < field_count,                                               "Field Checksum: from must refer to an existing zero-based field position");
-      static_assert(count_checksum == 0 || checksum_range.second < field_count,                                              "Field Checksum: to must refer to an existing zero-based field position");
-      static_assert(count_checksum == 0 || checksum_range.first <= checksum_range.second,                                    "Field Checksum: from must not follow to");
-      static_assert(count_checksum == 0 || !(checksum_range.first <= pos_checksum && pos_checksum <= checksum_range.second), "Field Checksum: range must not include the Checksum field");
-
-      constexpr std::array<bool, field_count> is_fixed{traits::is_size_policy_fixed<typename Fields::SizePolicy>...};
-      if constexpr (pos_first_remaining != traits::npos)
-      {
-        static_assert(detail::all_fixed_after(is_fixed, pos_first_remaining), "Frame: only Fixed fields may follow Remaining");
-
-        if constexpr (count_stop == 0 && count_delimiter == 0)
-        {
-          static_assert(count_length == 1, "Frame: Remaining without Stop or Delimiter requires Length");
-
-          if constexpr (count_length == 1)
-          {
-            static_assert(pos_length < pos_first_remaining,                                                        "Field Length: must precede Remaining when defining its boundary");
-            static_assert(length_range.first <= pos_first_remaining && pos_first_remaining <= length_range.second, "Field Length: range must include Remaining when defining its boundary");
-          }
-        }
+        using Length = std::tuple_element_t<pos_length, std::tuple<Fields...>>;
+        static_assert(traits::wire_sizes<split::Implicit, Fields...>(Length::from, Length::to + 1).minimum <= traits::size_limit<Length::SizePolicyT::size, decltype(Length::codec)>(), "Field Length: codec must be able to state the smallest range size");
       }
+
+      if constexpr (count_checksum == 1)
+      {
+        constexpr auto pos_checksum = traits::position_checksum<FrameType>;
+        constexpr auto checksum_range = traits::range<pos_checksum, Fields...>();
+
+        static_assert(checksum_range.first < top_field_count,                                           "Field Checksum: from must refer to an existing zero-based field position");
+        static_assert(checksum_range.second < top_field_count,                                          "Field Checksum: to must refer to an existing zero-based field position");
+        static_assert(!(checksum_range.first <= pos_checksum && pos_checksum <= checksum_range.second), "Field Checksum: range must not include the Checksum field");
+      }
+
+      // Field boundaries and nested elements
+      detail::check_frame_elements(std::type_identity<FrameType>{});
     }
   }
 }

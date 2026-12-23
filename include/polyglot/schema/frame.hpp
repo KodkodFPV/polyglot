@@ -3,12 +3,16 @@
 #include <type_traits>
 #include <tuple>
 
+#include <polyglot/schema/traits/identity.hpp>
 
-namespace polyglot::schema
+
+namespace polyglot
 {
   template<typename... Fields>
   struct Frame
   {
+    static_assert(((traits::is_field<Fields> || traits::is_framing<Fields>) && ...), "Frame: members must be Field or framing fields");
+
     std::tuple<Fields...> fields;
 
     constexpr Frame(Fields... values)
