@@ -1,6 +1,6 @@
 # Build a frame schema
 
-This guide walks through a basic binary frame. The [schema reference](schema.md) defines the full behavior. The writer is not yet implemented.
+This guide walks through a basic binary frame. The [specifications](../openspec/specs/) define the full behavior. The writer is not yet implemented; see the [notes on its design](writer.md).
 
 ## Where polyglot fits
 
@@ -73,7 +73,7 @@ The example uses a frame-level `Length`, but fields can also carry their own bou
 
 `Dynamic<1, U8>` adds a **local** size prefix immediately before its own value, unlike the separate `Length` field in the running example. `Terminated<','>` ends at the first comma, so the payload itself must not contain one.
 
-`ToRegionEnd` adds nothing to the wire and takes its end from its parent. In this example that is the `Length` covering the payload; without one, the parser would search for the `Stop` marker. The amount of received input is never a boundary. Inside containers, fixed and delimited splitting give every child its own slot. See [Resolving ToRegionEnd](schema.md#resolving-toregionend).
+`ToRegionEnd` adds nothing to the wire and takes its end from its parent. In this example that is the `Length` covering the payload; without one, the parser would search for the `Stop` marker. The amount of received input is never a boundary. Inside containers, fixed and delimited splitting give every child its own slot. See the [field boundaries](../openspec/specs/field-boundaries/spec.md) specification.
 
 ## 4. Decide whether bytes need decoding
 
@@ -93,7 +93,7 @@ using Status = polyglot::Field<2, polyglot::Enum<Reply, size::Terminated<'\n'>, 
 using ReplyFrame = polyglot::Frame<Status>;
 ```
 
-This separate schema accepts `OK\n` or `ERR\n`. The newline is not part of the matched value. A complete field with no matching case returns `FieldInvalidEnum`; a missing newline returns `FrameNotReady`. See [Enum parsing](schema.md#enum-parsing) for padding and empty cases.
+This separate schema accepts `OK\n` or `ERR\n`. The newline is not part of the matched value. A complete field with no matching case returns `FieldInvalidEnum`; a missing newline returns `FrameNotReady`. See the [enum matching](../openspec/specs/enum-matching/spec.md) specification for padding and empty cases.
 
 ## 5. Receive a frame
 
@@ -182,6 +182,50 @@ auto on_reply = [](const polyglot::FrameData<ReplyFrame>& data)
 `FrameData` is a view, not a snapshot. The next `process()` call overwrites decoded values, and byte spans refer to the application's input. Process the data during the callback or copy what must outlive it.
 
 `Parser` cannot be copied or moved. References captured by the callback must remain valid while the parser is in use.
+
+## 7. Compose containers
+
+These examples use names from `polyglot`. `tests/compile_check.cpp` instantiates both of them.
+
+### Length-prefixed binary records
+
+```cpp
+using namespace polyglot;
+using U8 = codec::bin::IntegerLE<std::uint8_t>;
+using I16 = codec::bin::IntegerLE<std::int16_t>;
+
+enum class RootID { Records };
+enum class RecordID { Channel, Signal };
+
+using Channel = Field<RecordID::Channel, Value<std::uint8_t, size::Fixed<1>, U8>>;
+using Signal = Field<RecordID::Signal, Value<std::int16_t, size::Fixed<2>, I16>>;
+using Record = Tuple<size::Fixed<3>, split::Implicit, Channel, Signal>;
+using Records = Field<RootID::Records, List<Record, 0, 8, size::Dynamic<1, U8>, split::Implicit>>;
+using Packet = Frame<Records>;
+```
+
+The prefix counts record bytes, not records: six content bytes give two records, and zero gives an empty list. A length that is not divisible by three, or that needs more than eight records, is invalid.
+
+### Nested delimited content
+
+```cpp
+using namespace polyglot;
+using Rest = Bytes<size::ToRegionEnd>;
+using DoubleQuote = split::Quote<split::Sequence<'"'>, split::Sequence<'\\'>>;
+using Csv = split::Quoted<split::Delimited<','>, DoubleQuote>;
+
+using Items = List<Rest, 0, 8, size::ToRegionEnd, split::Delimited<','>>;
+using Row = Tuple<size::Terminated<'\n'>, Csv, Field<1, Rest>, Field<2, Items>, Field<3, Rest>>;
+using Message = Frame<Start<'@'>, Field<10, Row>>;
+```
+
+For input `@12,"1,2,3",34\n` (`tests/parser_quoted.cpp` parses exactly this frame):
+
+1. `Start` consumes `@`.
+2. The row's terminator establishes its content before splitting.
+3. The outer split produces three positions: `12`, `"1,2,3"`, and `34`.
+4. Removing the second position's markers gives the slot `1,2,3`.
+5. The nested list takes that slot and splits it into three elements.
 
 ## Where this layer ends
 

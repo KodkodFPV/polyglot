@@ -1,0 +1,63 @@
+# frame-data-access Specification
+
+## Purpose
+
+Defines how the callback reads a parsed frame: selection by local ID and index, the form of leaf and container results, and how long they stay valid.
+
+## Requirements
+
+### Requirement: Selection by local ID
+`get<ID>()` SHALL select a field in its own `Frame` or `Tuple` scope. An ID that the scope does not declare MUST NOT compile.
+
+#### Scenario: Path through nested scopes
+- **GIVEN** a list of records under `RootID::Records` with a member `RecordID::Signal`
+- **WHEN** the callback calls `data.get<RootID::Records>()[1].get<RecordID::Signal>()`
+- **THEN** it reads the signal of the second record
+
+#### Scenario: Unknown ID
+- **WHEN** `get<99>()` is called on a scope without that ID
+- **THEN** the call does not compile
+
+### Requirement: Leaf results
+A leaf SHALL return `const std::optional<T>&`: a byte span for `Bytes` and the decoded value for `Value` and `Enum`. An omitted leaf has no value.
+
+#### Scenario: Leaf types
+- **GIVEN** a frame with `Bytes`, a `std::uint8_t` value, and an `int` enum
+- **WHEN** each field is read
+- **THEN** the results are optional references to a byte span, a `std::uint8_t`, and an `int`
+
+#### Scenario: Omitted leaf
+- **GIVEN** a comma-delimited tuple with three members
+- **WHEN** the content is `12,,34`
+- **THEN** the second member has no value
+
+### Requirement: Container results
+A container SHALL return a view object by value that is traversed with the same `get<ID>()`. A list view also offers `size()`, `empty()`, a runtime index, and a compile-time `get<Index>()`. A list index MUST be less than the capacity.
+
+#### Scenario: List access
+- **GIVEN** a list view with three records
+- **WHEN** a record is read by a runtime index and by the same compile-time index
+- **THEN** both select the same record
+
+#### Scenario: Tuple is not indexable
+- **WHEN** a tuple view is indexed or asked for its size
+- **THEN** the expression does not compile
+
+### Requirement: Unused list positions
+List positions from `size()` through the capacity SHALL be cleared, so reading them is safe.
+
+#### Scenario: Shorter list after a longer one
+- **GIVEN** a frame that filled two records
+- **WHEN** the next frame holds one record
+- **THEN** the leaves of the second position have no value
+
+### Requirement: Lifetime of frame data
+`FrameData` SHALL be a view, not a snapshot. The next `process()` call overwrites decoded values, and byte spans are valid only while the input bytes they refer to are. The application MUST copy whatever outlives the callback.
+
+#### Scenario: Data refers to parser storage
+- **WHEN** a stored value changes after the view was created
+- **THEN** the view and its copies show the new value
+
+#### Scenario: Spans refer to the input
+- **WHEN** a `Bytes` field is read
+- **THEN** its span points to the bytes in the application's input
