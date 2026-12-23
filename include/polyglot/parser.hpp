@@ -61,8 +61,6 @@ namespace polyglot
     {
       std::optional<err::ID> error;
 
-      m_offsets[0] = 0;
-
       auto parse = [&]<std::size_t Index>() -> bool
       {
         auto consumed = process_field<Index>(data);
