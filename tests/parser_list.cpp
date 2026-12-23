@@ -152,3 +152,15 @@ TEST_CASE("parser List repeats a ToRegionEnd element only once")
   CHECK(count == 0);
   CHECK(calls == 2);
 }
+
+TEST_CASE("parser List reports element errors only after its content arrives")
+{
+  using Items = polyglot::Field<10, polyglot::List<polyglot::Enum<int, size::Fixed<1>, polyglot::CaseByte<1, 'A'>>, 0, 4, size::Dynamic<1, U8>, split::Implicit>>;
+  using Frame = polyglot::Frame<Items>;
+  polyglot::Parser parser{Frame{{}}, [](const auto&) { FAIL("an invalid element must not deliver a frame"); }};
+
+  // The first element is already invalid, but the list still waits for its second byte.
+  const std::array<std::uint8_t, 3> input{2, 'X', 'A'};
+  CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+  CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::FieldInvalidEnum));
+}

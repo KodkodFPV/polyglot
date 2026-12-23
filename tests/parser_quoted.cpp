@@ -231,3 +231,81 @@ TEST_CASE("parser Quoted fixed slots bound their enclosures")
   CHECK(parser.process(ascii_bytes("\x07\"ab\"\"c\"")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
   CHECK(calls == 1);
 }
+
+TEST_CASE("parser Quoted treats a marker inside an unquoted element as content")
+{
+  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, Csv>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 2);
+    CHECK(ascii_text(*data.get<10>()[0]).compare("a\"b") == 0);
+    CHECK(ascii_text(*data.get<10>()[1]).compare("c") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("a\"b,c\n")) == 6);
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser Quoted accepts an escape equal to its marker")
+{
+  using Doubled = split::Quote<split::Sequence<'"'>, split::Sequence<'"'>>;
+  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, split::Quoted<split::Delimited<','>, Doubled>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 1);
+    CHECK(ascii_text(*data.get<10>()[0]).compare("a\"\"b") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("\"a\"\"b\"\n")) == 7);
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser Quoted ignores other quotes inside an enclosure")
+{
+  using SingleQuote = split::Quote<split::Sequence<'\''>>;
+  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, split::Quoted<split::Delimited<','>, DoubleQuote, SingleQuote>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 2);
+    CHECK(ascii_text(*data.get<10>()[0]).compare("a',b") == 0);
+    CHECK(ascii_text(*data.get<10>()[1]).compare("c") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("\"a',b\",c\n")) == 9);
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser Quoted has no escape for the escape")
+{
+  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, Csv>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  polyglot::Parser parser{Frame{{}}, [](const auto&) { FAIL("an unclosed enclosure must not deliver a frame"); }};
+
+  // The second backslash still escapes the marker, so nothing closes the enclosure.
+  CHECK(parser.process(ascii_bytes("\"a\\\\\"\n")) == std::unexpected(polyglot::err::ID::FieldInvalidQuote));
+}
+
+TEST_CASE("parser Quoted counts markers in the size prefix")
+{
+  using Items = polyglot::List<Rest, 0, 4, size::Dynamic<1, U8>, Csv>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 1);
+    CHECK(ascii_text(*data.get<10>()[0]).compare("abc") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("\x05\"abc\"")) == 6);
+  CHECK(calls == 1);
+}
