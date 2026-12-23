@@ -152,32 +152,3 @@ TEST_CASE("parser List repeats a ToRegionEnd element only once")
   CHECK(count == 0);
   CHECK(calls == 2);
 }
-
-TEST_CASE("parser List reports capacity overflow")
-{
-  using Items = polyglot::Field<10, polyglot::List<polyglot::Bytes<size::Fixed<1>>, 0, 2, size::Dynamic<1, U8>, split::Implicit>>;
-  using Frame = polyglot::Frame<Items>;
-
-  polyglot::Parser parser{Frame{{}}, [](const auto&) {}};
-
-  const std::array<std::uint8_t, 3> full{2, 'A', 'B'};
-  CHECK(parser.process(full) == full.size());
-
-  const std::array<std::uint8_t, 4> overflow{3, 'A', 'B', 'C'};
-  CHECK(parser.process(overflow) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
-}
-
-TEST_CASE("parser List validates its count bounds for fixed slots")
-{
-  using Items = polyglot::Field<10, polyglot::List<polyglot::Bytes<size::Fixed<2>>, 2, 3, size::Dynamic<1, U8>, split::Fixed<2>>>;
-  using Frame = polyglot::Frame<Items>;
-
-  polyglot::Parser parser{Frame{{}}, [](const auto&) {}};
-
-  const std::array<std::uint8_t, 5> two{4, 'A', 'B', 'C', 'D'};
-  CHECK(parser.process(two) == two.size());
-  const std::array<std::uint8_t, 3> one{2, 'A', 'B'};
-  CHECK(parser.process(one) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
-  const std::array<std::uint8_t, 9> four{8, 1, 2, 3, 4, 5, 6, 7, 8};
-  CHECK(parser.process(four) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
-}

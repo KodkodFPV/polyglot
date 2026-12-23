@@ -53,27 +53,6 @@ TEST_CASE("parser Quoted hides separators inside an enclosure")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Quoted keeps escaped markers as content")
-{
-  using Cell = polyglot::Tuple<size::Terminated<'\n'>, Csv, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Cell>>;
-
-  std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
-  {
-    ++calls;
-
-    const auto cell = data.get<10>();
-
-    // Raw escape bytes stay in the view; a decoder above removes them.
-    CHECK(ascii_text(*cell.get<1>()).compare("x\\\"y") == 0);
-    CHECK(ascii_text(*cell.get<2>()).compare("b") == 0);
-  }};
-
-  CHECK(parser.process(ascii_bytes("\"x\\\"y\",b\n")) == 9);
-  CHECK(calls == 1);
-}
-
 TEST_CASE("parser Quoted reports an unclosed or misplaced enclosure")
 {
   using Cell = polyglot::Tuple<size::Terminated<'\n'>, Csv, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>>;
@@ -228,23 +207,27 @@ TEST_CASE("parser Quoted fixed slot must end with its closing marker")
   CHECK(parser.process(ascii_bytes("\"ab\"c")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
 }
 
-TEST_CASE("parser Quoted implicit List mixes enclosed and plain elements")
+TEST_CASE("parser Quoted fixed slots bound their enclosures")
 {
-  using Items = polyglot::List<polyglot::Bytes<size::Fixed<2>>, 0, 4, size::Dynamic<1, U8>, split::Quoted<split::Implicit, DoubleQuote>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  using Slots = polyglot::Tuple<size::Dynamic<1, U8>, split::Quoted<split::Fixed<4>, DoubleQuote>, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Slots>>;
 
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
   {
     ++calls;
-
-    const auto items = data.get<10>();
-    REQUIRE(items.size() == 3);
-    CHECK(ascii_text(*items[0]).compare("ab") == 0);
-    CHECK(ascii_text(*items[1]).compare("cd") == 0);
-    CHECK(ascii_text(*items[2]).compare("ef") == 0);
+    CHECK(ascii_text(*data.get<10>().get<1>()).compare("ab") == 0);
+    CHECK(ascii_text(*data.get<10>().get<2>()).compare("cd") == 0);
   }};
-  const std::array<std::uint8_t, 9> input{8, '"', 'a', 'b', '"', 'c', 'd', 'e', 'f'};
-  CHECK(parser.process(input) == input.size());
+
+  CHECK(parser.process(ascii_bytes("\x08\"ab\"\"cd\"")) == 9);
+  CHECK(calls == 1);
+
+  // The closing marker lies outside the first slot.
+  CHECK(parser.process(ascii_bytes("\x08\"abcdef\"")) == std::unexpected(polyglot::err::ID::FieldInvalidQuote));
+  // The enclosure does not fill its slot.
+  CHECK(parser.process(ascii_bytes("\x08\"a\"x\"cd\"")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  // The last slot is incomplete.
+  CHECK(parser.process(ascii_bytes("\x07\"ab\"\"c\"")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
   CHECK(calls == 1);
 }

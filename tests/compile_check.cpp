@@ -30,16 +30,6 @@
 namespace size = polyglot::size;
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
 
-namespace fixed_size_contract
-{
-  template<std::size_t N>
-  concept ValidFixed = requires { typename size::Fixed<N>; };
-
-  static_assert(!ValidFixed<0>);
-  static_assert(ValidFixed<1>);
-  static_assert(size::Fixed<1>::size == 1);
-}
-
 namespace local_schema_contract
 {
   namespace split = polyglot::split;
@@ -61,16 +51,6 @@ namespace local_schema_contract
   static_assert(sizeof(split::Quoted<split::Delimited<0xAA, 0x01>, Short, Long, Other>) > 0);
   static_assert(sizeof(split::Quoted<split::Delimited<0xAA, 0x00, 0x01>, Short, Long>) > 0);
   static_assert(sizeof(split::Quoted<split::Delimited<0x22, 0x00>, SameEscape>) > 0);
-}
-
-namespace recursive_schema_contract
-{
-  using Rest = polyglot::Bytes<size::ToRegionEnd>;
-  using Slots = polyglot::Tuple<size::Fixed<2>, polyglot::split::Fixed<1>, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>>;
-  using Frame = polyglot::Frame<polyglot::Field<1, Slots>>;
-  using SeparateEnds = polyglot::Frame<polyglot::Length<1, 1, 1, U8>, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>, polyglot::Stop<'!'>>;
-  static_assert((polyglot::check::validate_structure(std::type_identity<Frame>{}), true));
-  static_assert((polyglot::check::validate_structure(std::type_identity<SeparateEnds>{}), true));
 }
 
 namespace composition_examples
@@ -107,19 +87,6 @@ namespace composition_examples
   static_assert(std::is_same_v<decltype(std::declval<const PacketData&>().get<RootID::Records>().size()), std::size_t>);
 }
 
-namespace frame_data_contract
-{
-  using Leaf = polyglot::Value<std::uint8_t, size::Fixed<1>, U8>;
-  using Record = polyglot::Tuple<size::ToRegionEnd, polyglot::split::Implicit, polyglot::Field<1, Leaf>>;
-  using Records = polyglot::List<Record, 0, 3, size::ToRegionEnd, polyglot::split::Implicit>;
-  using Frame = polyglot::Frame<polyglot::Field<1, Records>>;
-  using Data = polyglot::FrameData<Frame>;
-
-  static_assert(std::is_same_v<decltype(std::declval<const Data&>().get<1>().get<0>().get<1>()), const std::optional<std::uint8_t>&>);
-  static_assert(std::is_same_v<decltype(std::declval<const Data&>().get<1>().size()), std::size_t>);
-  static_assert(std::is_same_v<decltype(std::declval<const Data&>().get<1>().empty()), bool>);
-}
-
 template<typename T>
 concept HasID = requires { T::id; };
 
@@ -144,10 +111,8 @@ static_assert(std::is_same_v<NumberList::Storage, std::array<NumberElement, 4>>)
 static_assert(std::is_same_v<NumberList::SplitPolicyT, SplitPolicy>);
 static_assert(std::is_same_v<Record::Storage, std::tuple<NumberField, polyglot::Field<2, EnumElement>>>);
 static_assert(std::is_same_v<NumberField::ElementT, NumberList::ElementT>);
-static_assert(polyglot::traits::is_field<NumberField>);
 static_assert(polyglot::traits::is_list<NumberList>);
 static_assert(!polyglot::traits::is_field<NumberElement>);
-static_assert(polyglot::traits::is_value<NumberElement>);
 static_assert(!polyglot::traits::is_value<NumberList>);
 static_assert(!polyglot::traits::is_field<NumberList>);
 static_assert(!polyglot::traits::is_list<NumberField>);

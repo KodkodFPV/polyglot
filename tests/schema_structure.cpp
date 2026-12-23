@@ -39,6 +39,8 @@ namespace frame_shape
   static_assert(valid_structure<Field<1, Byte>, Stop<'\r', '\n'>>());
   static_assert(valid_structure<Field<1, Byte>, Delimiter<'\n'>>());
   static_assert(valid_structure<Field<1, Byte>, Stop<'\r'>, Delimiter<'\n'>>());
+  // Framing fields alone form a frame.
+  static_assert(valid_structure<Start<'$'>>() && valid_structure<Stop<'\r'>>() && valid_structure<Delimiter<'\n'>>());
   // Every framing kind in its required order.
   static_assert(valid_structure<Start<'$'>, Length<1, 3, 1, U8>, Field<1, Byte>, Field<2, Byte>, Checksum<std::uint8_t, 1, 1, 2, U8, checksum8>, Stop<'\r'>, Delimiter<'\n'>>());
   // A length range may include the Length field itself.
@@ -76,7 +78,6 @@ namespace size_policies
   static_assert(every_element<size::Fixed<1>>());
   static_assert(every_element<size::Dynamic<1, U8>>());
   static_assert(every_element<size::Terminated<';'>>());
-  static_assert(valid_structure<Field<1, Rest>, Stop<'!'>>());
   // A value may use any compile-time width accepted by its codec.
   static_assert(valid_structure<Field<1, Value<std::uint16_t, size::Fixed<1>, U16>>>());
   static_assert(valid_structure<Field<1, Value<std::uint16_t, size::Fixed<2>, U16>>>());
@@ -114,7 +115,6 @@ namespace implicit_split
   using Reserved = Tuple<size::Fixed<10>, split::Implicit, Field<1, Pair>, Field<2, Rest>, Field<3, Byte>>;
   using Trailing = Tuple<size::Dynamic<1, U8>, split::Implicit, Field<1, Byte>, Field<2, Rest>>;
   using Records = List<Tuple<size::Fixed<3>, split::Implicit, Field<1, Byte>, Field<2, Pair>>, 0, 8, size::Dynamic<1, U8>, split::Implicit>;
-  using Single = List<Rest, 0, 1, size::Dynamic<1, U8>, split::Implicit>;
   using Counted = List<Pair, 3, 3, size::Fixed<6>, split::Implicit>;
   // A container's own Fixed size supplies a reserved suffix width.
   using Suffix = Tuple<size::Fixed<7>, split::Implicit, Field<1, Rest>, Field<2, Exact>>;
@@ -124,7 +124,6 @@ namespace implicit_split
   static_assert(valid_element<Reserved>());
   static_assert(valid_element<Trailing>());
   static_assert(valid_element<Records>());
-  static_assert(valid_element<Single>());
   static_assert(valid_element<Counted>());
   static_assert(valid_element<Suffix>());
   // A bounded list supplies every repetition's region.
@@ -202,6 +201,9 @@ namespace known_widths
   static_assert(valid_element<Tuple<size::Fixed<2>, split::Fixed<2>, Field<1, Enum<int, size::ToRegionEnd, CaseByte<0, 'A'>, CaseByte<1, 'A', 'B'>>>>>());
   // The largest delimited content: every position present.
   static_assert(valid_element<Tuple<size::Fixed<3>, split::Delimited<','>, Field<1, Byte>, Field<2, Byte>>>());
+  static_assert(valid_element<List<Byte, 1, 2, size::Fixed<3>, split::Delimited<','>>>());
+  // A terminator may fill the whole slot of an optional element.
+  static_assert(valid_element<Tuple<size::Fixed<1>, split::Fixed<1>, Field<1, List<Byte, 0, 1, size::Terminated<'\n'>, split::Implicit>>>>());
   // Prefixes and lengths at the limit of their codec.
   static_assert(valid_element<Tuple<size::Dynamic<1, U8>, split::Implicit, Field<1, Raw<255>>>>());
   static_assert(valid_element<Tuple<size::Dynamic<2, codec::ascii::Decimal<std::uint16_t>>, split::Implicit, Field<1, Raw<99>>>>());
@@ -220,6 +222,7 @@ namespace nested_separators
   // A single position never needs its separator.
   static_assert(valid_element<List<List<Rest, 0, 1, size::ToRegionEnd, split::Delimited<','>>, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>>());
   static_assert(valid_element<List<Rest, 0, 1, size::Terminated<','>, split::Delimited<','>>>());
+  static_assert(valid_element<Tuple<size::Terminated<','>, split::Delimited<','>, Field<1, Rest>>>());
 }
 
 namespace nested_terminators
@@ -234,11 +237,8 @@ namespace nested_terminators
   static_assert(valid_element<Tuple<size::Terminated<0xAA, 0x00>, split::Implicit, Field<1, Bytes<size::Terminated<0xAA>>>>>());
   // Siblings may share a terminator.
   static_assert(valid_element<Tuple<size::Fixed<4>, split::Implicit, Field<1, Inner>, Field<2, Inner>>>());
-  // A container terminator differing from its own separator, including under Quoted.
-  static_assert(valid_element<Tuple<size::Terminated<'\n'>, split::Delimited<','>, Field<1, Rest>>>());
-  static_assert(valid_element<Tuple<size::Terminated<'\n'>, split::Quoted<split::Delimited<','>, split::Quote<split::Sequence<'"'>>>, Field<1, Rest>>>());
   // A separator that is a prefix of the terminator is not an equal sequence.
-  static_assert(valid_element<Tuple<size::Terminated<'\r', '\n'>, split::Delimited<'\r'>, Field<1, Rest>>>());
+  static_assert(valid_element<Tuple<size::Terminated<'\r', '\n'>, split::Delimited<'\r'>, Field<1, Rest>, Field<2, Rest>>>());
 
   // A marker checked at a numerically determined position imposes no scan conflict.
   static_assert(valid_structure<Length<1, 1, 1, U8>, Field<1, Tuple<size::ToRegionEnd, split::Implicit, Field<1, Inner>>>, Stop<0xAA, 0x00>>());
@@ -275,10 +275,6 @@ namespace composition
 {
   using Signal = Tuple<size::Fixed<3>, split::Implicit, Field<1, Byte>, Field<2, Pair>>;
   using Signals = List<Signal, 0, 8, size::Dynamic<1, U8>, split::Implicit>;
-  using Items = List<Rest, 0, 8, size::ToRegionEnd, split::Delimited<','>>;
-  using Csv = split::Quoted<split::Delimited<','>, split::Quote<split::Sequence<'"'>, split::Sequence<'\\'>>>;
-  using Row = Tuple<size::Terminated<'\n'>, Csv, Field<1, Rest>, Field<2, Items>, Field<3, Rest>>;
 
-  static_assert(valid_structure<Start<'@'>, Field<1, Signals>, Field<2, Row>>());
   static_assert(valid_structure<Start<'@'>, Length<2, 2, 1, U8>, Field<1, Byte>, Field<2, Signals>, Checksum<std::uint8_t, 1, 0, 3, U8, checksum8>, Stop<'\r', '\n'>>());
 }

@@ -47,7 +47,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/frame_data.cpp
     tests/schema_traits.cpp
     tests/schema_structure.cpp
-    tests/schema_config.cpp
+    tests/schema_constraints.cpp
     tests/parser_markers.cpp
     tests/parser_bytes.cpp
     tests/parser_size.cpp

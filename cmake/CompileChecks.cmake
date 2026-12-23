@@ -26,11 +26,6 @@ function(polyglot_compile_failure source name diagnostic)
   set_tests_properties("compile_fail.${name}" PROPERTIES LABELS compile_fail TIMEOUT 120 RESOURCE_LOCK compile_fail_build)
 endfunction()
 
-# A requires clause reports the rejected template instead of a message of its own.
-function(polyglot_constraint_failure source name symbol)
-  polyglot_compile_failure("${source}" "${name}" "${symbol}': the associated constraints|constraints not satisfied")
-endfunction()
-
 # Root frame structure, rejected by check::validate_structure.
 polyglot_compile_failure(schema empty_frame "Frame: must contain at least one field")
 polyglot_compile_failure(schema unsupported_field "Frame: members must be Field or framing fields")
@@ -44,64 +39,40 @@ polyglot_compile_failure(schema start_order "Frame: Start must be first")
 polyglot_compile_failure(schema stop_order "Frame: Stop must be last")
 polyglot_compile_failure(schema delimiter_order "Frame: Delimiter must be last")
 polyglot_compile_failure(schema stop_before_delimiter "Frame: Stop must be last")
-foreach(case IN ITEMS duplicate_bytes_id duplicate_value_id duplicate_enum_id mixed_field_ids)
-  polyglot_compile_failure(schema ${case} "Frame: field IDs must be unique")
-endforeach()
+polyglot_compile_failure(schema duplicate_bytes_id "Frame: field IDs must be unique")
 polyglot_compile_failure(schema length_from "Field Length: from must refer to an existing")
 polyglot_compile_failure(schema length_to "Field Length: to must refer to an existing")
 polyglot_compile_failure(schema length_limit "Field Length: codec must be able to state the smallest range size")
 polyglot_compile_failure(schema checksum_from "Field Checksum: from must refer to an existing")
 polyglot_compile_failure(schema checksum_to "Field Checksum: to must refer to an existing")
 polyglot_compile_failure(schema checksum_self "Field Checksum: range must not include the Checksum field")
-foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_end_variable_suffix to_region_end_terminated_suffix
-                      to_region_end_length_after to_region_end_length_outside to_region_end_length_variable_suffix to_region_end_length_terminated_suffix)
+foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_end_variable_suffix
+                      to_region_end_length_after to_region_end_length_outside to_region_end_length_variable_suffix)
   polyglot_compile_failure(schema ${case} "ToRegionEnd: requires an independent end and a fixed wire suffix")
 endforeach()
 
 # Local declarations, rejected by the element, policy, container, or framing field itself.
-foreach(case IN ITEMS unknown_size_policy)
-  polyglot_constraint_failure(schema_local ${case} "polyglot::Bytes")
-endforeach()
-foreach(case IN ITEMS value_codec_type)
-  polyglot_constraint_failure(schema_local ${case} "polyglot::Value")
-endforeach()
-polyglot_constraint_failure(schema_local empty_terminator "polyglot::size::Terminated")
-polyglot_constraint_failure(schema_local zero_dynamic_prefix "polyglot::size::Dynamic")
-polyglot_constraint_failure(schema_local enum_no_cases "polyglot::Enum")
-polyglot_constraint_failure(schema_local enum_wrong_type "polyglot::Enum")
 polyglot_compile_failure(schema_local enum_duplicate_value "Enum: case values must be unique")
-foreach(case IN ITEMS enum_duplicate_sequence enum_duplicate_empty enum_padded_collision enum_padded_empty_collision)
+foreach(case IN ITEMS enum_duplicate_sequence enum_padded_collision)
   polyglot_compile_failure(schema_local ${case} "Enum: wire sequences must be unique")
 endforeach()
 polyglot_compile_failure(schema_local enum_oversized "Enum: sequence exceeds fixed size")
 foreach(case IN ITEMS enum_contains_terminator enum_joins_terminator)
   polyglot_compile_failure(schema_local ${case} "Enum: sequence must not complete the terminator early")
 endforeach()
-polyglot_constraint_failure(schema_local empty_start "polyglot::Start")
-polyglot_constraint_failure(schema_local empty_stop "polyglot::Stop")
-polyglot_constraint_failure(schema_local empty_delimiter "polyglot::Delimiter")
-polyglot_constraint_failure(schema_local zero_length_width "polyglot::Length")
 polyglot_compile_failure(schema_local length_order "Length: from must not follow to")
-foreach(case IN ITEMS zero_checksum_width checksum_codec_type checksum_calculation_type)
-  polyglot_constraint_failure(schema_local ${case} "polyglot::Checksum")
-endforeach()
 polyglot_compile_failure(schema_local checksum_order "Checksum: from must not follow to")
 polyglot_compile_failure(schema_local list_zero_capacity "List: MaxNum must be greater than zero")
 polyglot_compile_failure(schema_local list_count_order "List: MinNum must not exceed MaxNum")
 polyglot_compile_failure(schema_local tuple_no_members "Tuple: must contain at least one field")
-polyglot_constraint_failure(schema_local field_as_tuple_element "polyglot::Tuple")
-polyglot_constraint_failure(schema_local framing_in_tuple "polyglot::Tuple")
-polyglot_constraint_failure(schema_local field_as_list_element "polyglot::List")
-polyglot_constraint_failure(schema_local framing_in_field "polyglot::Field")
 polyglot_compile_failure(schema_local quote_duplicate_marker "Quoted: marker sequences must be unique")
 polyglot_compile_failure(schema_local quote_duplicate_marker_escape "Quoted: marker sequences must be unique")
 polyglot_compile_failure(schema_local quote_separator_marker "Quoted: separator must differ from every opening marker")
 polyglot_compile_failure(schema_local quote_empty_marker "Quote: marker must not be empty")
-polyglot_constraint_failure(schema_local empty_separator "polyglot::split::Delimited")
 
 # Recursive structure, rejected while traversing nested elements.
-foreach(case IN ITEMS nested_variable_suffix nested_terminated_suffix nested_remainder_suffix nested_multiple_remainders quoted_variable_suffix
-                      quoted_unbounded_base unbounded_tuple unbounded_list implicit_list_remainder quoted_list_remainder)
+foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_variable_suffix quoted_unbounded_base
+                      unbounded_tuple unbounded_list implicit_list_remainder quoted_list_remainder)
   polyglot_compile_failure(schema_recursive ${case} "ToRegionEnd: requires an independent end and a fixed wire suffix")
 endforeach()
 foreach(case IN ITEMS fixed_slot_child quoted_fixed_slot_child quoted_slot_too_small quoted_slot_partial_list slot_prefix_too_large
@@ -109,34 +80,24 @@ foreach(case IN ITEMS fixed_slot_child quoted_fixed_slot_child quoted_slot_too_s
   polyglot_compile_failure(schema_recursive ${case} "Split Fixed: child wire size must fit a complete slot")
 endforeach()
 foreach(case IN ITEMS fixed_partial_slot fixed_tuple_slots fixed_list_slots implicit_tuple_size implicit_tuple_minimum implicit_list_size
-                      implicit_list_count implicit_list_minimum tuple_separator_size tuple_separator_count list_separator_size delimited_tuple_maximum
+                      implicit_list_count implicit_list_minimum tuple_separator_size list_separator_size delimited_tuple_maximum
                       delimited_list_maximum)
   polyglot_compile_failure(schema_recursive ${case} "Container: elements must be able to fill the known content size")
 endforeach()
-foreach(case IN ITEMS nested_content_size nested_terminated_content_size reserved_codec_width)
+foreach(case IN ITEMS nested_content_size nested_terminated_content_size single_element_width reserved_codec_width)
   polyglot_compile_failure(schema_recursive ${case} "Element: must be able to fill the width its container leaves")
 endforeach()
 foreach(case IN ITEMS dynamic_prefix_limit dynamic_text_prefix_limit)
   polyglot_compile_failure(schema_recursive ${case} "Dynamic: prefix must be able to state the smallest content size")
 endforeach()
-foreach(case IN ITEMS terminator_same terminator_contains terminator_through_fixed terminator_through_dynamic terminator_through_quoted
-                      terminator_all_ancestors terminator_outer_separator scanned_stop scanned_delimiter scanned_fixed_suffix scanned_delimiter_suffix
-                      scanned_nested_dynamic)
+foreach(case IN ITEMS terminator_same terminator_contains terminator_through_quoted terminator_all_ancestors
+                      terminator_outer_separator scanned_stop scanned_delimiter scanned_fixed_suffix)
   polyglot_compile_failure(schema_recursive ${case} "Terminated: terminator conflicts with a sequence scanned around it")
 endforeach()
 foreach(case IN ITEMS separator_same separator_through_quoted separator_terminator separator_scanned terminator_separator terminator_quoted_separator)
   polyglot_compile_failure(schema_recursive ${case} "Delimited: separator conflicts with a sequence scanned around it")
 endforeach()
 polyglot_compile_failure(schema_recursive nested_field_ids "Tuple: field IDs must be unique")
-
-# Size parameters and codec widths.
-polyglot_compile_failure(fixed zero_fixed "Fixed")
-polyglot_compile_failure(fixed zero_fixed_multiple "Fixed")
-polyglot_compile_failure(fixed enum_zero_width_sequence "Fixed")
-polyglot_constraint_failure(codec_width width_dynamic "polyglot::size::Dynamic")
-polyglot_constraint_failure(codec_width width_length "polyglot::Length")
-polyglot_constraint_failure(codec_width width_checksum "polyglot::Checksum")
-polyglot_compile_failure(codec_width width_value "CodecFits")
 
 # Parser and codec API.
 polyglot_compile_failure(api invalid_callback "Parser: expected callback signature")

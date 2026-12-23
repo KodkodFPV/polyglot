@@ -11,6 +11,7 @@
 #include <polyglot/schema/traits/field.hpp>
 #include <polyglot/schema/traits/range.hpp>
 #include <polyglot/schema/traits/boundary.hpp>
+#include <polyglot/schema/traits/wire_size.hpp>
 
 #include "checksum.hpp"
 
@@ -66,6 +67,10 @@ static_assert(traits::boundary<1, LengthBounded>.end_field == 0 && traits::bound
 static_assert(traits::boundary<2, LengthBounded>.end_field == 0 && traits::boundary<2, LengthBounded>.reserved == 0);
 static_assert(traits::boundary<0, MarkerBounded>.end_field == 2 && traits::boundary<0, MarkerBounded>.reserved == 2);
 static_assert(traits::boundary<1, MarkerBounded>.end_field == traits::npos);
+
+// A prefix limits the region it can fill, and leaves the rest of a known width to the content.
+static_assert(traits::fits<polyglot::Bytes<size::Dynamic<1, U8>>>(256) && !traits::fits<polyglot::Bytes<size::Dynamic<1, U8>>>(257));
+static_assert(traits::content_width<size::Dynamic<1, U8>>(4) == 3 && traits::content_width<size::Terminated<'\r', '\n'>>(4) == 2);
 
 TEST_CASE("schema traits")
 {

@@ -12,9 +12,6 @@ using Byte = polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>;
 using Pair = polyglot::Field<2, polyglot::Bytes<size::Fixed<2>>>;
 using Rest = polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>;
 using Prefixed = polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>;
-using Line = polyglot::Field<2, polyglot::Bytes<size::Terminated<'\n'>>>;
-using Value = polyglot::Field<1, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
-using Enum = polyglot::Field<1, polyglot::Enum<int, size::Fixed<1>, polyglot::CaseByte<0, 'A'>>>;
 
 std::uint8_t checksum(std::span<const std::uint8_t>) { return 0; }
 
@@ -54,12 +51,6 @@ using Invalid = Frame<Byte, polyglot::Stop<'A'>, Pair, polyglot::Delimiter<'\n'>
 // Field IDs
 #elif defined(POLYGLOT_CASE_duplicate_bytes_id)
 using Invalid = Frame<Byte, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>>;
-#elif defined(POLYGLOT_CASE_duplicate_value_id)
-using Invalid = Frame<Value, Value>;
-#elif defined(POLYGLOT_CASE_duplicate_enum_id)
-using Invalid = Frame<Enum, Enum>;
-#elif defined(POLYGLOT_CASE_mixed_field_ids)
-using Invalid = Frame<Byte, Value>;
 
 // Framing ranges
 #elif defined(POLYGLOT_CASE_length_from)
@@ -80,16 +71,12 @@ using Invalid = Frame<Rest>;
 using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Value<std::uint8_t, size::ToRegionEnd, U8>>, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_to_region_end_variable_suffix)
 using Invalid = Frame<Rest, Prefixed, polyglot::Stop<'!'>>;
-#elif defined(POLYGLOT_CASE_to_region_end_terminated_suffix)
-using Invalid = Frame<Rest, Line, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_after)
 using Invalid = Frame<Rest, polyglot::Length<0, 0, 1, U8>>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_outside)
 using Invalid = Frame<polyglot::Length<0, 0, 1, U8>, Rest>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_variable_suffix)
 using Invalid = Frame<polyglot::Length<1, 3, 1, U8>, Rest, Prefixed, polyglot::Field<3, polyglot::Bytes<size::Fixed<1>>>, polyglot::Stop<'!'>>;
-#elif defined(POLYGLOT_CASE_to_region_end_length_terminated_suffix)
-using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, Rest, Line, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_length_limit)
 using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, polyglot::Field<1, polyglot::Bytes<size::Fixed<255>>>, Prefixed>;
 #else

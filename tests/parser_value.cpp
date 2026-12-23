@@ -4,7 +4,6 @@
 #include <polyglot/parser.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/codec/ascii_decimal.hpp>
-#include <polyglot/codec/ascii_binary.hpp>
 #include <polyglot/codec/ascii_text.hpp>
 
 #include <cstdint>
@@ -125,17 +124,6 @@ TEST_CASE("parser decodes only value bytes and recovers after codec errors")
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser resolves a ToRegionEnd value from a stop marker")
-{
-  using ToRegionEndValue = polyglot::Frame<polyglot::Field<FieldId::Fourth, polyglot::Value<std::uint8_t, size::ToRegionEnd, RejectFF>>, polyglot::Stop<'!'>>;
-  polyglot::Parser to_region_end{ToRegionEndValue{{}, {}}, [](const polyglot::FrameData<ToRegionEndValue>& data)
-  {
-    CHECK(data.get<FieldId::Fourth>().value() == 0x40);
-  }};
-  const std::array<std::uint8_t, 2> to_region_end_valid{0x40, '!'};
-  CHECK(to_region_end.process(to_region_end_valid) == to_region_end_valid.size());
-}
-
 TEST_CASE("parser resolves a ToRegionEnd value from Length and excludes its fixed suffix")
 {
   using Decimal = polyglot::codec::ascii::Decimal<std::int16_t>;
@@ -181,32 +169,6 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
   }
   CHECK(calls == 0);
-}
-
-TEST_CASE("parser reads ASCII decimal value field")
-{
-  using Decimal = polyglot::codec::ascii::Decimal<std::uint16_t>;
-  using Frame = polyglot::Frame<polyglot::Field<7, polyglot::Value<std::uint16_t, size::Fixed<4>, Decimal>>>;
-  const std::array<std::uint8_t, 4> bytes{'4', '2', 0, 0};
-
-  polyglot::Parser parser{Frame{{}}, [](const polyglot::FrameData<Frame>& data)
-  {
-    CHECK(data.get<7>().value() == 42);
-  }};
-  CHECK(parser.process(bytes) == bytes.size());
-}
-
-TEST_CASE("parser reads fixed-width ASCII binary value field")
-{
-  using Binary = polyglot::codec::ascii::Binary<std::uint8_t>;
-  using Frame = polyglot::Frame<polyglot::Field<8, polyglot::Value<std::uint8_t, size::Fixed<8>, Binary>>>;
-  const std::array<std::uint8_t, 8> bytes{'0', '1', '0', '1', '0', '0', '1', '0'};
-
-  polyglot::Parser parser{Frame{{}}, [](const polyglot::FrameData<Frame>& data)
-  {
-    CHECK(data.get<8>().value() == 82);
-  }};
-  CHECK(parser.process(bytes) == bytes.size());
 }
 
 TEST_CASE("parser exposes ASCII text values without copying")

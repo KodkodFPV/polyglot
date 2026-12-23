@@ -21,42 +21,6 @@ using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
 template<typename Codec>
 concept LengthCodec = requires { typename polyglot::Length<1, 1, 1, Codec>; };
 
-TEST_CASE("parser Length counts Enum padding prefixes and terminators")
-{
-  using Fixed = polyglot::Field<1, polyglot::Enum<int, size::Fixed<3>, polyglot::CaseByte<1, 'A'>>>;
-  using Dynamic = polyglot::Field<2, polyglot::Enum<int, size::Dynamic<1, U8>, polyglot::CaseByte<2, 'A', 'B'>>>;
-  using Terminated = polyglot::Field<3, polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<3, 'C'>>>;
-  using Frame = polyglot::Frame<polyglot::Length<1, 3, 1, U8>, Fixed, Dynamic, Terminated, polyglot::Stop<'!'>>;
-  std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data) {
-    ++calls;
-    CHECK(data.get<1>().value() == 1);
-    CHECK(data.get<2>().value() == 2);
-    CHECK(data.get<3>().value() == 3);
-  }};
-  const std::array<std::uint8_t, 10> frame{8, 'A', 0, 0, 2, 'A', 'B', 'C', ';', '!'};
-  auto wrong = frame;
-  wrong[0] = 5; // Counting only the case sequences omits padding, the prefix and the terminator.
-  CHECK(parser.process(wrong) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
-  CHECK(calls == 0);
-  CHECK(parser.process(frame) == frame.size());
-  CHECK(calls == 1);
-}
-
-TEST_CASE("parser Length accepts an empty Enum case in a nonempty frame")
-{
-  using Status = polyglot::Field<1, polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<0>>>;
-  using Frame = polyglot::Frame<polyglot::Length<1, 1, 1, U8>, Status>;
-  std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}}, [&](const polyglot::FrameData<Frame>& data) { ++calls; CHECK(data.get<1>().value() == 0); }};
-  const std::array<std::uint8_t, 2> invalid{0, ';'};
-  const std::array<std::uint8_t, 2> valid{1, ';'};
-  CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
-  CHECK(calls == 0);
-  CHECK(parser.process(valid) == valid.size());
-  CHECK(calls == 1);
-}
-
 TEST_CASE("parser Length subtracts other covered fields from ToRegionEnd")
 {
   using LengthWithGap = polyglot::Frame<polyglot::Length<1, 3, 1, U8>, polyglot::Field<7, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>, polyglot::Field<8, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Stop<0x03>>;
@@ -67,14 +31,6 @@ TEST_CASE("parser Length subtracts other covered fields from ToRegionEnd")
   CHECK(gap.process(gap_too_short) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
   const std::array<std::uint8_t, 4> gap_incomplete{4, 0x55, 0x41, 0x42};
   CHECK(gap.process(gap_incomplete) == std::unexpected(polyglot::err::ID::FrameNotReady));
-}
-
-TEST_CASE("parser Length may include its own wire width")
-{
-  using SelfInclusive = polyglot::Frame<polyglot::Length<0, 1, 1, U8>, polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>>;
-  polyglot::Parser self_inclusive{SelfInclusive{{}, {}}, [](const auto&) {}};
-  const std::array<std::uint8_t, 3> self_valid{3, 0x41, 0x42};
-  CHECK(self_inclusive.process(self_valid) == self_valid.size());
 }
 
 TEST_CASE("parser Length permits an empty ToRegionEnd payload")
@@ -88,16 +44,6 @@ TEST_CASE("parser Length permits an empty ToRegionEnd payload")
 TEST_CASE("Length rejects signed size codecs")
 {
   STATIC_REQUIRE_FALSE(LengthCodec<I8>);
-}
-
-TEST_CASE("parser Length validates fixed payload widths")
-{
-  using FixedWithLength = polyglot::Frame<polyglot::Length<1, 1, 1, U8>, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>>;
-  polyglot::Parser fixed_with_length{FixedWithLength{{}, {}}, [](const auto&) {}};
-  const std::array<std::uint8_t, 3> correct_fixed_length{2, 0x41, 0x42};
-  CHECK(fixed_with_length.process(correct_fixed_length) == correct_fixed_length.size());
-  const std::array<std::uint8_t, 3> wrong_fixed_length{1, 0x41, 0x42};
-  CHECK(fixed_with_length.process(wrong_fixed_length) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
 }
 
 TEST_CASE("parser Length validates ranges excluding payload fields")

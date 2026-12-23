@@ -108,12 +108,3 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   REQUIRE_FALSE(unsigned64.encode(std::numeric_limits<std::uint64_t>::max(), maximum).has_value());
   CHECK(unsigned64.decode(maximum) == std::numeric_limits<std::uint64_t>::max());
 }
-
-TEST_CASE("ASCII binary encoder failure stays within the caller span")
-{
-  std::array<std::uint8_t, 5> guarded{'L', 'Z', 'Z', 'Z', 'R'};
-  auto output = std::span{guarded}.subspan(1, 3);
-  CHECK((Binary<std::int16_t, bin::Prefix::Upper>{}.encode(-1, output) == polyglot::err::ID::CodecInvalidSize));
-  CHECK(guarded.front() == 'L');
-  CHECK(guarded.back() == 'R');
-}

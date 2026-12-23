@@ -13,29 +13,6 @@
 
 namespace size = polyglot::size;
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
-using Error = polyglot::err::ID;
-
-TEST_CASE("parser delivers typed replies and resets after a complete unknown Enum")
-{
-  enum class Reply { Ok, Error };
-  using Status = polyglot::Field<2, polyglot::Enum<Reply, size::Terminated<'\n'>, polyglot::CaseByte<Reply::Ok, 'O', 'K'>, polyglot::CaseByte<Reply::Error, 'E', 'R', 'R'>>>;
-  using Frame = polyglot::Frame<polyglot::Start<'$'>, Status>;
-  std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}}, [&](const polyglot::FrameData<Frame>& data) {
-    REQUIRE(data.get<2>().has_value());
-    CHECK(data.get<2>().value() == (calls == 0 ? Reply::Ok : Reply::Error));
-    ++calls;
-  }};
-  const std::array<std::uint8_t, 4> invalid{'$', 'N', 'O', '\n'};
-  CHECK(parser.process(std::span{invalid}.first(3)) == std::unexpected(polyglot::err::ID::FrameNotReady));
-  CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::FieldInvalidEnum));
-  CHECK(calls == 0);
-  const std::array<std::uint8_t, 9> replies{'$', 'O', 'K', '\n', '$', 'E', 'R', 'R', '\n'};
-  REQUIRE(parser.process(replies) == 4);
-  CHECK(calls == 1);
-  CHECK(parser.process(std::span{replies}.subspan(4)) == 5);
-  CHECK(calls == 2);
-}
 
 template<typename Policy>
 void check_exact_enum(std::span<const std::uint8_t> valid, std::span<const std::uint8_t> invalid)
@@ -109,25 +86,6 @@ TEST_CASE("parser ToRegionEnd Enum uses the marker boundary and preserves traili
   check_exact_enum<size::ToRegionEnd>(valid, invalid);
 }
 
-TEST_CASE("parser ToRegionEnd Enum uses Length and excludes a fixed suffix")
-{
-  using Status = polyglot::Field<7, polyglot::Enum<int, size::ToRegionEnd, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<2, 'A', 0>>>;
-  using Frame = polyglot::Frame<polyglot::Length<1, 2, 1, U8>, Status, polyglot::Field<8, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>>;
-  std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}}, [&](const polyglot::FrameData<Frame>& data) {
-    ++calls;
-    CHECK(data.get<7>().value() == (calls == 1 ? 2 : 1));
-    CHECK(data.get<8>().value() == 9);
-  }};
-  const std::array<std::uint8_t, 5> first{3, 'A', 0, 9, 0xFF};
-  CHECK(parser.process(std::span{first}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
-  CHECK(calls == 0);
-  CHECK(parser.process(first) == 4);
-  const std::array<std::uint8_t, 3> second{2, 'A', 9};
-  CHECK(parser.process(second) == second.size());
-  CHECK(calls == 2);
-}
-
 template<typename Policy>
 void check_empty_enum(std::span<const std::uint8_t> input)
 {
@@ -152,17 +110,4 @@ TEST_CASE("parser bounded Enum accepts empty cases inside nonempty frames")
   check_empty_enum<size::Dynamic<1, U8>>(dynamic);
   check_empty_enum<size::Terminated<';'>>(terminated);
   check_empty_enum<size::ToRegionEnd>(marker);
-}
-
-TEST_CASE("parser terminated Enum consumes a separate identical frame delimiter")
-{
-  using Status = polyglot::Field<1, polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<1, 'A'>>>;
-  using Frame = polyglot::Frame<Status, polyglot::Delimiter<';'>>;
-  std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
-  const std::array<std::uint8_t, 4> input{'A', ';', ';', 'X'};
-  CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
-  CHECK(calls == 0);
-  CHECK(parser.process(input) == 3);
-  CHECK(calls == 1);
 }

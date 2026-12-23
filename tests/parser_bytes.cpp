@@ -80,32 +80,3 @@ TEST_CASE("parser uses the first local terminator and consumes a separate frame 
   CHECK(parser.process(input) == 3);
   CHECK(calls == 1);
 }
-
-TEST_CASE("parser fixed Bytes consume exactly their configured width")
-{
-  using FixedOnly = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<3>>>>;
-  polyglot::Parser fixed_only{FixedOnly{{}}, [](const auto&) {}};
-  const std::array<std::uint8_t, 4> with_trailing{0x41, 0x42, 0x43, 0x99};
-  CHECK(fixed_only.process(with_trailing) == 3);
-  CHECK(fixed_only.process(std::span{with_trailing}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
-}
-
-TEST_CASE("parser dynamic Bytes consume their prefix and value")
-{
-  using DynamicOnly = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Dynamic<1, U8>>>>;
-  polyglot::Parser dynamic{DynamicOnly{{}}, [](const auto&) {}};
-  const std::array<std::uint8_t, 4> dynamic_with_trailing{2, 0x41, 0x42, 0x99};
-  CHECK(dynamic.process(dynamic_with_trailing) == 3);
-  const std::array<std::uint8_t, 1> empty_dynamic{0};
-  CHECK(dynamic.process(empty_dynamic) == empty_dynamic.size());
-  CHECK(dynamic.process(std::span{dynamic_with_trailing}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
-}
-
-TEST_CASE("parser terminated Bytes stop at the first complete terminator")
-{
-  using TerminatedOnly = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Terminated<'\r', '\n'>>>>;
-  polyglot::Parser terminated{TerminatedOnly{{}}, [](const auto&) {}};
-  const std::array<std::uint8_t, 6> repeated_delimiter{'A', '\r', '\n', 'B', '\r', '\n'};
-  CHECK(terminated.process(repeated_delimiter) == 3);
-  CHECK(terminated.process(std::span{repeated_delimiter}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
-}

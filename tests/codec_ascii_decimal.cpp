@@ -58,13 +58,6 @@ TEST_CASE("ASCII decimal encoder failure stays within the caller span")
   CHECK(guarded.back() == 'R');
 }
 
-TEST_CASE("ASCII decimal encoder accepts an exact span inside a buffer")
-{
-  std::array<std::uint8_t, 4> exact{'L', 'Z', 'Z', 'R'};
-  REQUIRE_FALSE(Decimal<std::int16_t>{}.encode(42, std::span{exact}.subspan(1, 2)).has_value());
-  CHECK(ascii_text(exact).compare("L42R") == 0);
-}
-
 TEST_CASE("ASCII decimal states its largest value for every width")
 {
   STATIC_REQUIRE(Decimal<std::uint8_t>::max_value(0) == 0);

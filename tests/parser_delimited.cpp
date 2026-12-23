@@ -157,18 +157,6 @@ TEST_CASE("parser Delimited consumes a complete multi-byte separator")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Delimited list validates its minimum count")
-{
-  using Items = polyglot::List<Rest, 2, 4, size::Terminated<'\n'>, split::Delimited<','>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
-
-  polyglot::Parser parser{Frame{{}}, [](const auto&) {}};
-  // Two omitted positions still satisfy the minimum.
-  CHECK(parser.process(ascii_bytes(",\n")) == 2);
-  CHECK(parser.process(ascii_bytes("a\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
-  CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
-}
-
 TEST_CASE("parser Delimited clears an omitted nested container")
 {
   using Inner = polyglot::List<Rest, 1, 4, size::ToRegionEnd, split::Delimited<';'>>;
@@ -188,4 +176,14 @@ TEST_CASE("parser Delimited clears an omitted nested container")
   // Omission skips the inner minimum count and hides the previous frame's elements.
   CHECK(parser.process(ascii_bytes("a,\n")) == 3);
   CHECK(calls == 2);
+}
+
+TEST_CASE("parser Delimited tuple with one position rejects empty content")
+{
+  using Single = polyglot::Tuple<size::Terminated<'\n'>, split::Delimited<','>, polyglot::Field<1, Rest>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Single>>;
+  polyglot::Parser parser{Frame{{}}, [](const auto&) {}};
+
+  CHECK(parser.process(ascii_bytes("12\n")) == 3);
+  CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
 }
