@@ -45,6 +45,9 @@ using Element = Tuple<size::Fixed<8>, split::Fixed<8>, Field<1, Bytes<size::Fixe
 using Element = List<Bytes<size::Fixed<2>>, 1, 1, size::Fixed<5>, split::Quoted<split::Fixed<5>, Quote>>;
 #elif defined(POLYGLOT_CASE_quoted_slot_too_small)
 using Element = Tuple<size::Fixed<2>, split::Quoted<split::Fixed<2>, Quote>, Field<1, Byte>>;
+#elif defined(POLYGLOT_CASE_quoted_slot_partial_list)
+using Inner = List<Bytes<size::Fixed<2>>, 1, 4, size::ToRegionEnd, split::Fixed<2>>;
+using Element = Tuple<size::Fixed<5>, split::Quoted<split::Fixed<5>, Quote>, Field<1, Inner>>;
 #elif defined(POLYGLOT_CASE_slot_prefix_too_large)
 using Element = List<Bytes<size::Dynamic<2, codec::bin::IntegerLE<std::uint16_t>>>, 1, 1, size::Fixed<1>, split::Fixed<1>>;
 #elif defined(POLYGLOT_CASE_slot_terminator_too_large)
@@ -137,7 +140,7 @@ using Element = Tuple<size::Terminated<0xAA>, split::Implicit, Field<1, Inner>>;
 #elif defined(POLYGLOT_CASE_terminator_separator)
 using Element = List<Rest, 0, 2, size::Terminated<0xAA, 0x00>, split::Delimited<0xAAu, '\0'>>;
 #elif defined(POLYGLOT_CASE_terminator_quoted_separator)
-using Element = Tuple<size::Terminated<','>, split::Quoted<split::Delimited<','>, Quote>, Field<1, Rest>>;
+using Element = Tuple<size::Terminated<','>, split::Quoted<split::Delimited<','>, Quote>, Field<1, Rest>, Field<2, Rest>>;
 
 // Terminators inside a marker-scanned region
 #elif defined(POLYGLOT_CASE_scanned_stop)

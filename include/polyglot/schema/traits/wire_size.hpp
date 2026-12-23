@@ -162,7 +162,21 @@ namespace polyglot::traits
       }
     }
 
-    static consteval bool accepts(std::size_t width) { return size().minimum <= width && width <= size().maximum; }
+    static consteval bool accepts(std::size_t width)
+    {
+      using Base = unquoted_split_policy_t<Split>;
+
+      constexpr auto child = wire_size<Split, Element>();
+
+      // Slots and elements of a known width leave no partial position.
+      std::size_t position = 1;
+      if constexpr (is_split_policy_fixed<Base>)
+        position = Base::size;
+      else if constexpr (is_split_policy_implicit<Base> && child.exact)
+        position = child.minimum;
+
+      return size().minimum <= width && width <= size().maximum && width % position == 0;
+    }
   };
 
   // Every wire size of one element placed by the split policy, including an optional enclosure.

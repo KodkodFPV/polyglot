@@ -219,6 +219,7 @@ namespace nested_separators
   static_assert(valid_element<List<Items, 0, 4, size::Terminated<'\n'>, split::Quoted<split::Delimited<','>, Quote>>>());
   // A single position never needs its separator.
   static_assert(valid_element<List<List<Rest, 0, 1, size::ToRegionEnd, split::Delimited<','>>, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>>());
+  static_assert(valid_element<List<Rest, 0, 1, size::Terminated<','>, split::Delimited<','>>>());
 }
 
 namespace nested_terminators

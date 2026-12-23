@@ -1,12 +1,11 @@
 
 #pragma once
 
-#include <cstdint>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
 #include <algorithm>
-#include <array>
+#include <ranges>
 #include <tuple>
 
 #include <polyglot/schema/fields/containers.hpp>
@@ -30,157 +29,67 @@ namespace polyglot::check
   namespace detail
   {
     // Sequences section
-    template<auto Haystack, auto Needle>
-    consteval bool sequence_contains()
-    {
-      if constexpr (Needle.empty() || Needle.size() > Haystack.size())
-        return false;
-      else
-        return std::search(Haystack.begin(), Haystack.end(), Needle.begin(), Needle.end()) != Haystack.end();
-    }
-
-    template<auto... Values>
-    struct Sequences {};
-
-    template<typename List, auto Sequence>
-    struct push;
-
-    template<auto... Values, auto Sequence>
-    struct push<Sequences<Values...>, Sequence> { using type = Sequences<Values..., Sequence>; };
-
-    template<typename List, auto Sequence>
-    using push_t = typename push<List, Sequence>::type;
-
-    template<auto Sequence, auto... Values>
-    consteval bool conflicts(std::type_identity<Sequences<Values...>>)
-    {
-      return (sequence_contains<Sequence, Values>() || ...);
-    }
-
     // The sequences searched for in the raw bytes around a nested element: the framing marker that ends its
     // root region, and the terminators and separators of its enclosing containers.
-    template<typename Marker, typename Terminators = Sequences<>, typename Separators = Sequences<>>
-    struct Scans
-    {
-      using MarkerT      = Marker;
-      using TerminatorsT = Terminators;
-      using SeparatorsT  = Separators;
-    };
+    template<auto... Sequences>
+    struct Scans {};
 
-    template<typename Scan, typename Policy>
-    consteval auto with_terminator()
+    template<auto Sequence, auto... Sequences>
+    consteval bool conflicts(Scans<Sequences...>)
+    {
+      return (!std::ranges::search(Sequence, Sequences).empty() || ...);
+    }
+
+    template<typename Policy, auto... Sequences>
+    consteval auto with_terminator(Scans<Sequences...>)
     {
       if constexpr (traits::is_size_policy_terminated<Policy>)
-        return Scans<typename Scan::MarkerT, push_t<typename Scan::TerminatorsT, Policy::terminator_sequence>, typename Scan::SeparatorsT>{};
+        return Scans<Sequences..., Policy::terminator_sequence>{};
       else
-        return Scan{};
+        return Scans<Sequences...>{};
     }
 
     // An enclosure hides an element from the separator scan of its own Quoted container.
-    template<typename Scan, typename Split>
-    consteval auto with_separator()
+    template<typename Split, auto... Sequences>
+    consteval auto with_separator(Scans<Sequences...>)
     {
       if constexpr (traits::is_split_policy_delimited<Split>)
-        return Scans<typename Scan::MarkerT, typename Scan::TerminatorsT, push_t<typename Scan::SeparatorsT, Split::sequence>>{};
+        return Scans<Sequences..., Split::sequence>{};
       else
-        return Scan{};
+        return Scans<Sequences...>{};
     }
     // =================
 
     // Traversal section
     // Width and Size are the exact wire and content widths when the schema alone establishes them, or unbounded.
-    template<typename Scan, bool IndependentEnd, std::size_t Width, typename Element>
-    consteval void check_element(std::type_identity<Element>);
+    template<bool IndependentEnd, std::size_t Width, typename Element, typename Scan>
+    consteval void check_element(std::type_identity<Element>, Scan);
 
-    template<typename Scan, std::size_t Size, typename Policy, typename Split, typename... Fields>
-    consteval void check_children(std::type_identity<Tuple<Policy, Split, Fields...>>)
+    template<std::size_t Size, typename Policy, typename Split, typename... Fields, typename Scan>
+    consteval void check_children(std::type_identity<Tuple<Policy, Split, Fields...>>, Scan)
     {
-      using Base = traits::unquoted_split_policy_t<Split>;
+      if constexpr (traits::is_split_policy_fixed<traits::unquoted_split_policy_t<Split>>)
+        static_assert((traits::fits_fixed_slot<Fields>(std::type_identity<Split>{}) && ...), "Split Fixed: child wire size must fit a complete slot");
 
-      // Known sizes
-      if constexpr (Size != traits::unbounded)
+      []<std::size_t... I>(std::index_sequence<I...>)
       {
-        if constexpr (traits::is_split_policy_fixed<Base>)
-        {
-          static_assert(Size % Base::size == 0, "Container: fixed size must contain complete slots");
-          static_assert(Size / Base::size == sizeof...(Fields), "Tuple: fixed size must match the slot count");
-        }
-        else
-        {
-          if constexpr (traits::is_split_policy_delimited<Base>)
-            static_assert(sizeof...(Fields) - 1 <= Size / Base::sequence.size(), "Tuple: separators must fit the fixed content size");
-
-          static_assert(traits::Content<Tuple<Policy, Split, Fields...>>::accepts(Size), "Tuple: child wire sizes must fit the fixed content size");
-        }
-      }
-
-      // Element boundaries and nested elements
-      [&]<std::size_t... I>(std::index_sequence<I...>)
-      {
-        ([]<std::size_t Index, typename Child>()
-        {
-          constexpr auto width = traits::member_width<Split, Index, Fields...>(Size);
-
-          if constexpr (traits::is_split_policy_fixed<Base>)
-            static_assert(traits::fits_fixed_slot<Child>(std::type_identity<Split>{}), "Split Fixed: child wire size must fit a complete slot");
-          else if constexpr (width != traits::unbounded)
-            static_assert(traits::fits<Child>(width), "Tuple: child wire sizes must fit the fixed content size");
-
-          constexpr bool end = traits::is_size_policy_to_region_end<typename Child::SizePolicyT> && traits::independent_end<Split, Index, Fields...>();
-          check_element<Scan, end, width>(std::type_identity<typename Child::ElementT>{});
-        }.template operator()<I, Fields>(), ...);
+        (check_element<traits::independent_end<Split, I, Fields...>(), traits::member_width<Split, I, Fields...>(Size)>(std::type_identity<typename Fields::ElementT>{}, Scan{}), ...);
       }(std::index_sequence_for<Fields...>{});
     }
 
-    template<typename Scan, std::size_t Size, typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split>
-    consteval void check_children(std::type_identity<List<Element, Min, Max, Policy, Split>>)
+    template<std::size_t Size, typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split, typename Scan>
+    consteval void check_children(std::type_identity<List<Element, Min, Max, Policy, Split>>, Scan)
     {
       using Base = traits::unquoted_split_policy_t<Split>;
 
-      // Element boundaries
-      if constexpr (traits::is_split_policy_implicit<Base> && traits::is_size_policy_to_region_end<typename Element::SizePolicyT>)
-        static_assert(Max <= 1, "List: implicit ToRegionEnd element requires MaxNum <= 1");
-
-      // Known sizes
       if constexpr (traits::is_split_policy_fixed<Base>)
         static_assert(traits::fits_fixed_slot<Element>(std::type_identity<Split>{}), "Split Fixed: child wire size must fit a complete slot");
 
-      if constexpr (Size != traits::unbounded)
-      {
-        if constexpr (traits::is_split_policy_fixed<Base>)
-        {
-          static_assert(Size % Base::size == 0, "Container: fixed size must contain complete slots");
-          static_assert(Min <= Size / Base::size && Size / Base::size <= Max, "List: fixed size must match the element count range");
-        }
-        else
-        {
-          constexpr auto child = traits::wire_size<Split, Element>();
+      // Without slots, only a sole element can take the whole content.
+      constexpr bool end = !traits::is_split_policy_implicit<Base> || Max == 1;
+      constexpr bool known = traits::is_split_policy_fixed<Split> || (Max == 1 && Size != 0);
 
-          if constexpr (traits::is_split_policy_delimited<Base>)
-            static_assert(Min == 0 || Min - 1 <= Size / Base::sequence.size(), "List: separators must fit the fixed content size");
-          else if constexpr (child.minimum > 0)
-          {
-            static_assert(Min <= Size / child.minimum, "List: minimum element count must fit the fixed content size");
-
-            if constexpr (child.exact)
-            {
-              static_assert(Size % child.minimum == 0, "List: fixed size must contain complete elements");
-              static_assert(Min <= Size / child.minimum && Size / child.minimum <= Max, "List: fixed size must match the element count range");
-            }
-          }
-
-          static_assert(traits::Content<List<Element, Min, Max, Policy, Split>>::accepts(Size), "List: elements must be able to fill the fixed content size");
-        }
-      }
-
-      // Nested elements: the bounded list region supplies every repetition's end.
-      constexpr bool single = Max == 1 && Size != 0;
-      constexpr auto width = single || traits::is_split_policy_fixed<Split> ? traits::member_width<Split, 0, Element>(Size) : traits::unbounded;
-
-      if constexpr (traits::is_split_policy_implicit<Split> && width != traits::unbounded)
-        static_assert(traits::fits<Element>(width), "List: elements must be able to fill the fixed content size");
-
-      check_element<Scan, true, width>(std::type_identity<Element>{});
+      check_element<end, known ? traits::member_width<Split, 0, Element>(Size) : traits::unbounded>(std::type_identity<Element>{}, Scan{});
     }
 
     // Can the container hold more than one position, so that its separator must occur?
@@ -196,77 +105,63 @@ namespace polyglot::check
       return Max > 1;
     }
 
-    template<typename Scan, bool IndependentEnd, std::size_t Width, typename Element>
-    consteval void check_element(std::type_identity<Element>)
+    template<bool IndependentEnd, std::size_t Width, typename Element, typename Scan>
+    consteval void check_element(std::type_identity<Element> element, Scan)
     {
       using Policy = typename Element::SizePolicyT;
-      using Markers = std::type_identity<typename Scan::MarkerT>;
-      using Terminators = std::type_identity<typename Scan::TerminatorsT>;
-      using Separators = std::type_identity<typename Scan::SeparatorsT>;
 
       // Size policy
       static_assert(IndependentEnd || !traits::is_size_policy_to_region_end<Policy>, "ToRegionEnd: requires an independent end and a fixed wire suffix");
+      static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
 
       if constexpr (traits::is_size_policy_dynamic<Policy>)
         static_assert(traits::Content<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
 
-      // Terminator conflicts
       if constexpr (traits::is_size_policy_terminated<Policy>)
-      {
-        static_assert(!conflicts<Policy::terminator_sequence>(Terminators{}), "Terminated: terminator conflicts with an enclosing container terminator");
-        static_assert(!conflicts<Policy::terminator_sequence>(Separators{}),  "Terminated: terminator conflicts with an enclosing container separator");
-        static_assert(!conflicts<Policy::terminator_sequence>(Markers{}),     "Terminated: terminator conflicts with a scanned framing marker");
-      }
+        static_assert(!conflicts<Policy::terminator_sequence>(Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
 
       if constexpr (traits::is_tuple<Element> || traits::is_list<Element>)
       {
         using Split = typename Element::SplitPolicyT;
         using Base = traits::unquoted_split_policy_t<Split>;
-        using Content = decltype(with_terminator<Scan, Policy>());
+        using Content = decltype(with_terminator<Policy>(Scan{}));
 
-        // Split policy
-        if constexpr (traits::is_split_policy_delimited<Base>)
-        {
-          if constexpr (traits::is_size_policy_terminated<Policy>)
-            static_assert(!std::ranges::equal(Policy::terminator_sequence, Base::sequence), "Terminated: terminator must differ from its container separator");
+        constexpr auto size = traits::content_width<Policy>(Width);
+        static_assert(size == traits::unbounded || traits::Content<Element>::accepts(size), "Container: elements must be able to fill the known content size");
 
-          if constexpr (separates(std::type_identity<Element>{}))
-          {
-            static_assert(!conflicts<Base::sequence>(std::type_identity<typename Content::TerminatorsT>{}), "Delimited: separator conflicts with a container terminator");
-            static_assert(!conflicts<Base::sequence>(Separators{}),                                         "Delimited: separator conflicts with an enclosing container separator");
-            static_assert(!conflicts<Base::sequence>(Markers{}),                                            "Delimited: separator conflicts with a scanned framing marker");
-          }
-        }
+        // A single position never needs its separator.
+        if constexpr (traits::is_split_policy_delimited<Base> && separates(std::type_identity<Element>{}))
+          static_assert(!conflicts<Base::sequence>(Content{}), "Delimited: separator conflicts with a sequence scanned around it");
 
         // Nested elements retain every enclosing raw scan.
-        check_children<decltype(with_separator<Content, Split>()), traits::content_width<Policy>(Width)>(std::type_identity<Element>{});
+        check_children<size>(element, with_separator<Split>(Content{}));
       }
     }
 
-    template<std::size_t Index, std::size_t MarkerPos, std::size_t ScannedFrom, bool IndependentEnd, typename... Fields>
-    consteval void check_frame_element()
+    // The marker scan starts at the first field it ends and passes over every field before the marker.
+    template<std::size_t Index, typename... Fields>
+    consteval auto frame_scans(std::type_identity<Frame<Fields...>>)
     {
-      using Field = std::tuple_element_t<Index, std::tuple<Fields...>>;
-      if constexpr (traits::is_field<Field>)
+      constexpr auto marker = traits::position_marker<Frame<Fields...>>;
+      constexpr auto scanned = []<std::size_t... I>(std::index_sequence<I...>) { return ((I <= Index && marker != traits::npos && traits::boundary<I, Frame<Fields...>>.end_field == marker) || ...); }(std::index_sequence_for<Fields...>{});
+
+      if constexpr (scanned && Index < marker)
+        return Scans<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence>{};
+      else
+        return Scans<>{};
+    }
+
+    template<typename... Fields>
+    consteval void check_frame_elements(std::type_identity<Frame<Fields...>> frame)
+    {
+      [&]<std::size_t... I>(std::index_sequence<I...>)
       {
-        if constexpr (ScannedFrom != traits::npos && ScannedFrom <= Index && Index < MarkerPos)
+        ([&]
         {
-          using Marker = std::tuple_element_t<MarkerPos, std::tuple<Fields...>>;
-          check_element<Scans<Sequences<Marker::sequence>>, IndependentEnd, traits::unbounded>(std::type_identity<typename Field::ElementT>{});
-        }
-        else
-          check_element<Scans<Sequences<>>, IndependentEnd, traits::unbounded>(std::type_identity<typename Field::ElementT>{});
-      }
-    }
-
-    template<typename... Fields, std::size_t... I>
-    consteval void check_frame_elements(std::type_identity<Frame<Fields...>>, std::index_sequence<I...>)
-    {
-      using FrameType = Frame<Fields...>;
-      constexpr auto marker = traits::position_marker<FrameType>;
-      constexpr std::array<std::size_t, sizeof...(Fields)> end_fields{traits::boundary<I, FrameType>.end_field...};
-      constexpr auto scanned_from = traits::position(std::array<bool, sizeof...(Fields)>{(marker != traits::npos && end_fields[I] == marker)...});
-      (check_frame_element<I, marker, scanned_from, end_fields[I] != traits::npos, Fields...>(), ...);
+          if constexpr (traits::is_field<Fields>)
+            check_element<traits::boundary<I, Frame<Fields...>>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::ElementT>{}, frame_scans<I>(frame));
+        }(), ...);
+      }(std::index_sequence_for<Fields...>{});
     }
     // =================
   }
@@ -332,7 +227,7 @@ namespace polyglot::check
       }
 
       // Field boundaries and nested elements
-      detail::check_frame_elements(std::type_identity<FrameType>{}, std::index_sequence_for<Fields...>{});
+      detail::check_frame_elements(std::type_identity<FrameType>{});
     }
   }
 }

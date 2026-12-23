@@ -319,8 +319,8 @@ Encoding fills spare bytes with `0x00` and rejects a value that does not fit. De
 | Composition   | A tuple has at least one member; tuple members are `Field`; list elements are unwrapped elements                                                                            |
 | IDs           | Unique among the immediate fields of each frame or tuple                                                                                                                    |
 | Parameters    | Positive fixed sizes, prefix widths, and slot widths; nonempty terminators, separators, and framing markers                                                                 |
-| Terminators   | No [conflict](#terminator-conflicts) with an enclosing container's terminator or separator, or a scanned framing marker; different from the container's own separator       |
-| Separators    | With more than one position: no [conflict](#terminator-conflicts) with a container's terminator, an enclosing separator, or a scanned framing marker                        |
+| Terminators   | No [conflict](#terminator-conflicts) with an enclosing container's terminator or separator, or a scanned framing marker                                                     |
+| Separators    | With more than one position: no [conflict](#terminator-conflicts) with the container's own or an enclosing terminator, an enclosing separator, or a scanned framing marker  |
 | Enclosures    | At least one quote; nonempty, distinct markers that also differ from the separator                                                                                          |
 | Counts        | `MaxNum > 0` and `MinNum <= MaxNum`                                                                                                                                         |
 | Ranges        | `From <= To`, both inside the frame; a checksum excludes itself                                                                                                             |
