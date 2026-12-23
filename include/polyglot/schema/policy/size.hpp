@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstddef>
 #include <array>
-#include <optional>
 
 #include <polyglot/schema/concepts.hpp>
 
@@ -28,8 +27,7 @@ namespace polyglot
     {
       static constexpr std::size_t payload_size_field_size = N;
 
-      Codec                      codec{};
-      std::optional<std::size_t> size;
+      Codec codec{};
     };
     // ===================
 
@@ -38,36 +36,19 @@ namespace polyglot
       requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
     struct Terminated
     {
-      using Size = std::size_t;
       using Data = std::array<std::uint8_t, sizeof...(Bytes)>;
 
-      static constexpr Size terminator_size = sizeof...(Bytes);
-      static constexpr Data terminator_sequence{Bytes...};
-
-      std::optional<std::size_t> size;
+      static constexpr std::size_t terminator_size = sizeof...(Bytes);
+      static constexpr Data        terminator_sequence{Bytes...};
     };
     // ======================
 
     // ToRegionEnd size policy
     struct ToRegionEnd
     {
-      std::optional<std::size_t> size;
+
     };
     // =====================
-
-    // Shortest match size policy
-    struct ShortestMatch
-    {
-      std::optional<std::size_t> size;
-    };
-    // ==========================
-
-    // Longest match size policy
-    struct LongestMatch
-    {
-      std::optional<std::size_t> size;
-    };
-    // =========================
   }
 
   // Size policy holder

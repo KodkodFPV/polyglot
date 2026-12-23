@@ -23,21 +23,18 @@ void check_invalid_size_prefix(std::span<const std::uint8_t> input)
   {
     using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<SizePolicy>>>;
     polyglot::Parser parser{Frame{{}}, [](const auto&) { FAIL("invalid prefix must not deliver a frame"); }};
-    REQUIRE(parser.ok());
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
   }
   SECTION("Value")
   {
     using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, SizePolicy, U8>>>;
     polyglot::Parser parser{Frame{{}}, [](const auto&) { FAIL("invalid prefix must not deliver a frame"); }};
-    REQUIRE(parser.ok());
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
   }
   SECTION("Enum")
   {
     using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Enum<int, SizePolicy, polyglot::CaseByte<1, 'A'>>>>;
     polyglot::Parser parser{Frame{{}}, [](const auto&) { FAIL("invalid prefix must not deliver a frame"); }};
-    REQUIRE(parser.ok());
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::FieldInvalidLength));
   }
 }

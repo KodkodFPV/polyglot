@@ -84,7 +84,7 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   static_assert(!HasGet<decltype(data), 2>);
   static_assert(HasGet<decltype(records), 2>);
   static_assert(!HasGet<decltype(records), 3>);
-  static_assert(!HasIndex<decltype(records)>);
+  static_assert(HasIndex<decltype(records)>);
   static_assert(HasSize<decltype(records)>);
   CHECK(records.empty());
 
@@ -95,6 +95,9 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
 
   CHECK(records.size() == 3);
   CHECK_FALSE(records.empty());
+  // A runtime index selects the same repetition as the compile-time one.
+  CHECK(records[0].get<1>() == 12);
+  CHECK(records[2].get<2>() == 1);
   CHECK(records.get<0>().get<1>() == 12);
   CHECK_FALSE(records.get<1>().get<1>().has_value());
   CHECK_FALSE(records.get<1>().get<2>().has_value());

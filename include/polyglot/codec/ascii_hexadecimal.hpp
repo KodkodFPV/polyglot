@@ -43,6 +43,19 @@ namespace polyglot::codec::ascii
 
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
+    static constexpr T max_value(std::size_t size) noexcept
+    {
+      constexpr std::size_t prefix_size = Prefix == hex::Prefix::None ? 0 : 2;
+      constexpr std::size_t width = 2 * sizeof(T);
+
+      if (size <= prefix_size)
+        return 0;
+
+      const auto digits = size - prefix_size;
+
+      return digits >= width ? std::numeric_limits<T>::max() : static_cast<T>((std::uint64_t{1} << (4 * digits)) - 1);
+    }
+
     static constexpr std::optional<err::ID> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if (bytes.empty())

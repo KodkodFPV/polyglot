@@ -33,4 +33,13 @@ namespace polyglot::traits
 
   template<typename T>
   inline constexpr bool is_split_policy = is_split_policy_implicit<T> || is_split_policy_fixed<T> || is_split_policy_delimited<T> || is_split_policy_quoted<T>;
+
+  template<typename SplitPolicy>
+  struct unquoted_split_policy { using type = SplitPolicy; };
+
+  template<typename SplitPolicy, typename... Quotes>
+  struct unquoted_split_policy<split::Quoted<SplitPolicy, Quotes...>> { using type = SplitPolicy; };
+
+  template<typename SplitPolicy>
+  using unquoted_split_policy_t = typename unquoted_split_policy<SplitPolicy>::type;
 }

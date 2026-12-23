@@ -131,3 +131,12 @@ TEST_CASE("little endian integer codec")
     CHECK(result == polyglot::err::ID::CodecInvalidSize);
   }
 }
+
+TEST_CASE("little endian integers state their largest value for every width")
+{
+  STATIC_REQUIRE(IntegerLE<std::uint8_t>::max_value(1) == 0xFF);
+  STATIC_REQUIRE(IntegerLE<std::uint32_t>::max_value(1) == 0xFF);
+  STATIC_REQUIRE(IntegerLE<std::uint32_t>::max_value(3) == 0xFFFFFF);
+  STATIC_REQUIRE(IntegerLE<std::uint32_t>::max_value(4) == 0xFFFFFFFF);
+  STATIC_REQUIRE(IntegerLE<std::int32_t>::max_value(2) == 0x7FFF);
+}

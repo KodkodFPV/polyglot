@@ -26,7 +26,6 @@ TEST_CASE("parser delivers typed replies and resets after a complete unknown Enu
     CHECK(data.get<2>().value() == (calls == 0 ? Reply::Ok : Reply::Error));
     ++calls;
   }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 4> invalid{'$', 'N', 'O', '\n'};
   CHECK(parser.process(std::span{invalid}.first(3)) == std::unexpected(polyglot::err::ID::FrameNotReady));
   CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::FieldInvalidEnum));
@@ -46,10 +45,9 @@ void check_exact_enum(std::span<const std::uint8_t> valid, std::span<const std::
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}, {}}, [&](const polyglot::FrameData<Frame>& data) {
     ++calls;
-    CHECK(data.get<7>().value() == 2);
-    REQUIRE(data.get<7>().has_value());
+    CHECK(data.template get<7>().value() == 2);
+    REQUIRE(data.template get<7>().has_value());
   }};
-  REQUIRE(parser.ok());
   for (std::size_t count = 0; count < valid.size(); ++count)
   {
     CAPTURE(count);
@@ -73,7 +71,6 @@ TEST_CASE("parser fixed Enum matches the sequence and requires zero padding")
     ++calls;
     CHECK(data.get<7>().value() == 2);
   }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 5> valid{'O', 'K', 0, 0, 0xFF};
   for (std::size_t count = 0; count < 4; ++count)
   {
@@ -122,7 +119,6 @@ TEST_CASE("parser ToRegionEnd Enum uses Length and excludes a fixed suffix")
     CHECK(data.get<7>().value() == (calls == 1 ? 2 : 1));
     CHECK(data.get<8>().value() == 9);
   }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 5> first{3, 'A', 0, 9, 0xFF};
   CHECK(parser.process(std::span{first}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
   CHECK(calls == 0);
@@ -140,9 +136,8 @@ void check_empty_enum(std::span<const std::uint8_t> input)
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}, {}}, [&](const polyglot::FrameData<Frame>& data) {
     ++calls;
-    CHECK(data.get<7>().value() == 0);
+    CHECK(data.template get<7>().value() == 0);
   }};
-  REQUIRE(parser.ok());
   CHECK(parser.process(input) == input.size());
   CHECK(calls == 1);
 }
@@ -165,7 +160,6 @@ TEST_CASE("parser terminated Enum consumes a separate identical frame delimiter"
   using Frame = polyglot::Frame<Status, polyglot::Delimiter<';'>>;
   std::size_t calls = 0;
   polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 4> input{'A', ';', ';', 'X'};
   CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
   CHECK(calls == 0);

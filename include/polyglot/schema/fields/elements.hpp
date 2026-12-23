@@ -22,13 +22,10 @@ namespace polyglot
   {
     template<typename T>
     concept SizePolicy = traits::is_size_policy<T>;
-
-    template<typename T>
-    concept ExplicitSizePolicy = traits::is_size_explicit_policy<T>;
   }
 
   // Raw bytes field
-  template<concepts::ExplicitSizePolicy Policy>
+  template<concepts::SizePolicy Policy>
   struct Bytes : Size<Policy>
   {
     using Storage = std::span<const std::uint8_t>;
@@ -50,7 +47,7 @@ namespace polyglot
     }();
   }
 
-  template<typename Element, concepts::ExplicitSizePolicy Policy, concepts::CodecValue<Element> Codec>
+  template<typename Element, concepts::SizePolicy Policy, concepts::CodecValue<Element> Codec>
     requires concepts::CodecFits<Codec, Policy>
   struct Value : Size<Policy>
   {
@@ -126,6 +123,33 @@ namespace polyglot
 
       return true;
     }
+
+    // The first terminator on the wire must be the one after the sequence, including a match across their join.
+    template<typename SizePolicy, typename Entry, std::size_t N>
+    consteval bool sequences_terminate(const std::array<Entry, N>& entries)
+    {
+      if constexpr (traits::is_size_policy_terminated<SizePolicy>)
+      {
+        constexpr auto terminator = SizePolicy::terminator_sequence;
+
+        for (const auto& entry : entries)
+        {
+          const auto size = entry.sequence.size();
+
+          for (std::size_t start = 0; start < size; ++start)
+          {
+            std::size_t matched = 0;
+            while (matched < terminator.size() && terminator[matched] == (start + matched < size ? entry.sequence[start + matched] : terminator[start + matched - size]))
+              ++matched;
+
+            if (matched == terminator.size())
+              return false;
+          }
+        }
+      }
+
+      return true;
+    }
   }
 
   namespace concepts
@@ -179,21 +203,14 @@ namespace polyglot
       Storage sequence;
     };
 
-    static constexpr auto entries = []
-    {
-      std::array<Entry, sizeof...(Cases)> result{Entry{Cases::value, Cases::sequence}...};
-
-      if constexpr (traits::is_size_policy_shortest_match<Policy> || traits::is_size_policy_longest_match<Policy>)
-        std::sort(result.begin(), result.end(), [](const Entry& left, const Entry& right) { return left.sequence.size() < right.sequence.size(); });
-
-      return result;
-    }();
+    static constexpr std::array<Entry, sizeof...(Cases)> entries{Entry{Cases::value, Cases::sequence}...};
 
     std::optional<Element> value;
 
     static_assert(detail::unique_values(entries), "Enum: case values must be unique");
     static_assert(detail::unique_sequences<Policy>(entries), "Enum: wire sequences must be unique");
     static_assert(detail::sequences_fit<Policy>(entries), "Enum: sequence exceeds fixed size");
+    static_assert(detail::sequences_terminate<Policy>(entries), "Enum: sequence must not complete the terminator early");
   };
   // ==========
 }

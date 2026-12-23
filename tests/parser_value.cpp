@@ -81,7 +81,6 @@ TEST_CASE("parser accepts empty Value representations with variable size policie
     CHECK(data.get<3>().value() == 42);
     CHECK(data.get<4>().value() == 42);
   }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 3> input{0, ';', '!'};
   CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
   CHECK(calls == 0);
@@ -103,7 +102,6 @@ TEST_CASE("parser decodes only value bytes and recovers after codec errors")
     CHECK(data.get<FieldId::Second>().value() == 0x20);
     CHECK(data.get<FieldId::Third>().value() == 0x30);
   }};
-  REQUIRE(parser.ok());
   CHECK(parser.process(valid) == valid.size());
   CHECK(calls == 1);
   const std::array<std::uint8_t, 6> invalid_first{0xFF, 0x41, 1, 0x20, 0x30, ','};
@@ -134,7 +132,6 @@ TEST_CASE("parser resolves a ToRegionEnd value from a stop marker")
   {
     CHECK(data.get<FieldId::Fourth>().value() == 0x40);
   }};
-  REQUIRE(to_region_end.ok());
   const std::array<std::uint8_t, 2> to_region_end_valid{0x40, '!'};
   CHECK(to_region_end.process(to_region_end_valid) == to_region_end_valid.size());
 }
@@ -150,7 +147,6 @@ TEST_CASE("parser resolves a ToRegionEnd value from Length and excludes its fixe
     ++calls;
     value = data.get<1>().value();
   }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 5> first{4, '-', '4', '2', '!'};
   CHECK(parser.process(first) == first.size());
   CHECK(value == -42);
@@ -167,7 +163,6 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   {
     using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, size::Dynamic<1, U8>, U8>>>;
     polyglot::Parser parser{Frame{{}}, [&](const auto&) { ++calls; }};
-    REQUIRE(parser.ok());
     const std::array<std::uint8_t, 1> input{0};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
   }
@@ -175,7 +170,6 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   {
     using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, size::Terminated<','>, U8>>>;
     polyglot::Parser parser{Frame{{}}, [&](const auto&) { ++calls; }};
-    REQUIRE(parser.ok());
     const std::array<std::uint8_t, 3> input{1, 2, ','};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
   }
@@ -183,7 +177,6 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   {
     using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, size::ToRegionEnd, U8>>, polyglot::Stop<'!'>>;
     polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
-    REQUIRE(parser.ok());
     const std::array<std::uint8_t, 3> input{1, 2, '!'};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
   }
@@ -200,7 +193,6 @@ TEST_CASE("parser reads ASCII decimal value field")
   {
     CHECK(data.get<7>().value() == 42);
   }};
-  REQUIRE(parser.ok());
   CHECK(parser.process(bytes) == bytes.size());
 }
 
@@ -214,7 +206,6 @@ TEST_CASE("parser reads fixed-width ASCII binary value field")
   {
     CHECK(data.get<8>().value() == 82);
   }};
-  REQUIRE(parser.ok());
   CHECK(parser.process(bytes) == bytes.size());
 }
 
@@ -235,7 +226,6 @@ TEST_CASE("parser exposes ASCII text values without copying")
     REQUIRE(data.get<9>().has_value());
   }};
 
-  REQUIRE(parser.ok());
   CHECK(parser.process(valid) == valid.size());
   CHECK(calls == 1);
 

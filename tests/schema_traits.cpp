@@ -10,6 +10,7 @@
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/field.hpp>
 #include <polyglot/schema/traits/range.hpp>
+#include <polyglot/schema/traits/boundary.hpp>
 
 #include "checksum.hpp"
 
@@ -49,10 +50,22 @@ static_assert(traits::position_id<11, Frame> == 4);
 static_assert(traits::position_id<43, Frame> == traits::npos);
 static_assert(traits::position_id<10, Frame> == 2);
 static_assert(traits::range<traits::position_length<Frame>, polyglot::Start<'A'>, polyglot::Length<3, 4, 1, U8>, polyglot::Field<10, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>, polyglot::Field<12, polyglot::Bytes<size::Fixed<1>>>, polyglot::Field<11, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Checksum<std::uint8_t, 1, 3, 4, U8, checksum8>, polyglot::Stop<'\r'>, polyglot::Delimiter<'\n'>>().first == 3);
-static_assert(traits::length_covers<Frame, 3>);
-static_assert(traits::length_covers<Frame, 4>);
-static_assert(!traits::length_covers<Frame, 5>);
-static_assert(!traits::length_covers<polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>>, 0>);
+
+// A Length ends every field it covers; fields outside its range end themselves.
+static_assert(traits::boundary<2, Frame>.end_field == traits::npos);
+static_assert(traits::boundary<3, Frame>.end_field == 1 && traits::boundary<3, Frame>.reserved == 0);
+static_assert(traits::boundary<4, Frame>.end_field == 1 && traits::boundary<4, Frame>.reserved == 0);
+static_assert(traits::boundary<5, Frame>.end_field == traits::npos);
+
+// A ToRegionEnd field reserves the fixed fields that precede its end; a fixed field reserves nothing.
+using Rest = polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>;
+using Pair = polyglot::Field<2, polyglot::Bytes<size::Fixed<2>>>;
+using LengthBounded = polyglot::Frame<polyglot::Length<1, 2, 1, U8>, Rest, Pair, polyglot::Stop<'!'>>;
+using MarkerBounded = polyglot::Frame<Rest, Pair, polyglot::Stop<'!'>>;
+static_assert(traits::boundary<1, LengthBounded>.end_field == 0 && traits::boundary<1, LengthBounded>.reserved == 2);
+static_assert(traits::boundary<2, LengthBounded>.end_field == 0 && traits::boundary<2, LengthBounded>.reserved == 0);
+static_assert(traits::boundary<0, MarkerBounded>.end_field == 2 && traits::boundary<0, MarkerBounded>.reserved == 2);
+static_assert(traits::boundary<1, MarkerBounded>.end_field == traits::npos);
 
 TEST_CASE("schema traits")
 {
@@ -69,13 +82,11 @@ TEST_CASE("schema traits")
 
 TEST_CASE("schema Enum traits distinguish field kinds and preserve const references")
 {
-  using Status = polyglot::Field<10, polyglot::Enum<int, size::LongestMatch, polyglot::CaseByte<0>, polyglot::CaseByte<1, 'A'>>>;
+  using Status = polyglot::Field<10, polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<0>, polyglot::CaseByte<1, 'A'>>>;
   using Frame = polyglot::Frame<polyglot::Field<8, polyglot::Bytes<size::Fixed<1>>>, polyglot::Field<9, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>, Status>;
   STATIC_REQUIRE(traits::is_enum<typename Status::ElementT>);
   STATIC_REQUIRE_FALSE(traits::is_bytes<typename Status::ElementT>);
   STATIC_REQUIRE_FALSE(traits::is_value<typename Status::ElementT>);
-  STATIC_REQUIRE(traits::is_size_policy_shortest_match<size::ShortestMatch>);
-  STATIC_REQUIRE(traits::is_size_policy_longest_match<size::LongestMatch>);
   STATIC_REQUIRE(traits::position_id<10, Frame> == 2);
   STATIC_REQUIRE(traits::position_id<11, Frame> == traits::npos);
   Frame frame{{}, {}, {}};

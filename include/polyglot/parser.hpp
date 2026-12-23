@@ -21,12 +21,13 @@
 #include "schema/fields/elements.hpp"
 #include "schema/fields/framing.hpp"
 #include "schema/check/structure.hpp"
-#include "schema/check/config.hpp"
-#include "schema/traits/size_policy.hpp"
 #include "schema/traits/position.hpp"
 #include "schema/traits/field.hpp"
-#include "schema/traits/range.hpp"
+#include "schema/traits/boundary.hpp"
 #include "schema/frame_data.hpp"
+
+#include "parser/region.hpp"
+#include "parser/process.hpp"
 
 
 namespace polyglot
@@ -41,15 +42,12 @@ namespace polyglot
 
   public:
     explicit Parser(Frame frame, Callback callback)
-      : m_error{}
-      , m_frame{std::move(frame)}
+      : m_frame{std::move(frame)}
       , m_data{m_frame}
       , m_callback{std::move(callback)}
-      , m_cursor_field{}
-      , m_cursor_data{}
+      , m_offsets{}
     {
       check::validate_structure(std::type_identity<Frame>{});
-      m_error = check::validate_config(m_frame);
     }
 
     Parser(const Parser&) = delete;
@@ -58,190 +56,151 @@ namespace polyglot
     Parser(Parser&&) = delete;
     Parser& operator=(Parser&&) = delete;
 
-    bool ok() const noexcept { return !m_error.has_value(); }
-    std::optional<err::ID> error() const noexcept { return m_error; }
-
+    // One call parses the frame from its first byte; repeating an accumulated prefix repeats the same progress.
     std::expected<std::size_t, err::ID> process(ByteView data)
     {
-      auto fail = [&](err::ID error) -> std::expected<std::size_t, err::ID>
-      {
-        if (error != err::ID::FrameNotReady)
-        {
-          m_cursor_field = 0;
-          m_cursor_data = 0;
-        }
-
-        return std::unexpected(error);
-      };
-
-      std::size_t index = 0;
       std::optional<err::ID> error;
 
-      auto process_next = [&](auto& field) -> bool
-      {
-        if (index++ < m_cursor_field)
-          return true;
+      m_offsets[0] = 0;
 
-        auto consumed = process_field(data.subspan(m_cursor_data), field);
+      auto parse = [&]<std::size_t Index>() -> bool
+      {
+        auto consumed = process_field<Index>(data);
         if (!consumed)
         {
           error = consumed.error();
           return false;
         }
 
-        m_cursor_data += *consumed;
-        ++m_cursor_field;
+        m_offsets[Index + 1] = m_offsets[Index] + *consumed;
+
+        if constexpr (completes_length<Index>())
+        {
+          if (error = validate_length(); error)
+            return false;
+        }
 
         return true;
       };
 
-      const bool success = std::apply([&](auto&... fields) { return (process_next(fields) && ...); }, m_frame.fields);
-      if (!success)
-        return fail(*error);
-
-      if constexpr (traits::position_length<Frame> != traits::npos)
-      {
-        if (error = validate_length())
-          return fail(*error);
-      }
+      const bool parsed = [&]<std::size_t... I>(std::index_sequence<I...>) { return (parse.template operator()<I>() && ...); }(std::make_index_sequence<FieldCount>{});
+      if (!parsed)
+        return std::unexpected(*error);
 
       if constexpr (traits::position_checksum<Frame> != traits::npos)
       {
-        if (error = validate_checksum(data))
-          return fail(*error);
+        if (error = validate_checksum(data); error)
+          return std::unexpected(*error);
       }
-
-      if (m_cursor_data == 0)
-        return fail(err::ID::FrameInvalidSize);
-
-      const auto consumed = m_cursor_data;
-
-      m_cursor_field = 0;
-      m_cursor_data = 0;
 
       std::invoke(m_callback, std::as_const(m_data));
 
-      return consumed;
+      return m_offsets[FieldCount];
     }
 
   private:
-    std::optional<err::ID> m_error;
+    using Fields = decltype(std::declval<Frame>().fields);
 
-    Frame                    m_frame;
-    FrameData<Frame> m_data;
-    Callback                 m_callback;
+    static constexpr std::size_t FieldCount = std::tuple_size_v<Fields>;
 
-    std::size_t m_cursor_field;
-    std::size_t m_cursor_data;
+    // Is the declared range complete, with its Length decoded, once the field at Index is parsed?
+    template<std::size_t Index>
+    static consteval bool completes_length()
+    {
+      constexpr auto position = traits::position_length<Frame>;
+
+      if constexpr (position == traits::npos)
+        return false;
+      else
+        return Index == std::max(position, std::tuple_element_t<position, Fields>::to);
+    }
 
   private:
-    template<std::size_t From, std::size_t To, std::size_t Excluded = traits::npos>
-    constexpr std::expected<std::size_t, err::ID> sum_field_sizes() const
+    Frame            m_frame;
+    FrameData<Frame> m_data;
+    Callback         m_callback;
+
+    std::array<std::size_t, FieldCount + 1> m_offsets;
+
+  private:
+    // The bytes the field at Index may use. The schema selects the Length or marker that ends them, if any.
+    template<std::size_t Index>
+    std::expected<detail::Region, err::ID> region(ByteView data) const
     {
-      using Fields = decltype(std::declval<Frame>().fields);
-      static constexpr std::size_t FrameElementsNum = std::tuple_size_v<Fields>;
+      constexpr auto boundary = traits::boundary<Index, Frame>;
 
-      static_assert(From <= To && To < FrameElementsNum, "Parser: field range must be within the Frame");
-      static_assert(Excluded == traits::npos || (From <= Excluded && Excluded <= To), "Parser: excluded field must be within the range");
+      const auto arrived = data.subspan(m_offsets[Index]);
 
-      using Fields = decltype(std::declval<Frame>().fields);
-
-      constexpr auto fixed_bytes = []<std::size_t... I>(std::index_sequence<I...>)
-      {
-        return (std::size_t{0} + ... +
-        ([] {
-          using Field = std::tuple_element_t<From + I, Fields>;
-
-          if constexpr (From + I == Excluded || !traits::is_size_policy_fixed<typename Field::SizePolicyT>)
-            return std::size_t{0};
-          else
-          {
-            using SizePolicy = typename Field::SizePolicyT;
-
-            return SizePolicy::size;
-          }
-        }()));
-      }(std::make_index_sequence<To - From + 1>{});
-
-      constexpr auto dynamic_indexes = []<std::size_t... I>(std::index_sequence<I...>)
-      {
-        constexpr std::size_t count = (std::size_t{0} + ... + static_cast<std::size_t>(From + I != Excluded && !traits::is_size_policy_fixed<typename std::tuple_element_t<From + I, Fields>::SizePolicyT>));
-
-        std::array<std::size_t, count> indexes{};
-        std::size_t next = 0;
-
-        (([&] {
-          if constexpr (From + I != Excluded && !traits::is_size_policy_fixed<typename std::tuple_element_t<From + I, Fields>::SizePolicyT>)
-            indexes[next++] = From + I;
-        }()), ...);
-
-        return indexes;
-      }(std::make_index_sequence<To - From + 1>{});
-
-      if constexpr (dynamic_indexes.empty())
-        return fixed_bytes;
+      if constexpr (boundary.end_field == traits::npos)
+        return detail::Region{arrived};
       else
       {
-        std::expected<std::size_t, err::ID> size = fixed_bytes;
+        const auto& source = std::get<boundary.end_field>(m_frame.fields);
 
-        [&]<std::size_t... I>(std::index_sequence<I...>)
+        std::size_t end = 0;
+
+        if constexpr (boundary.end_field == traits::position_length<Frame>)
         {
-          ((size = size.and_then([&](std::size_t total) -> std::expected<std::size_t, err::ID> {
-            const auto& resolved = std::get<dynamic_indexes[I]>(m_frame.fields).policy_size.size;
+          // The fields already parsed inside the declared range took a part of it, and its end must be a possible offset.
+          const auto used = m_offsets[Index] - m_offsets[source.from];
+          if (*source.value < used || *source.value > std::numeric_limits<std::size_t>::max() - m_offsets[source.from])
+            return std::unexpected(err::ID::FieldInvalidLength);
 
-            if (!resolved)
-              return std::unexpected(err::ID::FrameNotReady);
+          end = *source.value - used;
+        }
+        else
+        {
+          // A marker ends the region at its first complete occurrence.
+          const auto found = std::ranges::search(arrived, source.sequence);
+          if (found.empty())
+            return std::unexpected(err::ID::FrameNotReady);
 
-            if (*resolved > std::numeric_limits<std::size_t>::max() - total)
-              return std::unexpected(err::ID::FieldInvalidLength);
+          end = static_cast<std::size_t>(found.begin() - arrived.begin());
+        }
 
-            return total + *resolved;
-          })), ...);
-        }(std::make_index_sequence<dynamic_indexes.size()>{});
+        if (end < boundary.reserved)
+          return std::unexpected(err::ID::FieldInvalidLength);
 
-        return size;
+        // A field that crosses this end contradicts the declared or scanned frame extent.
+        const auto size = end - boundary.reserved;
+
+        return detail::Region{arrived.first(std::min(size, arrived.size())), size, err::ID::FieldInvalidLength};
       }
     }
 
-    std::optional<err::ID> validate_length()
+    template<std::size_t Index>
+    std::expected<std::size_t, err::ID> process_field(ByteView data)
     {
-      const auto& length = traits::field_length(m_frame);
-      if (!length.value)
-        return err::ID::FrameLengthNotRead;
+      auto found = region<Index>(data);
+      if (!found)
+        return std::unexpected(found.error());
 
-      auto actual = sum_field_sizes<length.from, length.to>();
-      if (!actual)
-        return actual.error();
+      return detail::process(*found, std::get<Index>(m_frame.fields));
+    }
 
-      if (*actual != *length.value)
+    std::optional<err::ID> validate_length() const
+    {
+      using Length = std::tuple_element_t<traits::position_length<Frame>, Fields>;
+
+      const auto& length = std::get<traits::position_length<Frame>>(m_frame.fields);
+
+      if (m_offsets[Length::to + 1] - m_offsets[Length::from] != *length.value)
         return err::ID::FieldInvalidLength;
 
       return std::nullopt;
     }
 
-    std::optional<err::ID> validate_checksum(ByteView data)
+    std::optional<err::ID> validate_checksum(ByteView data) const
     {
       const auto& checksum = traits::field_checksum(m_frame);
 
-      if (!checksum.value)
-        return err::ID::ChecksumNotRead;
+      const auto from = m_offsets[checksum.from];
+      const auto to = m_offsets[checksum.to + 1];
 
-      std::expected<std::size_t, err::ID> from = std::size_t{0};
-      if constexpr (checksum.from > 0)
-        from = sum_field_sizes<0, checksum.from - 1>();
-      if (!from)
-        return from.error();
-
-      auto to = sum_field_sizes<0, checksum.to>();
-      if (!to)
-        return to.error();
-
-      auto bytes = data.subspan(*from, *to - *from);
-      if (checksum.calculate(bytes) != *checksum.value)
+      if (checksum.calculate(data.subspan(from, to - from)) != *checksum.value)
         return err::ID::ChecksumInvalid;
 
       return std::nullopt;
     }
-
   };
 }

@@ -76,3 +76,11 @@ TEST_CASE("big endian unsigned integers respect the maximum for every width")
       CHECK(unsigned64.encode(max + 1, slice) == polyglot::err::ID::CodecValueOutOfRange);
   }
 }
+
+TEST_CASE("big endian integers state their largest value for every width")
+{
+  STATIC_REQUIRE(IntegerBE<std::uint8_t>::max_value(1) == 0xFF);
+  STATIC_REQUIRE(IntegerBE<std::uint64_t>::max_value(7) == 0xFFFFFFFFFFFFFF);
+  STATIC_REQUIRE(IntegerBE<std::uint64_t>::max_value(8) == std::numeric_limits<std::uint64_t>::max());
+  STATIC_REQUIRE(IntegerBE<std::int16_t>::max_value(1) == 0x7F);
+}

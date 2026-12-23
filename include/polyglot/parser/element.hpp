@@ -6,8 +6,8 @@
 #include <utility>
 #include <algorithm>
 #include <ranges>
-#include <array>
 #include <span>
+#include <optional>
 #include <expected>
 #include <tuple>
 
@@ -16,175 +16,144 @@
 #include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/elements.hpp>
 
-#include <polyglot/schema/traits/position.hpp>
-#include <polyglot/schema/traits/range.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
+
+#include "region.hpp"
 
 
 namespace polyglot::detail
 {
-  class ElementParser
+  // The value bytes of one element together with the wire extent that carried them.
+  struct Content
   {
-  public:
     using ByteView = std::span<const std::uint8_t>;
 
-    template<typename Policy>
-    std::expected<std::size_t, err::ID> process(ByteView data, Bytes<Policy>& bytes)
-    {
-      auto result = size(data, bytes.policy_size);
-      if (!result)
-        return std::unexpected(result.error());
-
-      bytes.value = result->bytes;
-      if constexpr (!traits::is_size_policy_fixed<Policy>)
-        bytes.policy_size.size = result->consumed;
-
-      return result->consumed;
-    }
-
-    template<typename T, typename Policy, typename Codec>
-    std::expected<std::size_t, err::ID> process(ByteView data, Value<T, Policy, Codec>& value)
-    {
-      auto result = size(data, value.policy_size);
-      if (!result)
-        return std::unexpected(result.error());
-
-      auto decoded = value.codec.decode(result->bytes);
-      if (!decoded)
-        return std::unexpected(decoded.error());
-
-      value.value = std::move(*decoded);
-      if constexpr (!traits::is_size_policy_fixed<Policy>)
-        value.policy_size.size = result->consumed;
-
-      return result->consumed;
-    }
-
-    template<typename T, typename Policy, typename... Cases>
-      requires traits::is_size_explicit_policy<Policy>
-    std::expected<std::size_t, err::ID> process(ByteView data, Enum<T, Policy, Cases...>& field)
-    {
-      auto result = size(data, field.policy_size);
-      if (!result)
-        return std::unexpected(result.error());
-
-      for (const auto& entry : field.entries)
-      {
-        if constexpr (traits::is_size_policy_fixed<Policy>)
-        {
-          if (!std::ranges::equal(result->bytes.first(entry.sequence.size()), entry.sequence))
-            continue;
-          if (!std::ranges::all_of(result->bytes.subspan(entry.sequence.size()), [](std::uint8_t byte) { return byte == 0; }))
-            continue;
-        }
-        else
-        {
-          if (!std::ranges::equal(result->bytes, entry.sequence))
-            continue;
-
-          field.policy_size.size = result->consumed;
-        }
-
-        field.value = entry.value;
-
-        return result->consumed;
-      }
-
-      return std::unexpected(err::ID::FieldInvalidEnum);
-    }
-
-    template<typename T, typename... Cases>
-    std::expected<std::size_t, err::ID> process(ByteView data, Enum<T, size::ShortestMatch, Cases...>& field)
-    {
-      for (const auto& entry : field.entries)
-      {
-        const auto match = std::ranges::mismatch(data, entry.sequence);
-
-        if (match.in2 != entry.sequence.end())
-        {
-          if (match.in1 == data.end())
-            return std::unexpected(err::ID::FrameNotReady);
-
-          continue;
-        }
-
-        field.value = entry.value;
-        field.policy_size.size = entry.sequence.size();
-        return entry.sequence.size();
-      }
-
-      return std::unexpected(err::ID::FieldInvalidEnum);
-    }
-
-    template<typename T, typename... Cases>
-    std::expected<std::size_t, err::ID> process(ByteView complete_region, Enum<T, size::LongestMatch, Cases...>& field)
-    {
-      for (const auto& entry : field.entries | std::views::reverse)
-      {
-        const auto match = std::ranges::mismatch(complete_region, entry.sequence);
-        if (match.in2 != entry.sequence.end())
-          continue;
-
-        field.value = entry.value;
-        field.policy_size.size = entry.sequence.size();
-        return entry.sequence.size();
-      }
-
-      return std::unexpected(err::ID::FieldInvalidEnum);
-    }
-
-  private:
-    struct FieldBytes
-    {
-      ByteView    bytes;
-      std::size_t consumed;
-    };
-
-    using FieldSize = std::expected<FieldBytes, err::ID>;
-
-    template<std::size_t N>
-    FieldSize size(ByteView data, polyglot::size::Fixed<N>& policy)
-    {
-      if (data.size() < policy.size)
-        return std::unexpected(err::ID::FrameNotReady);
-
-      return FieldBytes{data.first(policy.size), policy.size};
-    }
-
-    template<std::size_t N, typename Codec>
-    FieldSize size(ByteView data, polyglot::size::Dynamic<N, Codec>& policy)
-    {
-      const auto prefix_size = policy.payload_size_field_size;
-      if (data.size() < prefix_size)
-        return std::unexpected(err::ID::FrameNotReady);
-
-      auto decoded = policy.codec.decode(data.first(prefix_size));
-      if (!decoded || !std::in_range<std::size_t>(*decoded))
-        return std::unexpected(err::ID::FieldInvalidLength);
-
-      const auto value_size = static_cast<std::size_t>(*decoded);
-      if (value_size > std::numeric_limits<std::size_t>::max() - prefix_size)
-        return std::unexpected(err::ID::FieldInvalidLength);
-      if (data.size() - prefix_size < value_size)
-        return std::unexpected(err::ID::FrameNotReady);
-
-      return FieldBytes{data.subspan(prefix_size, value_size), prefix_size + value_size};
-    }
-
-    template<auto... Bytes>
-    FieldSize size(ByteView data, polyglot::size::Terminated<Bytes...>& policy)
-    {
-      const auto found = std::ranges::search(data, policy.terminator_sequence);
-      if (found.empty())
-        return std::unexpected(err::ID::FrameNotReady);
-
-      const auto value_size = static_cast<std::size_t>(found.begin() - data.begin());
-      return FieldBytes{data.first(value_size), value_size + policy.terminator_size};
-    }
-
-    FieldSize size(ByteView complete_region, polyglot::size::ToRegionEnd&)
-    {
-      return FieldBytes{complete_region, complete_region.size()};
-    }
+    ByteView    bytes{};
+    std::size_t consumed = 0;
   };
+
+  using ContentResult = std::expected<Content, err::ID>;
+
+  // Size policies
+  template<std::size_t N>
+  ContentResult content(Region region, const size::Fixed<N>&)
+  {
+    auto bytes = region.take(N);
+    if (!bytes)
+      return std::unexpected(bytes.error());
+
+    return Content{*bytes, N};
+  }
+
+  template<std::size_t N, typename Codec>
+  ContentResult content(Region region, const size::Dynamic<N, Codec>& policy)
+  {
+    auto prefix = region.take(N);
+    if (!prefix)
+      return std::unexpected(prefix.error());
+
+    auto decoded = policy.codec.decode(*prefix);
+    if (!decoded || !std::in_range<std::size_t>(*decoded))
+      return std::unexpected(err::ID::FieldInvalidLength);
+
+    const auto value_size = static_cast<std::size_t>(*decoded);
+    if (value_size > std::numeric_limits<std::size_t>::max() - N)
+      return std::unexpected(err::ID::FieldInvalidLength);
+
+    auto bytes = region.take(N + value_size);
+    if (!bytes)
+      return std::unexpected(bytes.error());
+
+    return Content{bytes->subspan(N), N + value_size};
+  }
+
+  template<auto... Bytes>
+  ContentResult content(Region region, const size::Terminated<Bytes...>& policy)
+  {
+    constexpr std::size_t terminator = size::Terminated<Bytes...>::terminator_size;
+
+    if (terminator > region.end)
+      return std::unexpected(region.overflow);
+
+    const auto found = std::ranges::search(region.available, policy.terminator_sequence);
+    if (found.empty())
+      return std::unexpected(region.available.size() < region.end ? err::ID::FrameNotReady : err::ID::FieldInvalidTerminator);
+
+    const auto value_size = static_cast<std::size_t>(found.begin() - region.available.begin());
+
+    return Content{region.available.first(value_size), value_size + terminator};
+  }
+
+  inline ContentResult content(Region region, const size::ToRegionEnd&)
+  {
+    auto bytes = region.take(region.end);
+    if (!bytes)
+      return std::unexpected(bytes.error());
+
+    return Content{*bytes, region.end};
+  }
+  // =============
+
+  // Elements
+  template<typename Policy>
+  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Bytes<Policy>& element)
+  {
+    element.value = bytes;
+
+    return std::nullopt;
+  }
+
+  template<typename T, typename Policy, typename Codec>
+  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Value<T, Policy, Codec>& element)
+  {
+    auto decoded = element.codec.decode(bytes);
+    if (!decoded)
+      return decoded.error();
+
+    element.value = std::move(*decoded);
+
+    return std::nullopt;
+  }
+
+  template<typename T, typename Policy, typename... Cases>
+  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Enum<T, Policy, Cases...>& element)
+  {
+    for (const auto& entry : element.entries)
+    {
+      if constexpr (traits::is_size_policy_fixed<Policy>)
+      {
+        // A fixed representation is the case sequence padded with zero bytes through its width.
+        if (!std::ranges::equal(bytes.first(entry.sequence.size()), entry.sequence))
+          continue;
+        if (!std::ranges::all_of(bytes.subspan(entry.sequence.size()), [](std::uint8_t byte) { return byte == 0; }))
+          continue;
+      }
+      else if (!std::ranges::equal(bytes, entry.sequence))
+        continue;
+
+      element.value = entry.value;
+
+      return std::nullopt;
+    }
+
+    return err::ID::FieldInvalidEnum;
+  }
+  // ========
+
+  // Clearing an omitted or unreached position must not leave an earlier result visible.
+  template<typename Element>
+  constexpr void clear(Element& element)
+  {
+    if constexpr (requires { element.value; })
+      element.value.reset();
+    else if constexpr (requires { element.count; })
+    {
+      element.count = 0;
+
+      for (auto& child : element.elements)
+        clear(child);
+    }
+    else if constexpr (requires { element.elements; })
+      std::apply([](auto&... fields) { (clear(fields), ...); }, element.elements);
+  }
 }

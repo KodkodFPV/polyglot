@@ -53,7 +53,10 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/parser_size.cpp
     tests/parser_value.cpp
     tests/parser_enum.cpp
-    tests/parser_enum_matching.cpp
+    tests/parser_tuple.cpp
+    tests/parser_list.cpp
+    tests/parser_delimited.cpp
+    tests/parser_quoted.cpp
     tests/parser_length.cpp
     tests/parser_checksum.cpp
     tests/parser_callback.cpp

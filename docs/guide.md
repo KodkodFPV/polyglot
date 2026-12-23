@@ -1,6 +1,6 @@
 # Build a frame schema
 
-This guide retains the basic binary framing walkthrough and legacy parser/accessor examples while the recursive field model is being implemented. The [schema reference](schema.md) defines the agreed target behavior, including nested containers, local IDs, and omitted positions. Code examples here are migration material, not a guarantee that the current checkout compiles. The writer is not yet implemented.
+This guide walks through a basic binary frame. The [schema reference](schema.md) defines the full behavior. The writer is not yet implemented.
 
 ## Where polyglot fits
 
@@ -10,9 +10,7 @@ The receive path is:
 input source → application-owned buffer → polyglot frame parser → Bytes / Value / Enum → protocol-specific layer
 ```
 
-The input source might be UART or another transport. The application decides how to collect incoming bytes. Polyglot uses a frame schema to find field boundaries and decode declared values. `Parser(frame, callback)` stores the callback once and calls it with `const FrameData<Frame>&` after validating a complete frame. `process()` returns the consumed byte count or an error. A layer above polyglot interprets opaque `Bytes` as commands or other payload data. The planned writer will use the same schema and application-owned output buffers.
-
-When `Parser::process` returns `FrameNotReady`, the application must keep the accumulated bytes at the same addresses and leave them unchanged until parsing completes or fails with another error. The next call must pass the same accumulated prefix with any new bytes appended. Do not move, reallocate, or shift the input buffer while the parser is waiting for the rest of a frame: it retains views into already parsed `Bytes` fields.
+The application collects bytes from any transport. Polyglot finds field boundaries, decodes declared values, and passes a validated frame to a callback. A layer above interprets opaque `Bytes` as commands or other payload data.
 
 ## 1. Start with the wire format
 
@@ -66,18 +64,16 @@ Frame frame{Header{}, PayloadLength{}, Payload{}, Tail{}};
 
 The example uses a frame-level `Length`, but fields can also carry their own boundary. These alternatives all describe two value bytes, `41 42`:
 
-| Size policy             | Bytes occupied by the field | How the value ends                             |
-| :---------------------- | :-------------------------- | :--------------------------------------------- |
-| `size::Fixed<2>`        | `41 42`                     | After exactly two bytes.                       |
-| `size::Dynamic<1, U8>`  | `02 41 42`                  | After the one-byte prefix says two bytes.      |
-| `size::Terminated<','>` | `41 42 2C`                  | At the first comma byte (`2C`).                |
-| `size::ToRegionEnd`     | `41 42`                     | At the known frame end, less any fixed suffix. |
+| Size policy             | Bytes occupied by the field | How the value ends                           |
+| :---------------------- | :-------------------------- | :------------------------------------------- |
+| `size::Fixed<2>`        | `41 42`                     | After exactly two bytes.                     |
+| `size::Dynamic<1, U8>`  | `02 41 42`                  | After the one-byte prefix says two bytes.    |
+| `size::Terminated<','>` | `41 42 2C`                  | At the first comma byte (`2C`).              |
+| `size::ToRegionEnd`     | `41 42`                     | At the permitted end assigned by the parent. |
 
-`Dynamic<1, U8>` adds a **local** one-byte size prefix immediately before its own value. It is a different wire layout from the separate `Length` field in the running example. `Terminated<','>` includes the comma in its field on the wire, while the exposed value contains only `41 42`.
+`Dynamic<1, U8>` adds a **local** size prefix immediately before its own value, unlike the separate `Length` field in the running example. `Terminated<','>` ends at the first comma, so the payload itself must not contain one.
 
-`ToRegionEnd` adds no local prefix or terminator. Its boundary needs a preceding `Length` range that includes the field, or a following `Stop` or `Delimiter` field. If fixed-size fields follow it, their widths are subtracted from the known frame end. The end of the currently available input does not establish a frame boundary.
-
-`Fixed<N>` requires `N > 0`. An individual `Bytes` field may be empty with `Dynamic`, `Terminated`, or `ToRegionEnd`. A `Value` field may have zero value bytes only if its codec accepts that representation. The complete frame must occupy at least one wire byte. See [Structural rules](schema.md#structural-rules).
+`ToRegionEnd` adds nothing to the wire and takes its end from its parent. In this example that is the `Length` covering the payload; without one, the parser would search for the `Stop` marker. The amount of received input is never a boundary. Inside containers, fixed and delimited splitting give every child its own slot. See [Resolving ToRegionEnd](schema.md#resolving-toregionend).
 
 ## 4. Decide whether bytes need decoding
 
@@ -87,19 +83,17 @@ Use `polyglot::Field<ID, polyglot::Bytes<Policy>>` when the framing layer only n
 using Mode = polyglot::Field<2, polyglot::Value<std::uint8_t, polyglot::size::Fixed<1>, U8>>;
 ```
 
-Both kinds use the same size policies. `T` must match the codec's `ValueT`. `Value` passes only the value bytes to its codec: any `Dynamic` prefix or `Terminated` terminator is handled by the framing layer. An ID identifies a `Field` in its immediate `Frame` or `Tuple`; different kinds cannot share an ID in that scope.
+`T` must match the codec's `ValueT`. The codec receives only the value bytes, without a prefix or terminator. IDs must be unique within one `Frame` or `Tuple`, whatever the element kind.
 
 Use `polyglot::Field<ID, polyglot::Enum<T, Policy, Cases...>>` when a field maps a finite set of byte sequences to values. It matches declared cases directly, without a value codec:
 
 ```cpp
 enum class Reply { Ok, Error };
-using Status = polyglot::Field<2, polyglot::Enum<Reply, size::Terminated<'\n'>, polyglot::Case<Reply::Ok, 'O', 'K'>, polyglot::Case<Reply::Error, 'E', 'R', 'R'>>>;
+using Status = polyglot::Field<2, polyglot::Enum<Reply, size::Terminated<'\n'>, polyglot::CaseStr<Reply::Ok, "OK">, polyglot::CaseStr<Reply::Error, "ERR">>>;
 using ReplyFrame = polyglot::Frame<Status>;
 ```
 
-This separate schema accepts `OK\n` or `ERR\n`. The newline belongs to the field on the wire but is excluded from case matching. A complete field with no matching case returns `FieldInvalidEnum`; a missing newline returns `FrameNotReady`. `Status` and `Mode` can both use ID 2 because they belong to separate frame schemas. Within one frame or tuple, IDs must be unique across all element kinds.
-
-`Enum` supports the four policies above plus `ShortestMatch` and `LongestMatch`. With cases `A` and `AB`, `ShortestMatch` selects `A` as soon as that byte is available. `LongestMatch` waits for more input after `A`: it selects `AB` on input `AB`, or `A` on input `AX`, leaving `X` for the following field or frame. The current end of input does not rule out a longer match. See [Enum parsing](schema.md#enum-parsing) for padding, empty cases, and matching rules.
+This separate schema accepts `OK\n` or `ERR\n`. The newline is not part of the matched value. A complete field with no matching case returns `FieldInvalidEnum`; a missing newline returns `FrameNotReady`. See [Enum parsing](schema.md#enum-parsing) for padding and empty cases.
 
 ## 5. Receive a frame
 
@@ -120,21 +114,15 @@ int main()
 
   auto on_frame = [&](const polyglot::FrameData<Frame>& data)
   {
-    auto payload = data.get_bytes<1>();
-    assert(payload.size() == 2);
-    assert(payload.data() == input.data() + 2);
-
-    // Runtime access uses the field position, not its ID.
-    auto by_position = data.get_bytes(2);
-    assert(by_position.has_value());
-    assert(by_position->data() == payload.data());
+    const auto& payload = data.get<1>();
+    assert(payload.has_value());
+    assert(payload->size() == 2);
+    assert(payload->data() == input.data() + 2);
 
     ++received;
   };
 
   polyglot::Parser parser{frame, on_frame};
-  if (!parser.ok())
-    return 1;
 
   auto partial = parser.process(std::span{input}.first(3));
   assert(!partial && partial.error() == polyglot::err::ID::FrameNotReady);
@@ -142,62 +130,59 @@ int main()
 
   auto consumed = parser.process(input);
   if (!consumed)
-    return 2;
+    return 1;
 
   assert(*consumed == input.size());
   assert(received == 1);
 }
 ```
 
-The parser stores the schema and the concrete callback object by value. Their template arguments are deduced from the constructor arguments. A compile-time assertion checks that the callback accepts `const FrameData<Frame>&`; its diagnostic shows the recommended signature `void(const polyglot::FrameData<Frame>&)`. A callback returning another type is also accepted, and its result is ignored. Storing the callback does not require `std::function` or heap allocation.
+The parser stores the schema and the callback by value. An invalid schema or an unsuitable callback is a compile-time error, so a parser that compiles is ready to use.
 
-Check `ok()` before parsing; `error()` reports configuration validation errors. `process()` does not perform this check for the caller. A successful call consumes one frame, including framing fields, and invokes the callback exactly once after decoding and all applicable length and checksum checks. To parse another frame in the same input span, call `process()` again with the remaining suffix.
+A successful call consumes one frame and invokes the callback once, after all length and checksum checks. To parse another frame from the same input, call `process()` with the remaining bytes.
 
-On `FrameNotReady`, no callback runs and parsing retains its current position. Supply the entire accumulated prefix again, with additional bytes appended in stable storage. Other parsing errors also skip the callback and reset the parsing cursors; they return an error without a consumed-byte count. The application decides how to recover or resynchronize its input.
+On `FrameNotReady`, receive more bytes and call `process()` again with the frame from its first byte. The parser keeps nothing between calls, so the application may move or reallocate its buffer in the meantime. Any other error means the frame is invalid; the application decides how to resynchronize.
 
-After parsing all fields and validating length and checksum, `process()` rejects a total consumed size of zero with `FrameInvalidSize`. This can occur when matching policies select only empty cases. Individual empty fields remain valid in a frame that consumes at least one byte.
-
-Before invoking the callback, the parser saves the consumed count and resets its parsing cursors for the next frame. Callback exceptions propagate to the caller; in that case `process()` does not return a consumed count. The parser does not interpret application processing failures.
+Do not call `process()` on the same parser from its callback. Callback exceptions propagate to the caller.
 
 ## 6. Access values and retain data
 
-For a schema containing the `Mode` field from section 4, access it inside the callback by ID:
+Access selects a field by its local ID inside its own `Frame` or `Tuple`, and a list repetition by a runtime index. For a schema containing the `Mode` field from section 4:
 
 ```cpp
-auto mode = data.get_value<2>();             // Copies the uint8_t value.
-const auto& mode_ref = data.get_value<2>();  // Refers to the parser's value.
-```
-
-The legacy runtime accessor below is not part of the target ID-only field access model. It supplies the exact decoded type and the field's zero-based position in the complete schema:
-
-```cpp
-auto mode = data.get_value<std::uint8_t>(mode_position);
+const auto& mode = data.get<2>();  // const std::optional<std::uint8_t>&
 if (mode)
 {
-  std::uint8_t value = mode->get();
+  std::uint8_t value = *mode;
   // Process value in the application.
 }
 ```
 
-See [Frame data access](schema.md#frame-data-access) for the target access model. These legacy examples assume the selected values are populated. Under the target model a successful callback may contain omitted values; application code must be able to inspect that state. Exact getter return types remain to be specified.
+Every leaf returns `const std::optional<T>&`: a byte span for `Bytes`, the decoded value for `Value` and `Enum`. A position omitted from delimited content has no value.
 
-For the separate `ReplyFrame` from section 4, the callback uses `get_enum`:
+A container returns a view object by value, which is traversed with the same `get<ID>()`:
+
+```cpp
+auto records = data.get<RootID::Records>();
+for (std::size_t index = 0; index < records.size(); ++index)
+  if (const auto& signal = records[index].get<RecordID::Signal>())
+    use(*signal);
+```
+
+For the separate `ReplyFrame` from section 4, the callback reads its enum the same way:
 
 ```cpp
 auto on_reply = [](const polyglot::FrameData<ReplyFrame>& data)
 {
-  const Reply& reply = data.get_enum<2>();
-  auto by_position = data.get_enum<Reply>(0);
-  // Use reply or by_position->get() in the application.
+  if (const auto& reply = data.get<2>())
+    use(*reply);
 };
 ```
 
-Here ID 2 belongs to `Status`, while position 0 is its place in `ReplyFrame`. `get_value` accesses only `Value` fields; `get_enum` accesses only `Enum` fields. Both return references to stored values and require the exact type for runtime access.
+`FrameData` is a view, not a snapshot. The next `process()` call overwrites decoded values, and byte spans refer to the application's input. Process the data during the callback or copy what must outlive it.
 
-`FrameData` holds a const reference to the parser's frame. Copying it does not create a snapshot. Byte spans refer to the application-owned input, and decoded-value references refer to fields that subsequent parsing can overwrite. Process the data during the callback, or copy what the application needs into its own storage. Retaining a byte span requires keeping its underlying input bytes alive and unchanged; copying a span or another view does not copy its bytes.
-
-`Parser` cannot be copied or moved because its `FrameData` refers to its own frame. References captured by the callback must also remain valid while the parser uses them.
+`Parser` cannot be copied or moved. References captured by the callback must remain valid while the parser is in use.
 
 ## Where this layer ends
 
-The schema describes wire fields and their boundaries. The application decides how bytes arrive and where received frames or responses go. A layer above polyglot can interpret `Bytes` as commands, parameters, or another format. Serialization using the same schema remains planned.
+The schema describes wire fields and their boundaries. The application owns transport, buffers, and recovery; a protocol-specific layer interprets `Bytes`.

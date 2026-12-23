@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <algorithm>
 #include <array>
+#include <span>
 #include <tuple>
 
 #include <polyglot/schema/concepts.hpp>
@@ -85,6 +87,28 @@ namespace polyglot::split
 
     template<typename Marker, typename Escape>
     inline constexpr bool is_quote<Quote<Marker, Escape>> = true;
+
+    template<typename... Quotes>
+    consteval bool unique_markers()
+    {
+      constexpr std::array<std::span<const std::uint8_t>, sizeof...(Quotes)> markers{Quotes::marker...};
+
+      for (std::size_t i = 0; i < markers.size(); ++i)
+        for (std::size_t j = i + 1; j < markers.size(); ++j)
+          if (std::ranges::equal(markers[i], markers[j]))
+            return false;
+
+      return true;
+    }
+
+    template<typename SplitPolicy, typename... Quotes>
+    consteval bool separator_differs_from_markers()
+    {
+      if constexpr (requires { SplitPolicy::sequence; })
+        return (!std::ranges::equal(SplitPolicy::sequence, Quotes::marker) && ...);
+      else
+        return true;
+    }
   }
 
   template<typename SplitPolicy, typename... Quotes>
@@ -97,6 +121,9 @@ namespace polyglot::split
     [[no_unique_address]] SplitPolicy split_policy{};
 
     Storage quotes{};
+
+    static_assert(detail::unique_markers<Quotes...>(),                              "Quoted: marker sequences must be unique");
+    static_assert(detail::separator_differs_from_markers<SplitPolicy, Quotes...>(), "Quoted: separator must differ from every opening marker");
   };
   // ===================
 }

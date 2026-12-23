@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <cstddef>
+#include <type_traits>
 #include <array>
 #include <span>
 #include <expected>
@@ -7,7 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <polyglot/parser.hpp>
-#include <polyglot/schema/check/config.hpp>
+#include <polyglot/schema/check/structure.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/codec/binary_float_le.hpp>
 
@@ -22,9 +23,9 @@ TEST_CASE("schema accepts compatible codec widths")
   using Integer = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint32_t, size::Fixed<3>, U32>>>;
   using Float = polyglot::Frame<polyglot::Field<2, polyglot::Value<float, size::Fixed<4>, F32>>>;
   using Dynamic = polyglot::Frame<polyglot::Field<3, polyglot::Bytes<size::Dynamic<1, U8>>>>;
-  static_assert(!polyglot::check::validate_config(Integer{{}}));
-  static_assert(!polyglot::check::validate_config(Float{{}}));
-  static_assert(!polyglot::check::validate_config(Dynamic{{}}));
+  static_assert((polyglot::check::validate_structure(std::type_identity<Integer>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<Float>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<Dynamic>{}), true));
 }
 
 TEST_CASE("variable value width is checked during parsing")
@@ -36,7 +37,6 @@ TEST_CASE("variable value width is checked during parsing")
     ++calls;
     CHECK(data.get<1>() == 1.0f);
   }};
-  REQUIRE(parser.ok());
   const std::array<std::uint8_t, 4> invalid{3, 0, 0, 0};
   CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
   CHECK(calls == 0);

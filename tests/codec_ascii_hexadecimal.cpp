@@ -251,3 +251,14 @@ TEST_CASE("ASCII hexadecimal encoder failure stays within the caller span")
   CHECK(guarded.front() == 'L');
   CHECK(guarded.back() == 'R');
 }
+
+TEST_CASE("ASCII hexadecimal states its largest value for every width")
+{
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(0) == 0);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(2) == 0xFF);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(4) == 0xFFFF);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t>::max_value(9) == 0xFFFF);
+  // The prefix takes two of the bytes.
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t, hex::Prefix::Lower>::max_value(2) == 0);
+  STATIC_REQUIRE(Hexadecimal<std::uint16_t, hex::Prefix::Lower>::max_value(4) == 0xFF);
+}

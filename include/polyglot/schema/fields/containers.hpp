@@ -64,8 +64,7 @@ namespace polyglot
   }
 
   // List container
-  template<concepts::Element Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, concepts::SplitPolicy SplitPolicy>
-    requires traits::is_size_explicit_policy<SizePolicy>
+  template<concepts::Element Element, std::size_t MinNum, std::size_t MaxNum, concepts::SizePolicy SizePolicy, concepts::SplitPolicy SplitPolicy>
   struct List : Size<SizePolicy>
   {
     using SplitPolicyT = SplitPolicy;
@@ -80,6 +79,7 @@ namespace polyglot
     Storage     elements{};
     std::size_t count = 0;
 
+    static_assert(MaxNum > 0, "List: MaxNum must be greater than zero");
     static_assert(MinNum <= MaxNum, "List: MinNum must not exceed MaxNum");
   };
   // ==============
@@ -102,18 +102,27 @@ namespace polyglot
         return false;
     }
 
+    template<typename First, typename Second>
+    consteval bool same_field_id()
+    {
+      if constexpr (concepts::IsField<First> && concepts::IsField<Second>)
+        return same_id<First::id, Second::id>();
+      else
+        return false;
+    }
+
+    // Members without an ID, such as framing fields, never collide.
     template<typename... Fields>
     consteval bool unique_ids()
     {
       return ([]<typename Field>()
       {
-        return (std::size_t{0} + ... + static_cast<std::size_t>(same_id<Field::id, Fields::id>())) == 1;
+        return (std::size_t{0} + ... + static_cast<std::size_t>(same_field_id<Field, Fields>())) <= 1;
       }.template operator()<Fields>() && ...);
     }
   }
 
-  template<typename SizePolicy, concepts::SplitPolicy SplitPolicy, concepts::IsField... Fields>
-    requires traits::is_size_explicit_policy<SizePolicy>
+  template<concepts::SizePolicy SizePolicy, concepts::SplitPolicy SplitPolicy, concepts::IsField... Fields>
   struct Tuple : Size<SizePolicy>
   {
     using SplitPolicyT = SplitPolicy;
@@ -124,6 +133,7 @@ namespace polyglot
     Storage elements{};
 
     static_assert(detail::unique_ids<Fields...>(), "Tuple: field IDs must be unique");
+    static_assert(sizeof...(Fields) > 0, "Tuple: must contain at least one field");
   };
   // ===============
 

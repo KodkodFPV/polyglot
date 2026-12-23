@@ -42,6 +42,13 @@ namespace polyglot
       return view(traits::field<Index>(m_container));
     }
 
+    // Positions from size() through the capacity are cleared, not undefined.
+    constexpr decltype(auto) operator[](std::size_t index) const
+      requires traits::is_list<Container>
+    {
+      return view(traits::field(m_container, index));
+    }
+
     constexpr std::size_t size() const
       requires traits::is_list<Container>
     {
