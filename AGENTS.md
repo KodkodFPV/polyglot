@@ -1,14 +1,25 @@
 # Polyglot project guide
 
-Read this file before changing the library. It covers workflow, style, and architecture. [docs/schema.md](docs/schema.md) is the only description of schema, parsing, and codec behavior; do not restate its rules here. The writer is planned.
+Read this file before changing the library. It covers workflow, style, and architecture. [openspec/specs/](openspec/specs/) is the only description of schema, parsing, and codec behavior; do not restate its rules here. The writer is planned; [docs/writer.md](docs/writer.md) holds its design notes.
 
 ## Change approval workflow
 
 - For every request about library design or code, first present a concrete proposal in chat with a representative code example. Explain the API choice and any unresolved behavior.
 - Do not edit library code, tests, or documentation in response to such a request until the user explicitly asks to apply the proposed change. A question such as "how should we do this?" is a request for a proposal, not permission to implement it.
+- Exception: the artifacts of a proposed change under `openspec/changes/<change>/` may be drafted without separate permission, because they are the proposal. Library code, tests, `docs/`, and `openspec/specs/` still wait for explicit approval.
 - Once the user explicitly authorizes implementation, change only the agreed scope and report what was changed and verified.
 - When the user specifies exact edits, make only those edits. Do not expand the scope to fix compilation, update related APIs, refactor, or make tests pass unless the user explicitly requests that work. If the requested edits leave the project unable to compile, report that result without making additional changes.
 - Keep answers focused on the user's question. Do not repeat established constraints or add unrelated caveats merely for completeness; mention them only when the user asks or they directly affect the answer.
+
+## OpenSpec workflow
+
+- **Tier S** (typo, comment, build flag, a fix that restores specified behavior): skip OpenSpec. Edit directly and run the verification below.
+- **Tier M** (new feature, changed contract, refactor across modules): use an OpenSpec change. The order is explore, propose, `spec-check`, approval, apply, review with the `sdd-change-review` skill, pull request, archive, merge. For a refactor or CI work that changes no behavior, set `skip_specs: true` in `.openspec.yaml`.
+- **Tier L** (work over several sessions): as Tier M, with handoff notes in the change's `tasks.md`.
+- Start with `openspec new change <name>`. Write each artifact (`proposal`, `specs`, `design`, `tasks`) after reading `openspec instructions <artifact> --change <name>`. Before applying and archiving, run the actions that `openspec instructions apply` and `openspec instructions archive` list.
+- Changes start from `main` and return to it. Update a change branch by merging `main` into it. Do not rebase or squash it, because reviews refer to commits by hash.
+- Archive as the last commit, after the pull request is approved.
+- Do not fix an unrelated defect inside a change. List it under `## Found Along the Way` in `design.md` and tell the user.
 
 ## Purpose and constraints
 
@@ -65,7 +76,7 @@ Headers must include their direct dependencies and compile when included on thei
 
 ## Architecture
 
-- Keep the implementation, tests, and `docs/schema.md` consistent. When behavior changes, update `docs/schema.md` first and `docs/guide.md` only if its walkthrough is affected.
+- Keep the implementation, tests, and `openspec/specs/` consistent. Behavior changes start as a spec delta in an OpenSpec change; the archive step merges it into `openspec/specs/`. Update `docs/guide.md` only if its walkthrough is affected.
 - Structural rules live in `include/polyglot/schema/check/structure.hpp` as `check::validate_structure`; constraints local to one policy or element live in its declaration. The parser receives a valid model and must not repeat those checks. Only facts that arrive on the wire are checked at runtime.
 - Do not add checks for states that the schema or control flow already excludes.
 - `Parser` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
@@ -74,6 +85,13 @@ Headers must include their direct dependencies and compile when included on thei
 - The writer must use the same `Frame` schema and caller-owned storage. Its API is not decided; do not present a tentative signature as an established contract.
 
 ## Verification
+
+- **Build:** `cmake -S . -B build`, then `cmake --build build --config Debug`, with zero warnings.
+- **Automated tests:** `ctest --test-dir build -C Debug --output-on-failure`. This includes the `compile_fail` tests, which check that invalid schemas are rejected.
+- **`[compile-check]`:** a successful build proves the scenario through a static assertion.
+- **Spec gate:** `openspec validate --all --strict`.
+
+A spec scenario without a tag is verified by an automated test. Tag every other scenario first in its name, for example `#### Scenario: [compile-check] <name>`. This project has no `[HIL]` or `[manual]` checks.
 
 The `polyglot` CMake target is an interface library, so building it alone does not instantiate templates. Add representative uses to `tests/compile_check.cpp` when changing template behavior, then build and run `polyglot_tests` with CMake/CTest.
 

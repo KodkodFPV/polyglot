@@ -14,7 +14,7 @@ A schema describes the bytes on the wire in order. For example:
 └─────────────────── Start marker
 ```
 
-The corresponding field layout is `Start → Length → Bytes → Stop`. The [step-by-step guide](docs/guide.md) builds this schema and explains how its boundaries are resolved. The [schema reference](docs/schema.md) defines the field model, parsing, and codecs.
+The corresponding field layout is `Start → Length → Bytes → Stop`. The [step-by-step guide](docs/guide.md) builds this schema and explains how its boundaries are resolved. The [specifications](openspec/specs/) define the field model, parsing, and codecs.
 
 ## What the schema provides
 

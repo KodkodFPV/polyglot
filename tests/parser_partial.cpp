@@ -140,6 +140,15 @@ TEST_CASE("parser resolves ToRegionEnd before fixed suffix fields and a delimite
     CHECK(parser.process(input) == input.size());
     CHECK(calls == 1);
   }
+  SECTION("the first marker occurrence ends the region without backtracking")
+  {
+    // The payload contains the stop byte, so the byte after it is checked as the delimiter.
+    const std::array<std::uint8_t, 6> marker_in_payload{0x41, 0x03, 0x42, 0x55, 0x03, 0x0A};
+    CHECK(parser.process(marker_in_payload) == std::unexpected(polyglot::err::ID::FieldInvalidDelimiter));
+    CHECK(calls == 0);
+    CHECK(parser.process(input) == input.size());
+    CHECK(calls == 1);
+  }
   SECTION("boundary before the fixed suffix cannot define a valid length")
   {
     const std::array<std::uint8_t, 2> invalid{0x03, 0x0A};

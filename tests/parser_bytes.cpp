@@ -80,3 +80,20 @@ TEST_CASE("parser uses the first local terminator and consumes a separate frame 
   CHECK(parser.process(input) == 3);
   CHECK(calls == 1);
 }
+
+TEST_CASE("parser ends a terminated field at a match across its join")
+{
+  using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Terminated<'a', 'b', 'a'>>>>;
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<1>().has_value());
+    CHECK(data.get<1>()->empty());
+  }};
+
+  // The value "ab" and its terminator form an earlier terminator at offset zero.
+  const std::array<std::uint8_t, 5> input{'a', 'b', 'a', 'b', 'a'};
+  CHECK(parser.process(input) == 3);
+  CHECK(calls == 1);
+}

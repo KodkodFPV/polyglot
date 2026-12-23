@@ -158,6 +158,8 @@ namespace delimited_split
   using Omitted = Tuple<size::Fixed<1>, split::Delimited<','>, Field<1, Bytes<size::Fixed<8>>>, Field<2, Bytes<size::Fixed<8>>>>;
   using OmittedList = List<Bytes<size::Fixed<8>>, 2, 4, size::Fixed<1>, split::Delimited<','>>;
   using Empty = List<Rest, 0, 4, size::Fixed<1>, split::Delimited<','>>;
+  // Three bytes lie between the smallest and largest content, although only 1, 5, and 9 can occur.
+  using Unreachable = Tuple<size::Fixed<3>, split::Delimited<','>, Field<1, Bytes<size::Fixed<4>>>, Field<2, Bytes<size::Fixed<4>>>>;
 
   static_assert(valid_element<Fields>());
   static_assert(valid_structure<Length<1, 1, 1, U8>, Field<1, Items>>());
@@ -165,6 +167,7 @@ namespace delimited_split
   static_assert(valid_element<Omitted>());
   static_assert(valid_element<OmittedList>());
   static_assert(valid_element<Empty>());
+  static_assert(valid_element<Unreachable>());
 }
 
 namespace enclosure

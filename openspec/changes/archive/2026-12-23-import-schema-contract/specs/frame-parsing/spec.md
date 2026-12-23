@@ -1,0 +1,110 @@
+# Spec Delta
+
+## Purpose
+
+Defines the parser call: what it consumes and reports, how it treats partial input, when it invokes the callback, and what the application must take care of.
+
+## ADDED Requirements
+
+### Requirement: One frame per call
+`process()` SHALL parse one frame from the start of a view of application-owned input and return the consumed byte count or an error. The application owns the buffer, the transport, and recovery after an error.
+
+#### Scenario: Concatenated frames
+- **GIVEN** input that holds a six-byte frame followed by a five-byte frame
+- **WHEN** `process()` is called with the input and then with the remaining bytes
+- **THEN** the calls return 6 and 5, and each delivers one frame
+
+#### Scenario: Valid frame after an error
+- **WHEN** a call returns an error and the next call receives a valid frame
+- **THEN** the next call succeeds
+
+### Requirement: Validated delivery
+A successful call SHALL invoke the callback exactly once, after all length and checksum checks. On an error the callback MUST NOT run.
+
+#### Scenario: Valid frame
+- **WHEN** a complete, valid frame is parsed
+- **THEN** the callback runs once
+
+#### Scenario: Wrong length or checksum
+- **WHEN** the length or the checksum of an otherwise valid frame is wrong
+- **THEN** the call returns `FieldInvalidLength` or `ChecksumInvalid`, and the callback does not run
+
+### Requirement: Parser construction
+`Parser(frame, callback)` SHALL store both by value. It can be neither copied nor moved. The callback MUST accept `const FrameData<Frame>&`; its return value is ignored.
+
+#### Scenario: [compile-check] Copy and move
+- **WHEN** the parser type is examined
+- **THEN** it is neither copyable nor movable
+
+#### Scenario: Unsuitable callback
+- **WHEN** the callback accepts an `int` instead of the frame data
+- **THEN** compilation fails
+
+#### Scenario: Callback with a result
+- **WHEN** the callback returns 42
+- **THEN** the call still returns the consumed byte count
+
+### Requirement: Reparsing from the first byte
+Each call SHALL parse the frame from its first byte, and nothing is kept between calls. After `FrameNotReady`, the application calls `process()` again with the frame from its first byte and any new bytes appended. The buffer MAY move between calls.
+
+#### Scenario: Every split of a frame
+- **WHEN** any proper prefix of a frame is parsed, once or repeatedly, and then the whole frame
+- **THEN** each prefix returns `FrameNotReady`, and the last call delivers the frame once
+
+#### Scenario: Moved buffer
+- **GIVEN** a call that returned `FrameNotReady`
+- **WHEN** the complete frame arrives in another buffer and the first one is overwritten
+- **THEN** the call succeeds, and all spans refer to the new buffer
+
+### Requirement: Incomplete input
+`FrameNotReady` SHALL mean that the frame needs more input. A size that contradicts its region is reported immediately, while a missing terminator is reported once its whole region has arrived.
+
+#### Scenario: Contradicting size
+- **GIVEN** a `Length` of 2 over a field with a one-byte prefix
+- **WHEN** the prefix states five bytes and nothing else has arrived
+- **THEN** parsing returns `FieldInvalidLength`
+
+#### Scenario: Missing terminator in a bounded region
+- **GIVEN** a `Length` of 3 over a field terminated by `\r\n`
+- **WHEN** `A`, `AB`, and then `ABC` have arrived
+- **THEN** the first two calls return `FrameNotReady`, and the third returns `FieldInvalidTerminator`
+
+#### Scenario: Missing scanned marker
+- **GIVEN** a field that ends at a scanned `Stop`
+- **WHEN** no stop has arrived
+- **THEN** parsing returns `FrameNotReady`
+
+### Requirement: Complete container content
+A container SHALL be split only after its whole content has arrived. Its elements never wait for input, and their errors appear only then.
+
+#### Scenario: Error in a partial container
+- **GIVEN** a prefixed list of enum elements whose only case is `A`
+- **WHEN** the prefix states two bytes and only the invalid byte `X` has arrived
+- **THEN** parsing returns `FrameNotReady`, and `FieldInvalidEnum` after the second byte
+
+### Requirement: Error causes
+An error SHALL name the rule that the input violates. Framing errors are distinct from codec errors, and an error of a `Value` codec is returned unchanged.
+
+#### Scenario: Unusable size or contradicted extent
+- **WHEN** a decoded size prefix is unusable, or a field contradicts the declared or scanned frame extent
+- **THEN** parsing returns `FieldInvalidLength`
+
+#### Scenario: Region not filled or exceeded
+- **WHEN** a field cannot fit its region, a present child leaves slot bytes unused, or a container misses its content
+- **THEN** parsing returns `FieldInvalidSize`
+
+#### Scenario: Enclosure errors
+- **WHEN** an opened enclosure cannot close before a known end, or its closing marker meets neither a separator nor the container end
+- **THEN** parsing returns `FieldInvalidQuote` or `FieldInvalidSeparator`
+
+#### Scenario: Codec error
+- **GIVEN** a `Value` whose codec rejects `FF` with `CodecInvalidCharacter`
+- **WHEN** the value byte is `FF`
+- **THEN** parsing returns `CodecInvalidCharacter`
+
+### Requirement: Callback restrictions
+The callback SHALL NOT call `process()` on the same parser: a nested call overwrites the delivered data and the consumed count. Callback exceptions propagate to the caller, so that call returns no consumed count. References captured by the callback MUST remain valid while the parser is in use.
+
+#### Scenario: Throwing callback
+- **WHEN** the callback throws and the next call receives a valid frame
+- **THEN** the exception reaches the caller, and the next call succeeds

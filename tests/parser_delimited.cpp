@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <polyglot/parser.hpp>
+#include <polyglot/codec/binary_integer_le.hpp>
 
 #include "ascii.hpp"
 
@@ -186,4 +187,46 @@ TEST_CASE("parser Delimited tuple with one position rejects empty content")
 
   CHECK(parser.process(ascii_bytes("12\n")) == 3);
   CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
+}
+
+TEST_CASE("parser Delimited splits before a child reads its own prefix")
+{
+  using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
+  using Items = polyglot::List<polyglot::Bytes<size::Dynamic<1, U8>>, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 1);
+    CHECK(ascii_text(*data.get<10>()[0]).compare("AB") == 0);
+  }};
+
+  CHECK(parser.process(ascii_bytes("\x02" "AB\n")) == 4);
+  CHECK(calls == 1);
+
+  // The prefix covers one byte, so the slot keeps an unused one.
+  CHECK(parser.process(ascii_bytes("\x01" "AB\n")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  // The prefix covers the comma, but the comma still ends the slot.
+  CHECK(parser.process(ascii_bytes("\x03" "A,B\n")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser Delimited counts a lone separator as two omitted positions")
+{
+  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 2);
+    CHECK_FALSE(data.get<10>()[0].has_value());
+    CHECK_FALSE(data.get<10>()[1].has_value());
+  }};
+
+  CHECK(parser.process(ascii_bytes(",\n")) == 2);
+  CHECK(calls == 1);
 }
