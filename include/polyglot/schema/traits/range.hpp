@@ -19,8 +19,8 @@ namespace polyglot::traits
 
     if constexpr (Pos != npos)
     {
-      using T = std::tuple_element_t<Pos, std::tuple<Fields...>>;
-      return std::pair{T::from, T::to};
+      using field_type = std::tuple_element_t<Pos, std::tuple<Fields...>>;
+      return std::pair{field_type::from, field_type::to};
     }
   }
 }

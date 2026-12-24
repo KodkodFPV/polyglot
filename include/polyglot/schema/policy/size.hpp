@@ -14,16 +14,16 @@ namespace polyglot
     // Fixed size policy
     template<std::size_t N>
       requires (N > 0)
-    struct Fixed
+    struct fixed
     {
       static constexpr std::size_t size = N;
     };
     // =================
 
     // Dynamic size policy
-    template<std::size_t N, concepts::CodecLength Codec>
+    template<std::size_t N, concepts::codec_length Codec>
       requires (N > 0) && (Codec::accepts_size(N))
-    struct Dynamic
+    struct dynamic
     {
       static constexpr std::size_t payload_size_field_size = N;
 
@@ -33,25 +33,25 @@ namespace polyglot
 
     // Terminated size policy
     template<auto... Bytes>
-      requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
-    struct Terminated
+      requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
+    struct terminated
     {
-      using Data = std::array<std::uint8_t, sizeof...(Bytes)>;
+      using data_type = std::array<std::uint8_t, sizeof...(Bytes)>;
 
       static constexpr std::size_t terminator_size = sizeof...(Bytes);
-      static constexpr Data        terminator_sequence{Bytes...};
+      static constexpr data_type   terminator_sequence{Bytes...};
     };
     // ======================
 
-    // ToRegionEnd size policy
-    struct ToRegionEnd
+    // to_region_end size policy
+    struct to_region_end
     {
 
     };
     // =====================
 
     // Matched size policy
-    struct Matched
+    struct matched
     {
 
     };
@@ -60,9 +60,9 @@ namespace polyglot
 
   // Size policy holder
   template<typename SizePolicy>
-  struct Size
+  struct size_policy
   {
-    using SizePolicyT = SizePolicy;
+    using size_policy_type = SizePolicy;
 
     [[no_unique_address]] SizePolicy policy_size{};
   };

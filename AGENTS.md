@@ -34,8 +34,9 @@
 - Never use the heap. The application owns input and output buffers. Do not add hidden dynamic allocation, input accumulation, or transport ownership.
 - Frame parsing and serialization must use the same frame schema. Keep transport I/O separate: the application decides how to receive and send bytes.
 - Prefer small, explicit C++ constructs and readable compile-time checks. Introduce helpers only when they clarify repeated logic. Avoid extra framing mode enums, tag hierarchies, wrappers, or speculative abstractions.
+- Name every identifier in the library, tests, and examples by the rules in [NAMING.md](NAMING.md).
 - Match the existing code style. Make design changes incrementally and discuss unresolved behavior before locking it into the API.
-- In code examples and edits, do not add cosmetic line breaks inside calls, lambda signatures, template arguments, or fold expressions. Keep an expression on one line when it is readable that way. For example, write `result = result.and_then([&](std::size_t cursor) -> std::expected<std::size_t, err::ID> {` without breaking after `and_then(`.
+- In code examples and edits, do not add cosmetic line breaks inside calls, lambda signatures, template arguments, or fold expressions. Keep an expression on one line when it is readable that way. For example, write `result = result.and_then([&](std::size_t cursor) -> std::expected<std::size_t, err::id> {` without breaking after `and_then(`.
 
 ## Boundaries
 - **Always:** Obey Domain Guardrails, run the Verification Harness before finishing, and keep changes scoped to the task.
@@ -51,10 +52,10 @@
 - Keep the implementation, tests, and `openspec/specs/` consistent. Behavior changes start as a spec delta in an OpenSpec change; the archive step merges it into `openspec/specs/`. Update `README.md` if the change affects its examples or descriptions.
 - Structural rules live in `include/polyglot/schema/check/structure.hpp` as `check::validate_structure`; constraints local to one policy or element live in its declaration. The parser receives a valid model and must not repeat those checks. Only facts that arrive on the wire are checked at runtime.
 - Do not add checks for states that the schema or control flow already excludes.
-- `Parser` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
+- `parser` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
 - Keep byte slicing and field placement in the framing layer; codecs see only value bytes.
-- The framing core does not interpret `Bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
-- The writer must use the same `Frame` schema and caller-owned storage. Its API is not decided; do not present a tentative signature as an established contract.
+- The framing core does not interpret `bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
+- The writer must use the same `frame` schema and caller-owned storage. Its API is not decided; do not present a tentative signature as an established contract.
 
 ## Header includes
 

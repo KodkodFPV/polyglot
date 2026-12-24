@@ -21,16 +21,16 @@ namespace polyglot
   namespace concepts
   {
     template<typename T>
-    concept SizePolicy = traits::is_size_policy<T>;
+    concept size_policy = traits::is_size_policy<T>;
   }
 
   // Raw bytes field
-  template<concepts::SizePolicy Policy>
-  struct Bytes : Size<Policy>
+  template<concepts::size_policy Policy>
+  struct bytes : size_policy<Policy>
   {
-    using Storage = std::span<const std::uint8_t>;
+    using storage_type = std::span<const std::uint8_t>;
 
-    std::optional<Storage> value;
+    std::optional<storage_type> value;
   };
   // ===============
 
@@ -38,7 +38,7 @@ namespace polyglot
   namespace concepts
   {
     template<typename Codec, typename Policy>
-    concept CodecFits = []
+    concept codec_fits = []
     {
       if constexpr (traits::is_size_policy_fixed<Policy>)
         return Codec::accepts_size(Policy::size);
@@ -47,33 +47,33 @@ namespace polyglot
     }();
   }
 
-  template<typename Element, concepts::SizePolicy Policy, concepts::CodecValue<Element> Codec>
-    requires concepts::CodecFits<Codec, Policy>
-  struct Value : Size<Policy>
+  template<typename Element, concepts::size_policy Policy, concepts::codec_value<Element> Codec>
+    requires concepts::codec_fits<Codec, Policy>
+  struct value : size_policy<Policy>
   {
-    using ElementT = Element;
+    using element_type = Element;
 
     Codec                  codec{};
     std::optional<Element> value;
   };
   // ===================
 
-  // Enum field
+  // Enumeration field
   namespace detail
   {
     template<std::size_t N>
-    struct Literal
+    struct literal
     {
       char data[N]{};
 
-      constexpr Literal(const char (&text)[N])
+      constexpr literal(const char (&text)[N])
       {
         std::copy_n(text, N, data);
       }
     };
 
     template<typename Entry, std::size_t N>
-    consteval bool unique_values(const std::array<Entry, N>& entries)
+    consteval bool has_unique_values(const std::array<Entry, N>& entries)
     {
       for (std::size_t i = 0; i < N; ++i)
         for (std::size_t j = i + 1; j < N; ++j)
@@ -84,7 +84,7 @@ namespace polyglot
     }
 
     template<typename SizePolicy, typename Entry, std::size_t N>
-    consteval bool unique_sequences(const std::array<Entry, N>& entries)
+    consteval bool has_unique_sequences(const std::array<Entry, N>& entries)
     {
       auto trim = [](std::span<const std::uint8_t> bytes)
       {
@@ -155,33 +155,33 @@ namespace polyglot
   namespace concepts
   {
     template<typename Case, typename Element>
-    concept CaseOf = std::same_as<Element, std::remove_cv_t<decltype(Case::value)>> && requires
+    concept case_of = std::same_as<Element, std::remove_cv_t<decltype(Case::value)>> && requires
     {
       std::span<const std::uint8_t>{Case::sequence};
     };
   }
 
   template<auto Element, auto... Bytes>
-    requires concepts::ByteSequence<Bytes...>
-  struct CaseByte
+    requires concepts::byte_sequence<Bytes...>
+  struct case_byte
   {
-    using ElementT = decltype(Element);
-    using Storage = std::array<std::uint8_t, sizeof...(Bytes)>;
+    using element_type = decltype(Element);
+    using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
 
-    static constexpr auto    value = Element;
-    static constexpr Storage sequence{Bytes...};
+    static constexpr auto         value = Element;
+    static constexpr storage_type sequence{Bytes...};
   };
 
-  template<auto Element, detail::Literal Text>
-  struct CaseStr
+  template<auto Element, detail::literal Text>
+  struct case_str
   {
-    using ElementT = decltype(Element);
-    using Storage = std::array<std::uint8_t, sizeof(Text.data) - 1>;
+    using element_type = decltype(Element);
+    using storage_type = std::array<std::uint8_t, sizeof(Text.data) - 1>;
 
-    static constexpr auto    value = Element;
-    static constexpr Storage sequence = []
+    static constexpr auto         value = Element;
+    static constexpr storage_type sequence = []
     {
-      Storage result{};
+      storage_type result{};
 
       std::copy_n(Text.data, result.size(), result.begin());
 
@@ -189,28 +189,28 @@ namespace polyglot
     }();
   };
 
-  template<typename Element, typename Policy, concepts::CaseOf<Element>... Cases>
-    requires (concepts::SizePolicy<Policy> || traits::is_size_policy_matched<Policy>) && (sizeof...(Cases) > 0)
-  struct Enum : Size<Policy>
+  template<typename Element, typename Policy, concepts::case_of<Element>... Cases>
+    requires (concepts::size_policy<Policy> || traits::is_size_policy_matched<Policy>) && (sizeof...(Cases) > 0)
+  struct enumeration : size_policy<Policy>
   {
-    using ElementT = Element;
+    using element_type = Element;
 
-    struct Entry
+    struct entry
     {
-      using Storage = std::span<const std::uint8_t>;
+      using storage_type = std::span<const std::uint8_t>;
 
       Element value;
-      Storage sequence;
+      storage_type sequence;
     };
 
-    static constexpr std::array<Entry, sizeof...(Cases)> entries{Entry{Cases::value, Cases::sequence}...};
+    static constexpr std::array<entry, sizeof...(Cases)> entries{entry{Cases::value, Cases::sequence}...};
 
     std::optional<Element> value;
 
-    static_assert(detail::unique_values(entries), "Enum: case values must be unique");
-    static_assert(detail::unique_sequences<Policy>(entries), "Enum: wire sequences must be unique");
-    static_assert(detail::sequences_fit<Policy>(entries), "Enum: sequence exceeds fixed size");
-    static_assert(detail::sequences_terminate<Policy>(entries), "Enum: sequence must not complete the terminator early");
+    static_assert(detail::has_unique_values(entries), "enumeration: case values must be unique");
+    static_assert(detail::has_unique_sequences<Policy>(entries), "enumeration: wire sequences must be unique");
+    static_assert(detail::sequences_fit<Policy>(entries), "enumeration: sequence exceeds fixed size");
+    static_assert(detail::sequences_terminate<Policy>(entries), "enumeration: sequence must not complete the terminator early");
   };
   // ==========
 }

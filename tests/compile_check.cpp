@@ -30,94 +30,94 @@
 #include <tuple>
 
 namespace size = polyglot::size;
-using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
+using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
 namespace local_schema_contract
 {
   namespace split = polyglot::split;
-  using Byte = polyglot::Bytes<size::Fixed<1>>;
-  using EmptyAllowed = polyglot::List<Byte, 0, 1, size::Fixed<1>, split::Implicit>;
-  using Single = polyglot::Tuple<size::Fixed<1>, split::Implicit, polyglot::Field<1, Byte>>;
+  using byte = polyglot::bytes<size::fixed<1>>;
+  using empty_allowed = polyglot::list<byte, 0, 1, size::fixed<1>, split::implicit>;
+  using single = polyglot::tuple<size::fixed<1>, split::implicit, polyglot::field<1, byte>>;
 
-  static_assert(EmptyAllowed{}.count == 0);
-  static_assert(EmptyAllowed::max_num == 1);
-  static_assert(std::tuple_size_v<Single::Storage> == 1);
+  static_assert(empty_allowed{}.count == 0);
+  static_assert(empty_allowed::max_num == 1);
+  static_assert(std::tuple_size_v<single::storage_type> == 1);
 
-  using Short = split::Quote<split::Sequence<0xAA>>;
-  using Long = split::Quote<split::Sequence<0xAA, 0x00>>;
-  using Other = split::Quote<split::Sequence<0xAB, 0x00>, split::Sequence<0x7D, 0x7E>>;
-  using SameEscape = split::Quote<split::Sequence<0x22>, split::Sequence<0x22>>;
+  using short_type = split::quote<split::sequence<0xAA>>;
+  using long_type = split::quote<split::sequence<0xAA, 0x00>>;
+  using other = split::quote<split::sequence<0xAB, 0x00>, split::sequence<0x7D, 0x7E>>;
+  using same_escape = split::quote<split::sequence<0x22>, split::sequence<0x22>>;
 
-  static_assert(sizeof(split::Quoted<split::Implicit, Short, Long, Other>) > 0);
-  static_assert(sizeof(split::Quoted<split::Fixed<8>, Short, Long, Other>) > 0);
-  static_assert(sizeof(split::Quoted<split::Delimited<0xAA, 0x01>, Short, Long, Other>) > 0);
-  static_assert(sizeof(split::Quoted<split::Delimited<0xAA, 0x00, 0x01>, Short, Long>) > 0);
-  static_assert(sizeof(split::Quoted<split::Delimited<0x22, 0x00>, SameEscape>) > 0);
+  static_assert(sizeof(split::quoted<split::implicit, short_type, long_type, other>) > 0);
+  static_assert(sizeof(split::quoted<split::fixed<8>, short_type, long_type, other>) > 0);
+  static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x01>, short_type, long_type, other>) > 0);
+  static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x00, 0x01>, short_type, long_type>) > 0);
+  static_assert(sizeof(split::quoted<split::delimited<0x22, 0x00>, same_escape>) > 0);
 }
 
 namespace composition_examples
 {
   namespace split = polyglot::split;
-  using I16 = polyglot::codec::bin::IntegerLE<std::int16_t>;
+  using i16 = polyglot::codec::bin::integer_le<std::int16_t>;
 
-  enum class RootID { Records };
-  enum class RecordID { Channel, Signal };
+  enum class root_id { records };
+  enum class record_id { channel, signal };
 
-  using Channel = polyglot::Field<RecordID::Channel, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
-  using Signal = polyglot::Field<RecordID::Signal, polyglot::Value<std::int16_t, size::Fixed<2>, I16>>;
-  using Record = polyglot::Tuple<size::Fixed<3>, split::Implicit, Channel, Signal>;
-  using Records = polyglot::Field<RootID::Records, polyglot::List<Record, 0, 8, size::Dynamic<1, U8>, split::Implicit>>;
-  using Packet = polyglot::Frame<Records>;
+  using channel = polyglot::field<record_id::channel, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
+  using signal = polyglot::field<record_id::signal, polyglot::value<std::int16_t, size::fixed<2>, i16>>;
+  using record = polyglot::tuple<size::fixed<3>, split::implicit, channel, signal>;
+  using records = polyglot::field<root_id::records, polyglot::list<record, 0, 8, size::dynamic<1, u8>, split::implicit>>;
+  using packet = polyglot::frame<records>;
 
-  using Rest = polyglot::Bytes<size::ToRegionEnd>;
-  using DoubleQuote = split::Quote<split::Sequence<'"'>, split::Sequence<'\\'>>;
-  using Csv = split::Quoted<split::Delimited<','>, DoubleQuote>;
-  using Items = polyglot::List<Rest, 0, 8, size::ToRegionEnd, split::Delimited<','>>;
-  using Row = polyglot::Tuple<size::Terminated<'\n'>, Csv, polyglot::Field<1, Rest>, polyglot::Field<2, Items>, polyglot::Field<3, Rest>>;
-  using Message = polyglot::Frame<polyglot::Start<'@'>, polyglot::Field<10, Row>>;
+  using rest = polyglot::bytes<size::to_region_end>;
+  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'\\'>>;
+  using csv = split::quoted<split::delimited<','>, double_quote>;
+  using items = polyglot::list<rest, 0, 8, size::to_region_end, split::delimited<','>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, rest>, polyglot::field<2, items>, polyglot::field<3, rest>>;
+  using message = polyglot::frame<polyglot::start<'@'>, polyglot::field<10, row>>;
 
-  static_assert((polyglot::check::validate_structure(std::type_identity<Packet>{}), true));
-  static_assert((polyglot::check::validate_structure(std::type_identity<Message>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<packet>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<message>{}), true));
 
-  static_assert(polyglot::traits::position_id<RootID::Records, Packet> == 0);
-  static_assert(polyglot::traits::position_id<RecordID::Signal, Record> == 1);
+  static_assert(polyglot::traits::position_id<root_id::records, packet> == 0);
+  static_assert(polyglot::traits::position_id<record_id::signal, record> == 1);
 
-  using PacketData = polyglot::FrameData<Packet>;
+  using packet_data = polyglot::frame_data<packet>;
 
   // Target access: a local ID, then a runtime repetition index, then a local ID again.
-  static_assert(std::is_same_v<decltype(std::declval<const PacketData&>().get<RootID::Records>()[2].get<RecordID::Signal>()), const std::optional<std::int16_t>&>);
-  static_assert(std::is_same_v<decltype(std::declval<const PacketData&>().get<RootID::Records>().size()), std::size_t>);
+  static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>()[2].get<record_id::signal>()), const std::optional<std::int16_t>&>);
+  static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>().size()), std::size_t>);
 }
 
 template<typename T>
-concept HasID = requires { T::id; };
+concept has_id = requires { T::id; };
 
-using SplitPolicy = polyglot::split::Implicit;
+using split_policy = polyglot::split::implicit;
 
-using NumberElement = polyglot::Value<std::uint8_t, size::Fixed<1>, U8>;
-using NumberField = polyglot::Field<1, NumberElement>;
-using NumberList = polyglot::List<NumberElement, 0, 4, size::ToRegionEnd, SplitPolicy>;
-using BytesList = polyglot::List<polyglot::Bytes<size::Fixed<1>>, 0, 3, size::ToRegionEnd, SplitPolicy>;
-using EnumElement = polyglot::Enum<int, size::Fixed<1>, polyglot::CaseByte<1, 'A'>>;
-using EnumList = polyglot::List<EnumElement, 0, 2, size::ToRegionEnd, SplitPolicy>;
-using Record = polyglot::Tuple<size::ToRegionEnd, SplitPolicy, NumberField, polyglot::Field<2, EnumElement>>;
+using number_element = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
+using number_field = polyglot::field<1, number_element>;
+using number_list = polyglot::list<number_element, 0, 4, size::to_region_end, split_policy>;
+using bytes_list = polyglot::list<polyglot::bytes<size::fixed<1>>, 0, 3, size::to_region_end, split_policy>;
+using enum_element = polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>;
+using enum_list = polyglot::list<enum_element, 0, 2, size::to_region_end, split_policy>;
+using record = polyglot::tuple<size::to_region_end, split_policy, number_field, polyglot::field<2, enum_element>>;
 
-static_assert(!HasID<NumberElement>);
-static_assert(!HasID<polyglot::Bytes<size::Fixed<1>>>);
-static_assert(!HasID<EnumElement>);
-static_assert(NumberField::id == 1);
-static_assert(!HasID<NumberList> && !HasID<BytesList> && !HasID<EnumList> && !HasID<Record>);
-static_assert(polyglot::Field<2, NumberList>::id == 2);
-static_assert(NumberList::max_num == 4 && BytesList::max_num == 3 && EnumList::max_num == 2);
-static_assert(std::is_same_v<NumberList::Storage, std::array<NumberElement, 4>>);
-static_assert(std::is_same_v<NumberList::SplitPolicyT, SplitPolicy>);
-static_assert(std::is_same_v<Record::Storage, std::tuple<NumberField, polyglot::Field<2, EnumElement>>>);
-static_assert(std::is_same_v<NumberField::ElementT, NumberList::ElementT>);
-static_assert(polyglot::traits::is_list<NumberList>);
-static_assert(!polyglot::traits::is_field<NumberElement>);
-static_assert(!polyglot::traits::is_value<NumberList>);
-static_assert(!polyglot::traits::is_field<NumberList>);
-static_assert(!polyglot::traits::is_list<NumberField>);
+static_assert(!has_id<number_element>);
+static_assert(!has_id<polyglot::bytes<size::fixed<1>>>);
+static_assert(!has_id<enum_element>);
+static_assert(number_field::id == 1);
+static_assert(!has_id<number_list> && !has_id<bytes_list> && !has_id<enum_list> && !has_id<record>);
+static_assert(polyglot::field<2, number_list>::id == 2);
+static_assert(number_list::max_num == 4 && bytes_list::max_num == 3 && enum_list::max_num == 2);
+static_assert(std::is_same_v<number_list::storage_type, std::array<number_element, 4>>);
+static_assert(std::is_same_v<number_list::split_policy_type, split_policy>);
+static_assert(std::is_same_v<record::storage_type, std::tuple<number_field, polyglot::field<2, enum_element>>>);
+static_assert(std::is_same_v<number_field::element_type, number_list::element_type>);
+static_assert(polyglot::traits::is_list<number_list>);
+static_assert(!polyglot::traits::is_field<number_element>);
+static_assert(!polyglot::traits::is_value<number_list>);
+static_assert(!polyglot::traits::is_field<number_list>);
+static_assert(!polyglot::traits::is_list<number_field>);
 
 static_assert(std::string_view{polyglot::version::str()} == POLYGLOT_PROJECT_VERSION);
 static_assert(polyglot::version::major() == POLYGLOT_PROJECT_VERSION_MAJOR);
@@ -128,30 +128,30 @@ static_assert(polyglot::version::tweak() == POLYGLOT_PROJECT_VERSION_TWEAK);
 template<typename Codec>
 consteval bool codec_contract()
 {
-  using T = typename Codec::ValueT;
-  static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<T, polyglot::err::ID>>);
-  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<T>(), std::declval<std::span<std::uint8_t>>())), std::optional<polyglot::err::ID>>);
+  using t = typename Codec::value_type;
+  static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, polyglot::err::id>>);
+  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::optional<polyglot::err::id>>);
   return true;
 }
 
-static_assert(codec_contract<polyglot::codec::bin::IntegerLE<std::int64_t>>());
-static_assert(codec_contract<polyglot::codec::bin::IntegerBE<std::uint64_t>>());
-static_assert(codec_contract<polyglot::codec::bin::FloatLE<double>>());
-static_assert(codec_contract<polyglot::codec::bin::FloatBE<float>>());
-static_assert(codec_contract<polyglot::codec::ascii::Decimal<int>>());
-static_assert(codec_contract<polyglot::codec::ascii::Hexadecimal<int>>());
-static_assert(codec_contract<polyglot::codec::ascii::Binary<std::uint8_t>>());
-static_assert(codec_contract<polyglot::codec::ascii::Float<float>>());
-static_assert(codec_contract<polyglot::codec::ascii::Text>());
+static_assert(codec_contract<polyglot::codec::bin::integer_le<std::int64_t>>());
+static_assert(codec_contract<polyglot::codec::bin::integer_be<std::uint64_t>>());
+static_assert(codec_contract<polyglot::codec::bin::float_le<double>>());
+static_assert(codec_contract<polyglot::codec::bin::float_be<float>>());
+static_assert(codec_contract<polyglot::codec::ascii::decimal<int>>());
+static_assert(codec_contract<polyglot::codec::ascii::hexadecimal<int>>());
+static_assert(codec_contract<polyglot::codec::ascii::binary<std::uint8_t>>());
+static_assert(codec_contract<polyglot::codec::ascii::floating_point<float>>());
+static_assert(codec_contract<polyglot::codec::ascii::text>());
 
-TEST_CASE("Parser deduction and FrameData contracts instantiate together")
+TEST_CASE("parser deduction and frame_data contracts instantiate together")
 {
-  using Status = polyglot::Field<9, polyglot::Enum<int, size::Fixed<2>, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<2, 'A', 'B'>>>;
-  using Frame = polyglot::Frame<polyglot::Field<7, polyglot::Bytes<size::Fixed<1>>>, polyglot::Field<8, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>, Status>;
-  using Data = polyglot::FrameData<Frame>;
+  using status = polyglot::field<9, polyglot::enumeration<int, size::fixed<2>, polyglot::case_byte<1, 'A'>, polyglot::case_byte<2, 'A', 'B'>>>;
+  using frame = polyglot::frame<polyglot::field<7, polyglot::bytes<size::fixed<1>>>, polyglot::field<8, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, status>;
+  using data_type = polyglot::frame_data<frame>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}}, [&](const Data& data) {
+  polyglot::parser parser{frame{{}, {}, {}}, [&](const data_type& data) {
     ++calls;
     CHECK(data.get<7>()->size() == 1);
     CHECK(data.get<8>().value() == 9);
@@ -161,21 +161,21 @@ TEST_CASE("Parser deduction and FrameData contracts instantiate together")
   static_assert(!std::is_copy_assignable_v<decltype(parser)>);
   static_assert(!std::is_move_constructible_v<decltype(parser)>);
   static_assert(!std::is_move_assignable_v<decltype(parser)>);
-  static_assert(std::is_same_v<decltype(parser.process({})), std::expected<std::size_t, polyglot::err::ID>>);
+  static_assert(std::is_same_v<decltype(parser.process({})), std::expected<std::size_t, polyglot::err::id>>);
   const std::array<std::uint8_t, 4> input{0xFF, 9, 'A', 'B'};
   CHECK(parser.process(input) == input.size());
   CHECK(calls == 1);
 }
 
-TEST_CASE("Matched key and Contents instantiate together")
+TEST_CASE("matched key and contents instantiate together")
 {
-  using Key = polyglot::Field<1, polyglot::Enum<int, size::Matched, polyglot::CaseStr<1, "OK">, polyglot::CaseStr<0, "">>>;
-  using Ok = polyglot::Content<polyglot::match::Equals<1, 1>>;
-  using Other = polyglot::Content<polyglot::match::Always, polyglot::Field<2, polyglot::Bytes<size::ToRegionEnd>>>;
-  using Frame = polyglot::Frame<Key, polyglot::Contents<Ok, Other>, polyglot::Stop<'!'>>;
+  using key_type = polyglot::field<1, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "OK">, polyglot::case_str<0, "">>>;
+  using ok = polyglot::content<polyglot::match::equals<1, 1>>;
+  using other = polyglot::content<polyglot::match::always, polyglot::field<2, polyglot::bytes<size::to_region_end>>>;
+  using frame = polyglot::frame<key_type, polyglot::contents<ok, other>, polyglot::stop<'!'>>;
 
   int key = -1;
-  polyglot::Parser parser{Frame{{}, {}, {}}, [&](const auto& data) { key = data.template get<1>().value(); }};
+  polyglot::parser parser{frame{{}, {}, {}}, [&](const auto& data) { key = data.template get<1>().value(); }};
   CHECK(parser.process(std::array<std::uint8_t, 3>{'O', 'K', '!'}) == 3);
   CHECK(key == 1);
   CHECK(parser.process(std::array<std::uint8_t, 2>{'A', '!'}) == 2);

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the parser decides which of the messages listed in a frame's `Contents` a received frame carries: match policies, their order, and unknown messages.
+Defines how the parser decides which of the messages listed in a frame's `contents` a received frame carries: match policies, their order, and unknown messages.
 
 ## Requirements
 

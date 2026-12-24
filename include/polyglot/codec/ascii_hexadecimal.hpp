@@ -19,33 +19,33 @@ namespace polyglot::codec::ascii
 {
   namespace hex
   {
-    enum class Prefix : std::uint8_t
+    enum class prefix : std::uint8_t
     {
-      None,
-      Lower,
-      Upper,
+      none,
+      lower,
+      upper,
     };
 
-    enum class LetterCase : std::uint8_t
+    enum class letter_case : std::uint8_t
     {
-      Lower,
-      Upper,
-      Mixed,
+      lower,
+      upper,
+      mixed,
     };
   }
 
-  template<typename T, hex::Prefix Prefix = hex::Prefix::None, hex::LetterCase LetterCase = hex::LetterCase::Upper, bool ZeroPadding = false>
-  struct Hexadecimal
+  template<typename T, hex::prefix Prefix = hex::prefix::none, hex::letter_case LetterCase = hex::letter_case::upper, bool ZeroPadding = false>
+  struct hexadecimal
   {
-    static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) <= 8, "Codec ascii::Hexadecimal: type must be a non-bool integer of at most 64 bits");
+    static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) <= 8, "Codec ascii::hexadecimal: type must be a non-bool integer of at most 64 bits");
 
-    using ValueT = T;
+    using value_type = T;
 
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
     static constexpr T max_value(std::size_t size) noexcept
     {
-      constexpr std::size_t prefix_size = Prefix == hex::Prefix::None ? 0 : 2;
+      constexpr std::size_t prefix_size = Prefix == hex::prefix::none ? 0 : 2;
       constexpr std::size_t width = 2 * sizeof(T);
 
       if (size <= prefix_size)
@@ -56,47 +56,47 @@ namespace polyglot::codec::ascii
       return digits >= width ? std::numeric_limits<T>::max() : static_cast<T>((std::uint64_t{1} << (4 * digits)) - 1);
     }
 
-    static constexpr std::optional<err::ID> is_valid(std::span<const std::uint8_t> bytes) noexcept
+    static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if (bytes.empty())
-        return err::ID::CodecInvalidFormat;
+        return err::id::codec_invalid_format;
 
       if constexpr (std::is_signed_v<T>)
         if (bytes.front() == '-')
           bytes = bytes.subspan(1);
 
       if (bytes.empty())
-        return err::ID::CodecInvalidFormat;
+        return err::id::codec_invalid_format;
 
-      if constexpr (Prefix != hex::Prefix::None)
+      if constexpr (Prefix != hex::prefix::none)
       {
-        constexpr auto prefix_letter = Prefix == hex::Prefix::Lower ? 'x' : 'X';
+        constexpr auto prefix_letter = Prefix == hex::prefix::lower ? 'x' : 'X';
         if (bytes.size() < 3 || bytes[0] != '0' || bytes[1] != prefix_letter)
-          return err::ID::CodecInvalidFormat;
+          return err::id::codec_invalid_format;
         bytes = bytes.subspan(2);
       }
 
       for (auto byte : bytes)
       {
         bool valid = byte >= '0' && byte <= '9';
-        if constexpr (LetterCase != hex::LetterCase::Upper)
+        if constexpr (LetterCase != hex::letter_case::upper)
           valid = valid || (byte >= 'a' && byte <= 'f');
-        if constexpr (LetterCase != hex::LetterCase::Lower)
+        if constexpr (LetterCase != hex::letter_case::lower)
           valid = valid || (byte >= 'A' && byte <= 'F');
         if (!valid)
-          return err::ID::CodecInvalidCharacter;
+          return err::id::codec_invalid_character;
       }
 
       return std::nullopt;
     }
 
-    constexpr std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
       if (invalid)
         return std::unexpected(*invalid);
 
-      auto convert = [](std::span<const std::uint8_t> bytes) -> std::expected<T, err::ID>
+      auto convert = [](std::span<const std::uint8_t> bytes) -> std::expected<T, err::id>
       {
         const char* first = reinterpret_cast<const char*>(bytes.data());
         const char* last = reinterpret_cast<const char*>(bytes.data() + bytes.size());
@@ -104,21 +104,21 @@ namespace polyglot::codec::ascii
 
         const auto result = std::from_chars(first, last, value, 16);
         if (result.ec == std::errc::result_out_of_range)
-          return std::unexpected(err::ID::CodecValueOutOfRange);
+          return std::unexpected(err::id::codec_value_out_of_range);
         if (result.ec != std::errc{} || result.ptr != last)
-          return std::unexpected(err::ID::CodecInvalidFormat);
+          return std::unexpected(err::id::codec_invalid_format);
 
         return value;
       };
 
-      if constexpr (Prefix == hex::Prefix::None)
+      if constexpr (Prefix == hex::prefix::none)
       {
         return convert(bytes);
       }
       else
       {
         if (bytes.size() > 19)
-          return std::unexpected(err::ID::CodecInvalidFormat);
+          return std::unexpected(err::id::codec_invalid_format);
 
         const bool negative = std::is_signed_v<T> && bytes.front() == '-';
         bytes = bytes.subspan(negative ? 3 : 2);
@@ -134,9 +134,9 @@ namespace polyglot::codec::ascii
       }
     }
 
-    constexpr std::optional<err::ID> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
-      constexpr std::size_t prefix_size = Prefix == hex::Prefix::None ? 0 : 2;
+      constexpr std::size_t prefix_size = Prefix == hex::prefix::none ? 0 : 2;
       constexpr std::size_t width = 2 * sizeof(T);
 
       auto hex_digits = [](auto number) -> std::size_t
@@ -144,13 +144,13 @@ namespace polyglot::codec::ascii
         return std::max<std::size_t>(1, (std::bit_width(number) + 3) / 4);
       };
 
-      auto convert = [&]<typename V>(V number) -> std::optional<err::ID>
+      auto convert = [&]<typename V>(V number) -> std::optional<err::id>
       {
         char* first = reinterpret_cast<char*>(bytes.data());
         char* last = reinterpret_cast<char*>(first + bytes.size());
         const auto result = std::to_chars(first, last, number, 16);
         if (result.ec != std::errc{})
-          return err::ID::CodecValueOutOfRange;
+          return err::id::codec_value_out_of_range;
 
         char* end = result.ptr;
         if constexpr (ZeroPadding)
@@ -162,7 +162,7 @@ namespace polyglot::codec::ascii
           end = first + width;
         }
 
-        if constexpr (LetterCase == hex::LetterCase::Upper)
+        if constexpr (LetterCase == hex::letter_case::upper)
         {
           for (char* p = first; p != end; ++p)
             if (*p >= 'a' && *p <= 'f')
@@ -174,27 +174,27 @@ namespace polyglot::codec::ascii
 
       auto add_prefix = [&]()
       {
-        if constexpr (Prefix != hex::Prefix::None)
+        if constexpr (Prefix != hex::prefix::none)
         {
           bytes[0] = '0';
-          bytes[1] = Prefix == hex::Prefix::Lower ? 'x' : 'X';
+          bytes[1] = Prefix == hex::prefix::lower ? 'x' : 'X';
           bytes = bytes.subspan(2);
         }
       };
 
       if constexpr (std::is_signed_v<T>)
       {
-        using U = std::make_unsigned_t<T>;
-        U absolute = static_cast<U>(value);
+        using unsigned_type = std::make_unsigned_t<T>;
+        unsigned_type absolute = static_cast<unsigned_type>(value);
         const bool negative = value < 0;
         if (negative)
-          absolute = static_cast<U>(U{} - absolute);
+          absolute = static_cast<unsigned_type>(unsigned_type{} - absolute);
 
         std::size_t required = prefix_size + (ZeroPadding ? width : hex_digits(absolute));
         if (negative)
           ++required;
         if (bytes.size() < required)
-          return err::ID::CodecValueOutOfRange;
+          return err::id::codec_value_out_of_range;
 
         if (negative)
         {
@@ -208,7 +208,7 @@ namespace polyglot::codec::ascii
       {
         const std::size_t required = prefix_size + (ZeroPadding ? width : hex_digits(value));
         if (bytes.size() < required)
-          return err::ID::CodecValueOutOfRange;
+          return err::id::codec_value_out_of_range;
 
         add_prefix();
         return convert(value);

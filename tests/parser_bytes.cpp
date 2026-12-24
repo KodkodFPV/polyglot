@@ -12,15 +12,15 @@
 #include <expected>
 
 namespace size = polyglot::size;
-using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
+using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
 TEST_CASE("parser exposes opaque value bytes for all size policies without copying")
 {
-  using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>, polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>, polyglot::Field<3, polyglot::Bytes<size::Terminated<','>>>, polyglot::Field<4, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Stop<'!'>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::to_region_end>>, polyglot::stop<'!'>>;
   const std::array<std::uint8_t, 10> input{0, 0xFF, 2, 0x80, 0, 0xFE, ',', 0, 0x81, '!'};
   const auto original = input;
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}, {}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     const std::array<std::size_t, 4> offsets{0, 3, 5, 7};
@@ -42,12 +42,12 @@ TEST_CASE("parser exposes opaque value bytes for all size policies without copyi
   CHECK(input == original);
 }
 
-TEST_CASE("parser delivers populated empty Bytes for variable size policies")
+TEST_CASE("parser delivers populated empty bytes for variable size policies")
 {
-  using Frame = polyglot::Frame<polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>, polyglot::Field<3, polyglot::Bytes<size::Terminated<','>>>, polyglot::Field<4, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Stop<'!'>>;
+  using frame = polyglot::frame<polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::to_region_end>>, polyglot::stop<'!'>>;
   const std::array<std::uint8_t, 3> input{0, ',', '!'};
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     for (std::size_t position = 0; position < 3; ++position)
@@ -66,16 +66,16 @@ TEST_CASE("parser delivers populated empty Bytes for variable size policies")
 
 TEST_CASE("parser uses the first local terminator and consumes a separate frame delimiter")
 {
-  using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Terminated<','>>>, polyglot::Delimiter<','>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::terminated<','>>>, polyglot::delimiter<','>>;
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}, {}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<1>()->size() == 1);
     CHECK(data.get<1>()->front() == 'A');
   }};
   const std::array<std::uint8_t, 5> input{'A', ',', ',', 'B', ','};
-  CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+  CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::id::frame_not_ready));
   CHECK(calls == 0);
   CHECK(parser.process(input) == 3);
   CHECK(calls == 1);
@@ -83,9 +83,9 @@ TEST_CASE("parser uses the first local terminator and consumes a separate frame 
 
 TEST_CASE("parser ends a terminated field at a match across its join")
 {
-  using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Terminated<'a', 'b', 'a'>>>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::terminated<'a', 'b', 'a'>>>>;
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<1>().has_value());

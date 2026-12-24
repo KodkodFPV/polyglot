@@ -7,12 +7,12 @@
 #include <array>
 #include <span>
 
-using polyglot::codec::bin::FloatLE;
+using polyglot::codec::bin::float_le;
 
 template<typename T, typename Bits>
 void preserves_bits(Bits pattern)
 {
-  FloatLE<T> codec;
+  float_le<T> codec;
   const T value = std::bit_cast<T>(pattern);
   std::array<std::uint8_t, sizeof(T)> bytes{};
   CHECK_FALSE(codec.encode(value, bytes).has_value());
@@ -23,18 +23,18 @@ void preserves_bits(Bits pattern)
 
 TEST_CASE("little endian float codec")
 {
-  static_assert(FloatLE<float>::accepts_size(4));
-  static_assert(!FloatLE<float>::accepts_size(8));
-  static_assert(FloatLE<double>::accepts_size(8));
-  static_assert(!FloatLE<double>::accepts_size(4));
+  static_assert(float_le<float>::accepts_size(4));
+  static_assert(!float_le<float>::accepts_size(8));
+  static_assert(float_le<double>::accepts_size(8));
+  static_assert(!float_le<double>::accepts_size(4));
 
-  FloatLE<float> float_codec;
+  float_le<float> float_codec;
   std::array<std::uint8_t, 4> float_bytes{};
   CHECK_FALSE(float_codec.encode(1.0f, float_bytes).has_value());
   CHECK((float_bytes == std::array<std::uint8_t, 4>{0x00, 0x00, 0x80, 0x3F}));
   CHECK(float_codec.decode(float_bytes) == 1.0f);
 
-  FloatLE<double> double_codec;
+  float_le<double> double_codec;
   std::array<std::uint8_t, 8> double_bytes{};
   CHECK_FALSE(double_codec.encode(1.0, double_bytes).has_value());
   CHECK((double_bytes == std::array<std::uint8_t, 8>{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F}));
@@ -54,17 +54,17 @@ TEST_CASE("little endian float codec")
     auto result = float_codec.decode(std::span<const std::uint8_t>{});
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = float_codec.decode(short_bytes);
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = float_codec.encode(1.0f, short_bytes);
-    CHECK(result == polyglot::err::ID::CodecInvalidSize);
+    CHECK(result == polyglot::err::id::codec_invalid_size);
   }
   CHECK((short_bytes == std::array<std::uint8_t, 3>{0xA5, 0xA5, 0xA5}));
   std::array<std::uint8_t, 5> long_float_bytes{};
@@ -72,31 +72,31 @@ TEST_CASE("little endian float codec")
     auto result = float_codec.decode(long_float_bytes);
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = float_codec.encode(1.0f, long_float_bytes);
-    CHECK(result == polyglot::err::ID::CodecInvalidSize);
+    CHECK(result == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = double_codec.decode(float_bytes);
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = double_codec.encode(1.0, float_bytes);
-    CHECK(result == polyglot::err::ID::CodecInvalidSize);
+    CHECK(result == polyglot::err::id::codec_invalid_size);
   }
   std::array<std::uint8_t, 9> long_double_bytes{};
   {
     auto result = double_codec.decode(long_double_bytes);
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = double_codec.encode(1.0, long_double_bytes);
-    CHECK(result == polyglot::err::ID::CodecInvalidSize);
+    CHECK(result == polyglot::err::id::codec_invalid_size);
   }
 }

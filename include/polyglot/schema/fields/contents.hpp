@@ -15,19 +15,19 @@ namespace polyglot
   namespace concepts
   {
     template<typename T>
-    concept MatchPolicy = traits::is_match_policy<T>;
+    concept match_policy = traits::is_match_policy<T>;
   }
 
   // Message content
-  template<concepts::MatchPolicy MatchPolicy, concepts::IsField... Fields>
-  struct Content
+  template<concepts::match_policy MatchPolicy, concepts::is_field... Fields>
+  struct content
   {
-    using MatchPolicyT = MatchPolicy;
-    using Storage      = std::tuple<Fields...>;
+    using match_policy_type = MatchPolicy;
+    using storage_type      = std::tuple<Fields...>;
 
-    Storage fields{};
+    storage_type fields{};
 
-    static_assert(detail::unique_ids<Fields...>(), "Content: field IDs must be unique");
+    static_assert(detail::has_unique_ids<Fields...>(), "content: field IDs must be unique");
   };
   // ===============
 
@@ -37,7 +37,7 @@ namespace polyglot
     inline constexpr bool is_content = false;
 
     template<typename MatchPolicy, typename... Fields>
-    inline constexpr bool is_content<Content<MatchPolicy, Fields...>> = true;
+    inline constexpr bool is_content<content<MatchPolicy, Fields...>> = true;
 
     template<typename First, typename... Rest>
     consteval bool all_reachable()
@@ -45,27 +45,27 @@ namespace polyglot
       if constexpr (sizeof...(Rest) == 0)
         return true;
       else
-        return (!traits::match_policy_shadows<typename First::MatchPolicyT, typename Rest::MatchPolicyT> && ...) && all_reachable<Rest...>();
+        return (!traits::match_policy_shadows<typename First::match_policy_type, typename Rest::match_policy_type> && ...) && all_reachable<Rest...>();
     }
   }
 
   namespace concepts
   {
     template<typename T>
-    concept IsContent = detail::is_content<T>;
+    concept is_content = detail::is_content<T>;
   }
 
   // Frame contents
-  template<concepts::IsContent... Messages>
+  template<concepts::is_content... Messages>
     requires (sizeof...(Messages) > 0)
-  struct Contents
+  struct contents
   {
-    using Storage = std::variant<Messages...>;
+    using storage_type = std::variant<Messages...>;
 
     // Holds an empty first message until the parser selects one.
-    Storage active{};
+    storage_type active{};
 
-    static_assert(detail::all_reachable<Messages...>(), "Contents: a message is unreachable behind an earlier one");
+    static_assert(detail::all_reachable<Messages...>(), "contents: a message is unreachable behind an earlier one");
   };
   // ==============
 }

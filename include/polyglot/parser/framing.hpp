@@ -16,29 +16,29 @@
 namespace polyglot::detail
 {
   template<auto... Bytes>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Start<Bytes...>& field)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, start<Bytes...>& field)
   {
-    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::ID::FieldInvalidStart};
+    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::id::field_invalid_start};
   }
 
   template<auto... Bytes>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Stop<Bytes...>& field)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, stop<Bytes...>& field)
   {
-    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::ID::FieldInvalidStop};
+    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::id::field_invalid_stop};
   }
 
   template<auto... Bytes>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Delimiter<Bytes...>& field)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, delimiter<Bytes...>& field)
   {
-    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::ID::FieldInvalidDelimiter};
+    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::id::field_invalid_delimiter};
   }
 
   template<std::size_t From, std::size_t To, std::size_t N, typename Codec>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Length<From, To, N, Codec>& field)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, length<From, To, N, Codec>& field)
   {
     auto decoded = field.codec.decode(bytes);
     if (!decoded || !std::in_range<std::size_t>(*decoded))
-      return err::ID::FieldInvalidLength;
+      return err::id::field_invalid_length;
 
     field.value = static_cast<std::size_t>(*decoded);
 
@@ -46,11 +46,11 @@ namespace polyglot::detail
   }
 
   template<typename Element, std::size_t Size, std::size_t From, std::size_t To, typename Codec, auto Calculate>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Checksum<Element, Size, From, To, Codec, Calculate>& field)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, checksum<Element, Size, From, To, Codec, Calculate>& field)
   {
     auto decoded = field.codec.decode(bytes);
     if (!decoded)
-      return err::ID::ChecksumInvalid;
+      return err::id::checksum_invalid;
 
     field.value = *decoded;
 

@@ -13,13 +13,13 @@
 namespace polyglot::split
 {
   // Implicit split policy
-  struct Implicit {};
+  struct implicit {};
   // =====================
 
   // Fixed split policy
   template<std::size_t N>
     requires (N > 0)
-  struct Fixed
+  struct fixed
   {
     static constexpr std::size_t size = N;
   };
@@ -27,8 +27,8 @@ namespace polyglot::split
 
   // Delimited split policy
   template<auto... Bytes>
-    requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
-  struct Delimited
+    requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
+  struct delimited
   {
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
   };
@@ -36,12 +36,12 @@ namespace polyglot::split
 
   // Quoted split policy
   template<auto... Bytes>
-    requires concepts::ByteSequence<Bytes...>
-  struct Sequence
+    requires concepts::byte_sequence<Bytes...>
+  struct sequence
   {
-    using Storage = std::array<std::uint8_t, sizeof...(Bytes)>;
+    using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
 
-    static constexpr Storage sequence{Bytes...};
+    static constexpr storage_type value{Bytes...};
   };
 
   namespace detail
@@ -50,22 +50,22 @@ namespace polyglot::split
     inline constexpr bool is_sequence = false;
 
     template<auto... Bytes>
-    inline constexpr bool is_sequence<Sequence<Bytes...>> = true;
+    inline constexpr bool is_sequence<sequence<Bytes...>> = true;
   }
 
-  template<typename Marker, typename Escape = Sequence<>>
+  template<typename Marker, typename Escape = sequence<>>
     requires detail::is_sequence<Marker> && detail::is_sequence<Escape>
-  struct Quote
+  struct quote
   {
-    using MarkerT = Marker;
-    using EscapeT = Escape;
+    using marker_type = Marker;
+    using escape_type = Escape;
     template<std::size_t N>
-    using Storage = std::array<std::uint8_t, N>;
+    using storage_type = std::array<std::uint8_t, N>;
 
-    static constexpr Storage<Marker::sequence.size()> marker = Marker::sequence;
-    static constexpr Storage<Escape::sequence.size()> escape = Escape::sequence;
+    static constexpr storage_type<Marker::value.size()> marker = Marker::value;
+    static constexpr storage_type<Escape::value.size()> escape = Escape::value;
 
-    static_assert(!Marker::sequence.empty(), "Quote: marker must not be empty");
+    static_assert(!Marker::value.empty(), "quote: marker must not be empty");
   };
 
   namespace detail
@@ -74,22 +74,22 @@ namespace polyglot::split
     inline constexpr bool is_base_split = false;
 
     template<>
-    inline constexpr bool is_base_split<Implicit> = true;
+    inline constexpr bool is_base_split<implicit> = true;
 
     template<std::size_t N>
-    inline constexpr bool is_base_split<Fixed<N>> = true;
+    inline constexpr bool is_base_split<fixed<N>> = true;
 
     template<auto... Bytes>
-    inline constexpr bool is_base_split<Delimited<Bytes...>> = true;
+    inline constexpr bool is_base_split<delimited<Bytes...>> = true;
 
     template<typename T>
     inline constexpr bool is_quote = false;
 
     template<typename Marker, typename Escape>
-    inline constexpr bool is_quote<Quote<Marker, Escape>> = true;
+    inline constexpr bool is_quote<quote<Marker, Escape>> = true;
 
     template<typename... Quotes>
-    consteval bool unique_markers()
+    consteval bool has_unique_markers()
     {
       constexpr std::array<std::span<const std::uint8_t>, sizeof...(Quotes)> markers{Quotes::marker...};
 
@@ -113,17 +113,17 @@ namespace polyglot::split
 
   template<typename SplitPolicy, typename... Quotes>
     requires (sizeof...(Quotes) > 0) && detail::is_base_split<SplitPolicy> && (detail::is_quote<Quotes> && ...)
-  struct Quoted
+  struct quoted
   {
-    using SplitPolicyT = SplitPolicy;
-    using Storage = std::tuple<Quotes...>;
+    using split_policy_type = SplitPolicy;
+    using storage_type = std::tuple<Quotes...>;
 
     [[no_unique_address]] SplitPolicy split_policy{};
 
-    Storage quotes{};
+    storage_type quotes{};
 
-    static_assert(detail::unique_markers<Quotes...>(),                              "Quoted: marker sequences must be unique");
-    static_assert(detail::separator_differs_from_markers<SplitPolicy, Quotes...>(), "Quoted: separator must differ from every opening marker");
+    static_assert(detail::has_unique_markers<Quotes...>(),                          "quoted: marker sequences must be unique");
+    static_assert(detail::separator_differs_from_markers<SplitPolicy, Quotes...>(), "quoted: separator must differ from every opening marker");
   };
   // ===================
 }

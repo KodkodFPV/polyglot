@@ -15,15 +15,15 @@
 namespace polyglot::codec::bin
 {
   template<typename T>
-  struct IntegerBE
+  struct integer_be
   {
     static_assert(std::is_same_v<T, std::uint8_t>  || std::is_same_v<T, std::int8_t>  ||
                   std::is_same_v<T, std::uint16_t> || std::is_same_v<T, std::int16_t> ||
                   std::is_same_v<T, std::uint32_t> || std::is_same_v<T, std::int32_t> ||
                   std::is_same_v<T, std::uint64_t> || std::is_same_v<T, std::int64_t>,
-                  "Codec bin::IntegerBE: type must be an 8, 16, 32, or 64-bit integer");
+                  "Codec bin::integer_be: type must be an 8, 16, 32, or 64-bit integer");
 
-    using ValueT = T;
+    using value_type = T;
 
     static constexpr bool accepts_size(std::size_t size) noexcept
     {
@@ -35,23 +35,23 @@ namespace polyglot::codec::bin
       return static_cast<T>(std::numeric_limits<T>::max() >> (8 * (sizeof(T) - size)));
     }
 
-    constexpr std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(err::ID::CodecInvalidSize);
+        return std::unexpected(err::id::codec_invalid_size);
 
-      using U = std::make_unsigned_t<T>;
-      U bits{};
+      using unsigned_type = std::make_unsigned_t<T>;
+      unsigned_type bits{};
 
       for (auto byte : bytes)
-        bits = static_cast<U>((bits << 8) | byte);
+        bits = static_cast<unsigned_type>((bits << 8) | byte);
 
       if constexpr (std::is_signed_v<T>)
       {
         if (bytes.front() & 0x80)
         {
           for (std::size_t i = bytes.size(); i < sizeof(T); ++i)
-            bits |= static_cast<U>(0xFF) << (i * 8);
+            bits |= static_cast<unsigned_type>(0xFF) << (i * 8);
         }
 
         return std::bit_cast<T>(bits);
@@ -60,10 +60,10 @@ namespace polyglot::codec::bin
         return static_cast<T>(bits);
     }
 
-    constexpr std::optional<err::ID> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return err::ID::CodecInvalidSize;
+        return err::id::codec_invalid_size;
 
       if (bytes.size() < sizeof(T))
       {
@@ -72,14 +72,14 @@ namespace polyglot::codec::bin
         {
           const auto limit = std::int64_t{1} << (bit_count - 1);
           if (static_cast<std::int64_t>(value) < -limit || static_cast<std::int64_t>(value) >= limit)
-            return err::ID::CodecValueOutOfRange;
+            return err::id::codec_value_out_of_range;
         }
         else if (static_cast<std::uint64_t>(value) >= (std::uint64_t{1} << bit_count))
-          return err::ID::CodecValueOutOfRange;
+          return err::id::codec_value_out_of_range;
       }
 
-      using U = std::make_unsigned_t<T>;
-      const auto bits = std::bit_cast<U>(value);
+      using unsigned_type = std::make_unsigned_t<T>;
+      const auto bits = std::bit_cast<unsigned_type>(value);
 
       for (std::size_t i = 0; i < bytes.size(); ++i)
         bytes[i] = static_cast<std::uint8_t>(bits >> ((bytes.size() - i - 1) * 8));

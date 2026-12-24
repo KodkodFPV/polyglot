@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the content of a `Tuple` or `List` is divided into positions, how enclosures protect element bytes, and how omitted positions and counts are treated.
+Defines how the content of a `tuple` or `list` is divided into positions, how enclosures protect element bytes, and how omitted positions and counts are treated.
 
 ## Requirements
 

@@ -16,11 +16,11 @@
 namespace polyglot::codec::ascii
 {
   template<typename T>
-  struct Decimal
+  struct decimal
   {
-    static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) <= 8, "Codec ascii::Decimal: type must be a non-bool integer of at most 64 bits");
+    static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) <= 8, "Codec ascii::decimal: type must be a non-bool integer of at most 64 bits");
 
-    using ValueT = T;
+    using value_type = T;
 
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
@@ -35,10 +35,10 @@ namespace polyglot::codec::ascii
       return value;
     }
 
-    static constexpr std::optional<err::ID> is_valid(std::span<const std::uint8_t> bytes)
+    static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes)
     {
       if (bytes.empty())
-        return err::ID::CodecInvalidFormat;
+        return err::id::codec_invalid_format;
 
       if constexpr (std::is_signed_v<T>)
       {
@@ -46,7 +46,7 @@ namespace polyglot::codec::ascii
           bytes = bytes.subspan(1);
 
         if (bytes.empty() || bytes.front() == 0x00)
-          return err::ID::CodecInvalidFormat;
+          return err::id::codec_invalid_format;
       }
 
       bool has_digit = false;
@@ -57,7 +57,7 @@ namespace polyglot::codec::ascii
         if (byte == 0x00)
           padding = true;
         else if (padding || byte < '0' || byte > '9')
-          return err::ID::CodecInvalidCharacter;
+          return err::id::codec_invalid_character;
         else
           has_digit = true;
       }
@@ -65,10 +65,10 @@ namespace polyglot::codec::ascii
       if (has_digit)
         return std::nullopt;
 
-      return err::ID::CodecInvalidFormat;
+      return err::id::codec_invalid_format;
     }
 
-    constexpr std::expected<T, err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
       if (invalid)
@@ -82,23 +82,23 @@ namespace polyglot::codec::ascii
 
       const auto result = std::from_chars(first, last, value, 10);
       if (result.ec == std::errc::invalid_argument || result.ptr != last)
-        return std::unexpected(err::ID::CodecInvalidFormat);
+        return std::unexpected(err::id::codec_invalid_format);
       if (result.ec == std::errc::result_out_of_range)
-        return std::unexpected(err::ID::CodecValueOutOfRange);
+        return std::unexpected(err::id::codec_value_out_of_range);
 
       return value;
     }
 
-    constexpr std::optional<err::ID> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (bytes.empty())
-        return err::ID::CodecInvalidFormat;
+        return err::id::codec_invalid_format;
 
       char* first = reinterpret_cast<char*>(bytes.data());
       char* last = reinterpret_cast<char*>(first + bytes.size());
       const auto result = std::to_chars(first, last, value, 10);
       if (result.ec == std::errc::value_too_large)
-        return err::ID::CodecValueOutOfRange;
+        return err::id::codec_value_out_of_range;
 
       const std::size_t written = static_cast<std::size_t>(result.ptr - first);
       for (std::size_t i = written; i < bytes.size(); ++i)

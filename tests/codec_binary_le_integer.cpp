@@ -9,12 +9,12 @@
 #include <array>
 #include <span>
 
-using polyglot::codec::bin::IntegerLE;
+using polyglot::codec::bin::integer_le;
 
 template<typename T>
 void full_width_round_trip()
 {
-  IntegerLE<T> codec;
+  integer_le<T> codec;
   CHECK(!codec.accepts_size(0));
   CHECK(codec.accepts_size(1));
   CHECK(codec.accepts_size(sizeof(T)));
@@ -41,7 +41,7 @@ TEST_CASE("little endian integer codec")
   full_width_round_trip<std::uint64_t>();
   full_width_round_trip<std::int64_t>();
 
-  IntegerLE<std::uint32_t> unsigned32;
+  integer_le<std::uint32_t> unsigned32;
   std::array<std::uint8_t, 4> bytes{};
   CHECK_FALSE(unsigned32.encode(0x12345678, bytes).has_value());
   CHECK((bytes == std::array<std::uint8_t, 4>{0x78, 0x56, 0x34, 0x12}));
@@ -53,11 +53,11 @@ TEST_CASE("little endian integer codec")
   CHECK(narrow[0] == 0xFF);
   {
     auto result = unsigned32.encode(256, narrow);
-    CHECK(result == polyglot::err::ID::CodecValueOutOfRange);
+    CHECK(result == polyglot::err::id::codec_value_out_of_range);
   }
   CHECK(narrow[0] == 0xFF);
 
-  IntegerLE<std::int64_t> signed64;
+  integer_le<std::int64_t> signed64;
   std::array<std::uint8_t, 1> signed_byte{0x80};
   CHECK(signed64.decode(signed_byte) == -128);
   signed_byte[0] = 0xFF;
@@ -68,18 +68,18 @@ TEST_CASE("little endian integer codec")
   CHECK(signed_byte[0] == 0x7F);
   {
     auto result = signed64.encode(-129, signed_byte);
-    CHECK(result == polyglot::err::ID::CodecValueOutOfRange);
+    CHECK(result == polyglot::err::id::codec_value_out_of_range);
   }
   {
     auto result = signed64.encode(128, signed_byte);
-    CHECK(result == polyglot::err::ID::CodecValueOutOfRange);
+    CHECK(result == polyglot::err::id::codec_value_out_of_range);
   }
   CHECK(signed_byte[0] == 0x7F);
 
   const std::array<std::uint8_t, 2> negative_two_bytes{0x00, 0x80};
   CHECK(signed64.decode(negative_two_bytes) == -32768);
 
-  IntegerLE<std::uint64_t> unsigned64;
+  integer_le<std::uint64_t> unsigned64;
   for (std::size_t width = 1; width <= 8; ++width)
   {
     std::array<std::uint8_t, 8> wire{};
@@ -90,7 +90,7 @@ TEST_CASE("little endian integer codec")
     if (width < 8)
     {
       auto overflow = unsigned64.encode(unsigned_max + 1, bytes_for_width);
-      CHECK(overflow == polyglot::err::ID::CodecValueOutOfRange);
+      CHECK(overflow == polyglot::err::id::codec_value_out_of_range);
     }
 
     const auto signed_limit = std::uint64_t{1} << (width * 8 - 1);
@@ -103,9 +103,9 @@ TEST_CASE("little endian integer codec")
     if (width < 8)
     {
       auto underflow = signed64.encode(signed_min - 1, bytes_for_width);
-      CHECK(underflow == polyglot::err::ID::CodecValueOutOfRange);
+      CHECK(underflow == polyglot::err::id::codec_value_out_of_range);
       auto overflow = signed64.encode(signed_max + 1, bytes_for_width);
-      CHECK(overflow == polyglot::err::ID::CodecValueOutOfRange);
+      CHECK(overflow == polyglot::err::id::codec_value_out_of_range);
     }
   }
 
@@ -114,29 +114,29 @@ TEST_CASE("little endian integer codec")
     auto result = unsigned32.decode(std::span<const std::uint8_t>{});
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = unsigned32.decode(oversized);
     CHECK_FALSE(result.has_value());
     if (!result)
-      CHECK(result.error() == polyglot::err::ID::CodecInvalidSize);
+      CHECK(result.error() == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = unsigned32.encode(1, std::span<std::uint8_t>{});
-    CHECK(result == polyglot::err::ID::CodecInvalidSize);
+    CHECK(result == polyglot::err::id::codec_invalid_size);
   }
   {
     auto result = unsigned32.encode(1, oversized);
-    CHECK(result == polyglot::err::ID::CodecInvalidSize);
+    CHECK(result == polyglot::err::id::codec_invalid_size);
   }
 }
 
 TEST_CASE("little endian integers state their largest value for every width")
 {
-  STATIC_REQUIRE(IntegerLE<std::uint8_t>::max_value(1) == 0xFF);
-  STATIC_REQUIRE(IntegerLE<std::uint32_t>::max_value(1) == 0xFF);
-  STATIC_REQUIRE(IntegerLE<std::uint32_t>::max_value(3) == 0xFFFFFF);
-  STATIC_REQUIRE(IntegerLE<std::uint32_t>::max_value(4) == 0xFFFFFFFF);
-  STATIC_REQUIRE(IntegerLE<std::int32_t>::max_value(2) == 0x7FFF);
+  STATIC_REQUIRE(integer_le<std::uint8_t>::max_value(1) == 0xFF);
+  STATIC_REQUIRE(integer_le<std::uint32_t>::max_value(1) == 0xFF);
+  STATIC_REQUIRE(integer_le<std::uint32_t>::max_value(3) == 0xFFFFFF);
+  STATIC_REQUIRE(integer_le<std::uint32_t>::max_value(4) == 0xFFFFFFFF);
+  STATIC_REQUIRE(integer_le<std::int32_t>::max_value(2) == 0x7FFF);
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how an `Enum` element maps a finite set of preset byte sequences to typed values, without a codec.
+Defines how an `enumeration` element maps a finite set of preset byte sequences to typed values, without a codec.
 
 ## Requirements
 

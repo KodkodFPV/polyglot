@@ -24,29 +24,29 @@
 namespace polyglot::detail
 {
   // The value bytes of one element together with the wire extent that carried them.
-  struct Extent
+  struct extent
   {
-    using ByteView = std::span<const std::uint8_t>;
+    using byte_view = std::span<const std::uint8_t>;
 
-    ByteView    bytes{};
+    byte_view   bytes{};
     std::size_t consumed = 0;
   };
 
-  using ExtentResult = std::expected<Extent, err::ID>;
+  using extent_result = std::expected<extent, err::id>;
 
   // Size policies
   template<std::size_t N>
-  ExtentResult content(Region region, const Size<size::Fixed<N>>&)
+  extent_result find_extent(region region, const size_policy<size::fixed<N>>&)
   {
     auto bytes = region.take(N);
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return Extent{*bytes, N};
+    return extent{*bytes, N};
   }
 
   template<std::size_t N, typename Codec>
-  ExtentResult content(Region region, const Size<size::Dynamic<N, Codec>>& element)
+  extent_result find_extent(region region, const size_policy<size::dynamic<N, Codec>>& element)
   {
     auto prefix = region.take(N);
     if (!prefix)
@@ -54,47 +54,47 @@ namespace polyglot::detail
 
     auto decoded = element.policy_size.codec.decode(*prefix);
     if (!decoded || !std::in_range<std::size_t>(*decoded))
-      return std::unexpected(err::ID::FieldInvalidLength);
+      return std::unexpected(err::id::field_invalid_length);
 
     const auto value_size = static_cast<std::size_t>(*decoded);
     if (value_size > std::numeric_limits<std::size_t>::max() - N)
-      return std::unexpected(err::ID::FieldInvalidLength);
+      return std::unexpected(err::id::field_invalid_length);
 
     auto bytes = region.take(N + value_size);
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return Extent{bytes->subspan(N), N + value_size};
+    return extent{bytes->subspan(N), N + value_size};
   }
 
   template<auto... Bytes>
-  ExtentResult content(Region region, const Size<size::Terminated<Bytes...>>& element)
+  extent_result find_extent(region region, const size_policy<size::terminated<Bytes...>>& element)
   {
-    constexpr std::size_t terminator = size::Terminated<Bytes...>::terminator_size;
+    constexpr std::size_t terminator = size::terminated<Bytes...>::terminator_size;
 
     if (terminator > region.end)
       return std::unexpected(region.overflow);
 
     const auto found = std::ranges::search(region.available, element.policy_size.terminator_sequence);
     if (found.empty())
-      return std::unexpected(region.available.size() < region.end ? err::ID::FrameNotReady : err::ID::FieldInvalidTerminator);
+      return std::unexpected(region.available.size() < region.end ? err::id::frame_not_ready : err::id::field_invalid_terminator);
 
     const auto value_size = static_cast<std::size_t>(found.begin() - region.available.begin());
 
-    return Extent{region.available.first(value_size), value_size + terminator};
+    return extent{region.available.first(value_size), value_size + terminator};
   }
 
-  inline ExtentResult content(Region region, const Size<size::ToRegionEnd>&)
+  inline extent_result find_extent(region region, const size_policy<size::to_region_end>&)
   {
     auto bytes = region.take(region.end);
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return Extent{*bytes, region.end};
+    return extent{*bytes, region.end};
   }
 
   template<typename T, typename... Cases>
-  ExtentResult content(Region region, const Enum<T, size::Matched, Cases...>& element)
+  extent_result find_extent(region region, const enumeration<T, size::matched, Cases...>& element)
   {
     std::optional<std::size_t> longest;
 
@@ -108,21 +108,21 @@ namespace polyglot::detail
 
       // The case agrees with every received byte and needs more of them, so it is longer than any complete one.
       if (arrived < size)
-        return std::unexpected(err::ID::FrameNotReady);
+        return std::unexpected(err::id::frame_not_ready);
 
       longest = std::max(longest.value_or(0), size);
     }
 
     if (!longest)
-      return std::unexpected(err::ID::FieldInvalidEnum);
+      return std::unexpected(err::id::field_invalid_enum);
 
-    return Extent{region.available.first(*longest), *longest};
+    return extent{region.available.first(*longest), *longest};
   }
   // =============
 
   // Elements
   template<typename Policy>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Bytes<Policy>& element)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, polyglot::bytes<Policy>& element)
   {
     element.value = bytes;
 
@@ -130,7 +130,7 @@ namespace polyglot::detail
   }
 
   template<typename T, typename Policy, typename Codec>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Value<T, Policy, Codec>& element)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, value<T, Policy, Codec>& element)
   {
     auto decoded = element.codec.decode(bytes);
     if (!decoded)
@@ -142,7 +142,7 @@ namespace polyglot::detail
   }
 
   template<typename T, typename Policy, typename... Cases>
-  std::optional<err::ID> parse_content(std::span<const std::uint8_t> bytes, Enum<T, Policy, Cases...>& element)
+  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, enumeration<T, Policy, Cases...>& element)
   {
     for (const auto& entry : element.entries)
     {
@@ -162,7 +162,7 @@ namespace polyglot::detail
       return std::nullopt;
     }
 
-    return err::ID::FieldInvalidEnum;
+    return err::id::field_invalid_enum;
   }
   // ========
 

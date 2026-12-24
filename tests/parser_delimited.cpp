@@ -17,15 +17,15 @@ namespace split = polyglot::split;
 
 namespace
 {
-  using Rest = polyglot::Bytes<size::ToRegionEnd>;
-  using Row = polyglot::Tuple<size::Terminated<'\n'>, split::Delimited<','>, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>, polyglot::Field<3, Rest>>;
-  using RowFrame = polyglot::Frame<polyglot::Field<10, Row>>;
+  using rest = polyglot::bytes<size::to_region_end>;
+  using row_type = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, rest>, polyglot::field<2, rest>, polyglot::field<3, rest>>;
+  using row_frame = polyglot::frame<polyglot::field<10, row_type>>;
 }
 
-TEST_CASE("parser Delimited splits a terminated row into positions")
+TEST_CASE("parser delimited splits a terminated row into positions")
 {
   std::size_t calls = 0;
-  polyglot::Parser parser{RowFrame{{}}, [&](const polyglot::FrameData<RowFrame>& data)
+  polyglot::parser parser{row_frame{{}}, [&](const polyglot::frame_data<row_frame>& data)
   {
     ++calls;
 
@@ -43,10 +43,10 @@ TEST_CASE("parser Delimited splits a terminated row into positions")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Delimited omits unquoted empty positions")
+TEST_CASE("parser delimited omits unquoted empty positions")
 {
   std::size_t calls = 0;
-  polyglot::Parser parser{RowFrame{{}}, [&](const polyglot::FrameData<RowFrame>& data)
+  polyglot::parser parser{row_frame{{}}, [&](const polyglot::frame_data<row_frame>& data)
   {
     ++calls;
 
@@ -72,24 +72,24 @@ TEST_CASE("parser Delimited omits unquoted empty positions")
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser Delimited requires the declared tuple position count")
+TEST_CASE("parser delimited requires the declared tuple position count")
 {
-  polyglot::Parser parser{RowFrame{{}}, [](const auto&) { FAIL("a wrong position count must not deliver a frame"); }};
+  polyglot::parser parser{row_frame{{}}, [](const auto&) { FAIL("a wrong position count must not deliver a frame"); }};
 
-  CHECK(parser.process(ascii_bytes("12,34\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
-  CHECK(parser.process(ascii_bytes("12,34,56,78\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
+  CHECK(parser.process(ascii_bytes("12,34\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(parser.process(ascii_bytes("12,34,56,78\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
   // Empty content has zero positions, which cannot satisfy three declared members.
-  CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
+  CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
 }
 
-TEST_CASE("parser Delimited counts list positions including omitted ones")
+TEST_CASE("parser delimited counts list positions including omitted ones")
 {
-  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
   std::size_t count = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -118,33 +118,33 @@ TEST_CASE("parser Delimited counts list positions including omitted ones")
   CHECK(count == 0);
   CHECK(calls == 3);
 
-  CHECK(parser.process(ascii_bytes("a,b,c,d,e\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
+  CHECK(parser.process(ascii_bytes("a,b,c,d,e\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
   CHECK(calls == 3);
 }
 
-TEST_CASE("parser Delimited requires each present child to consume its slot")
+TEST_CASE("parser delimited requires each present child to consume its slot")
 {
-  using Items = polyglot::List<polyglot::Bytes<size::Fixed<2>>, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  using items_type = polyglot::list<polyglot::bytes<size::fixed<2>>, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data) { ++calls; CHECK(data.get<10>().size() == 2); }};
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data) { ++calls; CHECK(data.get<10>().size() == 2); }};
 
   CHECK(parser.process(ascii_bytes("ab,cd\n")) == 6);
   CHECK(calls == 1);
 
   // Three slot bytes leave one byte unused after a two-byte child.
-  CHECK(parser.process(ascii_bytes("abc,de\n")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(ascii_bytes("abc,de\n")) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Delimited consumes a complete multi-byte separator")
+TEST_CASE("parser delimited consumes a complete multi-byte separator")
 {
-  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, split::Delimited<'-', '>'>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::delimited<'-', '>'>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -158,14 +158,14 @@ TEST_CASE("parser Delimited consumes a complete multi-byte separator")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Delimited clears an omitted nested container")
+TEST_CASE("parser delimited clears an omitted nested container")
 {
-  using Inner = polyglot::List<Rest, 1, 4, size::ToRegionEnd, split::Delimited<';'>>;
-  using Outer = polyglot::Tuple<size::Terminated<'\n'>, split::Delimited<','>, polyglot::Field<1, Rest>, polyglot::Field<2, Inner>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Outer>>;
+  using inner_type = polyglot::list<rest, 1, 4, size::to_region_end, split::delimited<';'>>;
+  using outer = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, rest>, polyglot::field<2, inner_type>>;
+  using frame = polyglot::frame<polyglot::field<10, outer>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -179,24 +179,24 @@ TEST_CASE("parser Delimited clears an omitted nested container")
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser Delimited tuple with one position rejects empty content")
+TEST_CASE("parser delimited tuple with one position rejects empty content")
 {
-  using Single = polyglot::Tuple<size::Terminated<'\n'>, split::Delimited<','>, polyglot::Field<1, Rest>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Single>>;
-  polyglot::Parser parser{Frame{{}}, [](const auto&) {}};
+  using single = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, rest>>;
+  using frame = polyglot::frame<polyglot::field<10, single>>;
+  polyglot::parser parser{frame{{}}, [](const auto&) {}};
 
   CHECK(parser.process(ascii_bytes("12\n")) == 3);
-  CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
+  CHECK(parser.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
 }
 
-TEST_CASE("parser Delimited splits before a child reads its own prefix")
+TEST_CASE("parser delimited splits before a child reads its own prefix")
 {
-  using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
-  using Items = polyglot::List<polyglot::Bytes<size::Dynamic<1, U8>>, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
+  using items_type = polyglot::list<polyglot::bytes<size::dynamic<1, u8>>, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 1);
@@ -207,19 +207,19 @@ TEST_CASE("parser Delimited splits before a child reads its own prefix")
   CHECK(calls == 1);
 
   // The prefix covers one byte, so the slot keeps an unused one.
-  CHECK(parser.process(ascii_bytes("\x01" "AB\n")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(ascii_bytes("\x01" "AB\n")) == std::unexpected(polyglot::err::id::field_invalid_size));
   // The prefix covers the comma, but the comma still ends the slot.
-  CHECK(parser.process(ascii_bytes("\x03" "A,B\n")) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(ascii_bytes("\x03" "A,B\n")) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Delimited counts a lone separator as two omitted positions")
+TEST_CASE("parser delimited counts a lone separator as two omitted positions")
 {
-  using Items = polyglot::List<Rest, 0, 4, size::Terminated<'\n'>, split::Delimited<','>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Items>>;
+  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
