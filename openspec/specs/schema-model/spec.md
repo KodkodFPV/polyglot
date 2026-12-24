@@ -7,15 +7,15 @@ Defines how a frame is described at compile time: its fields, elements, local na
 ## Requirements
 
 ### Requirement: Frame field order
-`Frame<Fields...>` SHALL describe its top-level fields in wire order. It MUST contain at least one member, and every member MUST be a `Field<ID, Element>`, `Contents`, or a framing field: `Start`, `Stop`, `Delimiter`, `Length`, or `Checksum`.
+`frame<Fields...>` SHALL describe its top-level fields in wire order. It MUST contain at least one member, and every member MUST be a `field<Id, Element>`, `contents`, or a framing field: `start`, `stop`, `delimiter`, `length`, or `checksum`.
 
 #### Scenario: Fields follow the wire
-- **GIVEN** a frame with `Start<2>`, two bytes of `Bytes`, a one-byte `Value`, and `Stop<3>`
+- **GIVEN** a frame with `start<2>`, two bytes of `bytes`, a one-byte `value`, and `stop<3>`
 - **WHEN** the parser receives `02 41 42 09 03`
-- **THEN** `Bytes` holds `41 42` and the value is 9
+- **THEN** `bytes` holds `41 42` and the value is 9
 
 #### Scenario: [compile-check] Framing fields alone
-- **WHEN** a frame contains only a `Start` field
+- **WHEN** a frame contains only a `start` field
 - **THEN** the schema is valid
 
 #### Scenario: Empty frame
@@ -23,34 +23,34 @@ Defines how a frame is described at compile time: its fields, elements, local na
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Unwrapped element
-- **WHEN** a frame contains `Bytes<size::Fixed<1>>` without a `Field` around it
+- **WHEN** a frame contains `bytes<size::fixed<1>>` without a `field` around it
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Message outside contents
-- **WHEN** a frame contains a `Content` without `Contents` around it
+- **WHEN** a frame contains a `content` without `contents` around it
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Field naming
-`Field<ID, Element>` SHALL give an element a local name. It MUST NOT add wire bytes or parsing behavior of its own.
+`field<Id, Element>` SHALL give an element a local name. It MUST NOT add wire bytes or parsing behavior of its own.
 
 #### Scenario: Named element has the wire size of the element
-- **GIVEN** a frame whose only member is `Field<1, Bytes<size::Fixed<1>>>`
+- **GIVEN** a frame whose only member is `field<1, bytes<size::fixed<1>>>`
 - **WHEN** the parser receives one byte
 - **THEN** it consumes that byte and delivers the frame
 
 ### Requirement: Element kinds
-The schema SHALL offer five element kinds: opaque `Bytes`, codec-decoded `Value`, preset `Enum`, heterogeneous `Tuple`, and repeated `List`. Every element MUST declare a size policy, and `Tuple` and `List` MUST also declare a split policy. There is no default policy.
+The schema SHALL offer five element kinds: opaque `bytes`, codec-decoded `value`, preset `enumeration`, heterogeneous `tuple`, and repeated `list`. Every element MUST declare a size policy, and `tuple` and `list` MUST also declare a split policy. There is no default policy.
 
 #### Scenario: Bytes without a size policy
-- **WHEN** a field uses `Bytes<>`
+- **WHEN** a field uses `bytes<>`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: [compile-check] Framing field as an element
-- **WHEN** a `Field` wraps a `Stop` marker
+- **WHEN** a `field` wraps a `stop` marker
 - **THEN** the declaration is rejected
 
 ### Requirement: Container composition
-Containers SHALL nest to any depth. A `Tuple` MUST have at least one member, and its members MUST be `Field` descriptions. A `List` repeats one unwrapped element, so its repetitions have no IDs.
+Containers SHALL nest to any depth. A `tuple` MUST have at least one member, and its members MUST be `field` descriptions. A `list` repeats one unwrapped element, so its repetitions have no IDs.
 
 #### Scenario: Nested tuples
 - **GIVEN** a tuple that holds a two-byte tuple followed by a one-byte value
@@ -62,11 +62,11 @@ Containers SHALL nest to any depth. A `Tuple` MUST have at least one member, and
 - **THEN** the declaration is rejected at compile time
 
 #### Scenario: [compile-check] Named list element
-- **WHEN** a list repeats a `Field`
+- **WHEN** a list repeats a `field`
 - **THEN** the declaration is rejected
 
 ### Requirement: Local field IDs
-IDs SHALL be unique among the immediate `Field` members of one `Frame`, `Tuple`, or `Content`, whatever their element kinds. A `Content` MUST NOT reuse an ID of its `Frame`, because both are read through one scope. Other separate scopes, including two `Content`s, MAY reuse an ID, and IDs of different types never collide.
+IDs SHALL be unique among the immediate `field` members of one `frame`, `tuple`, or `content`, whatever their element kinds. A `content` MUST NOT reuse an ID of its `frame`, because both are read through one scope. Other separate scopes, including two `content`s, MAY reuse an ID, and IDs of different types never collide.
 
 #### Scenario: Duplicate ID in a frame
 - **WHEN** two members of one frame use the ID 1
@@ -77,7 +77,7 @@ IDs SHALL be unique among the immediate `Field` members of one `Frame`, `Tuple`,
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Duplicate ID in a message
-- **WHEN** two members of one `Content` use the ID 1
+- **WHEN** two members of one `content` use the ID 1
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: ID shared by a header and a message
@@ -98,7 +98,7 @@ IDs SHALL be unique among the immediate `Field` members of one `Frame`, `Tuple`,
 - **THEN** the schema is valid
 
 ### Requirement: List capacity
-`List<Element, MinNum, MaxNum, ...>` SHALL use `MaxNum` as both its count limit and its storage capacity. `MaxNum` MUST be positive and `MinNum` MUST NOT exceed it. `MinNum == 0` permits an empty list.
+`list<Element, MinNum, MaxNum, ...>` SHALL use `MaxNum` as both its count limit and its storage capacity. `MaxNum` MUST be positive and `MinNum` MUST NOT exceed it. `MinNum == 0` permits an empty list.
 
 #### Scenario: Zero capacity
 - **WHEN** a list declares `MaxNum` as 0
@@ -117,7 +117,7 @@ IDs SHALL be unique among the immediate `Field` members of one `Frame`, `Tuple`,
 Parsing SHALL NOT use the heap or copy payload bytes. Containers MUST own fixed storage for all their descendants.
 
 #### Scenario: Bytes refer to the input
-- **WHEN** a frame with `Bytes` fields of every size policy is parsed
+- **WHEN** a frame with `bytes` fields of every size policy is parsed
 - **THEN** each span points into the input, and the input is unchanged
 
 #### Scenario: [compile-check] List storage
@@ -137,44 +137,44 @@ An invalid schema SHALL be rejected at compile time, by its declarations or by `
 - **THEN** compilation succeeds
 
 ### Requirement: Frame contents
-`Contents<Content...>` SHALL list the messages that a frame can carry at one position; a received frame carries exactly one of them. It MUST list at least one `Content` and appear only directly in a `Frame`, at most once.
+`contents<Messages...>` SHALL list the messages that a frame can carry at one position; a received frame carries exactly one of them. It MUST list at least one `content` and appear only directly in a `frame`, at most once.
 
 #### Scenario: Header and trailer around the message
-- **GIVEN** a frame with `Start<2>`, a one-byte command, `Contents`, and `Stop<3>`, where command 1 selects two bytes of `Bytes`
+- **GIVEN** a frame with `start<2>`, a one-byte command, `contents`, and `stop<3>`, where command 1 selects two bytes of `bytes`
 - **WHEN** the parser receives `02 01 41 42 03`
 - **THEN** the message holds `41 42`, and the frame occupies five bytes
 
 #### Scenario: Two lists of messages
-- **WHEN** a frame has two `Contents`
+- **WHEN** a frame has two `contents`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: [compile-check] Empty list of messages
-- **WHEN** a frame uses `Contents<>`
+- **WHEN** a frame uses `contents<>`
 - **THEN** the declaration is rejected
 
 #### Scenario: [compile-check] Contents as an element
-- **WHEN** a `Field`, a `Tuple`, or a `List` holds `Contents`
+- **WHEN** a `field`, a `tuple`, or a `list` holds `contents`
 - **THEN** the declaration is rejected
 
 ### Requirement: Message content
-`Content<MatchPolicy, Fields...>` SHALL describe one message as a sequence of `Field` descriptions in wire order. It adds no wire bytes of its own and MAY have no fields. It MUST NOT hold framing fields. A frame MUST have at least one other member if any of its messages has no fields.
+`content<MatchPolicy, Fields...>` SHALL describe one message as a sequence of `field` descriptions in wire order. It adds no wire bytes of its own and MAY have no fields. It MUST NOT hold framing fields. A frame MUST have at least one other member if any of its messages has no fields.
 
 #### Scenario: Message without fields
-- **GIVEN** a one-byte command, `Contents` with an empty message for command 1, and `Stop<3>`
+- **GIVEN** a one-byte command, `contents` with an empty message for command 1, and `stop<3>`
 - **WHEN** the parser receives `01 03`
 - **THEN** it consumes both bytes and delivers the empty message
 
 #### Scenario: Frame that could be empty
-- **WHEN** a frame holds only `Contents`, and one of its messages has no fields
+- **WHEN** a frame holds only `contents`, and one of its messages has no fields
 - **THEN** the schema is rejected at compile time, because the frame could occupy no bytes
 
 #### Scenario: [compile-check] Framing field in a message
-- **WHEN** a `Content` holds a `Length`
+- **WHEN** a `content` holds a `length`
 - **THEN** the declaration is rejected
 
 ### Requirement: Message storage
-`Contents` SHALL own storage for one message at a time, large enough for any listed message, and MUST NOT use the heap.
+`contents` SHALL own storage for one message at a time, large enough for any listed message, and MUST NOT use the heap.
 
 #### Scenario: [compile-check] Shared storage
-- **WHEN** `Contents` lists two messages, each with a list of 64 elements
+- **WHEN** `contents` lists two messages, each with a list of 64 elements
 - **THEN** it is smaller than the two messages together
