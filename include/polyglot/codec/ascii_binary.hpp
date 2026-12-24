@@ -45,8 +45,8 @@ namespace polyglot::codec::ascii
         return size == bit_count;
       else if constexpr ((Prefix == bin::prefix::lower) || (Prefix == bin::prefix::upper))
         return size == (bit_count + 2);
-
-      return false;
+      else
+        return false;
     }
 
     static constexpr std::expected<std::uint8_t, err::id> is_valid(std::span<const std::uint8_t> bytes)

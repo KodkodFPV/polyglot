@@ -96,10 +96,10 @@ namespace polyglot::codec::ascii
       if (invalid)
         return std::unexpected(*invalid);
 
-      auto convert = [](std::span<const std::uint8_t> bytes) -> std::expected<T, err::id>
+      auto convert = [](std::span<const std::uint8_t> digits) -> std::expected<T, err::id>
       {
-        const char* first = reinterpret_cast<const char*>(bytes.data());
-        const char* last = reinterpret_cast<const char*>(bytes.data() + bytes.size());
+        const char* first = reinterpret_cast<const char*>(digits.data());
+        const char* last = reinterpret_cast<const char*>(digits.data() + digits.size());
         T value{};
 
         const auto result = std::from_chars(first, last, value, 16);

@@ -7,11 +7,11 @@
 namespace polyglot::match
 {
   // Equals match policy
-  template<auto Id, auto Expected>
+  template<auto Id, auto Value>
   struct equals
   {
     static constexpr auto id    = Id;
-    static constexpr auto value = Expected;
+    static constexpr auto value = Value;
   };
   // ===================
 
@@ -21,8 +21,8 @@ namespace polyglot::match
     template<typename T>
     inline constexpr bool is_equals = false;
 
-    template<auto Id, auto Expected>
-    inline constexpr bool is_equals<equals<Id, Expected>> = true;
+    template<auto Id, auto Value>
+    inline constexpr bool is_equals<equals<Id, Value>> = true;
 
     // IDs of different types name different fields.
     template<typename First, typename Second>

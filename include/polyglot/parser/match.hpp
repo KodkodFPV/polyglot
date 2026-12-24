@@ -12,12 +12,12 @@
 namespace polyglot::detail
 {
   // Match policies. The schema places every key before contents, so its value is already parsed.
-  template<auto Id, auto Expected, typename... Fields>
-  bool selects(match::equals<Id, Expected>, const frame<Fields...>& frame)
+  template<auto Id, auto Value, typename... Fields>
+  bool selects(match::equals<Id, Value>, const frame<Fields...>& frame)
   {
     const auto& key = *traits::get_field<Id>(frame).value;
 
-    return key == std::remove_cvref_t<decltype(key)>{Expected};
+    return key == std::remove_cvref_t<decltype(key)>{Value};
   }
 
   template<typename... Conditions, typename... Fields>
