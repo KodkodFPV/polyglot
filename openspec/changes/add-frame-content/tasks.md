@@ -1,0 +1,48 @@
+# Tasks
+
+In every Red task, run the new tests and confirm that they fail for the expected reason before starting the Green task. New test files are added to `CMakeLists.txt`, and new `compile_fail` cases to `cmake/CompileChecks.cmake`.
+
+## 1. Preparation without behavior changes
+
+- [ ] 1.1 Rename `detail::Content` to `detail::Extent` and `traits::Content` to `traits::ContentSize`; verify that the build has zero warnings and all existing tests pass
+- [ ] 1.2 Give `Parser::region()` its boundary as a template argument and its offset as a parameter; verify that all existing tests pass unchanged
+
+## 2. Declarations
+
+- [ ] 2.1 Red: add static assertions for the `[compile-check]` scenarios of `Contents`, `Content`, and the match policies (empty lists, missing policy, framing field in a message, `Contents` as an element, message outside contents, shared storage, partial overlap), and `compile_fail` cases for a duplicate ID in a message, a repeated field in `match::All`, a repeated key, a general key before a specific one, and `match::Always` before another message
+- [ ] 2.2 Green: add `schema/policy/match.hpp`, `Content`, and `Contents` with their local checks, and accept `Contents` as a `Frame` member; verify that the tests of 2.1 pass and every new header compiles on its own
+
+## 3. Structure checks and boundaries
+
+- [ ] 3.1 Red: add `compile_fail` cases for two `Contents`, a frame that could be empty, an ID shared by a header and a message, an unknown key field, a key that exists only inside a message, a key after the contents, a key without a comparable value, and an impossible value for a `Value` and for an `Enum`; add a static assertion for an ID shared by two messages
+- [ ] 3.2 Green: add these checks to `check::validate_structure`; verify that the tests of 3.1 pass
+- [ ] 3.3 Red: add static assertions for `traits::message_boundary` (end from a covering `Length`, from a marker, from the field itself, and a reserved suffix that spans the message and the frame fields after it), and `compile_fail` cases for a message without a boundary, a message too large for the length, a terminator in a message that contains a scanned marker, and an open-ended header field before `Contents`
+- [ ] 3.4 Green: add `traits::message_boundary`, a wire size of `Contents` that is never exact, and the boundary, scan, and `Length` capacity checks for each message; verify that the tests of 3.3 pass
+
+## 4. Reading a message
+
+- [ ] 4.1 Red: add tests to `tests/frame_data.cpp` that read header and message fields through one `FrameData<Frame, Content>`, and static assertions that an ID of another message does not compile
+- [ ] 4.2 Green: add the message parameter to `FrameData`; verify that the tests of 4.1 pass and the existing callbacks compile unchanged
+
+## 5. Parsing and delivery
+
+- [ ] 5.1 Red: add `tests/parser_contents.cpp` with the parsing scenarios of `content-selection` (key selects the message, first match wins, no fallback, text key, two header fields, unlisted key, unlisted enum key, unknown message delivered with `match::Always`), and a `compile_fail` case for a callback that misses a message
+- [ ] 5.2 Green: append `err::ID::ContentUnknown`, add the selection of a message, the walk over its fields, and the delivery to the callback; verify that the tests of 5.1 pass
+- [ ] 5.3 Add tests for every split of a frame, messages with different field counts, a message without fields, a message between a header and a stop, an overload per message, and an omitted leaf after a present one; verify that they pass, and that each fails when the rule it protects is broken in a temporary copy of the library
+- [ ] 5.4 Add tests for the parsing scenarios of "Fields inside a message" and "Header fields before contents", including a stop byte inside a message that ends itself; verify them in the same way as 5.3
+
+## 6. Narrowed selection
+
+- [ ] 6.1 Red: add tests for an expected response, a second call with the full list on the same input, and the order in the call; add `compile_fail` cases for a message that the frame does not list and for a frame without `Contents`
+- [ ] 6.2 Green: add `process<Content...>()` with a runtime mask over one shared parsing function; verify that the tests of 6.1 pass
+
+## 7. Documentation and integration
+
+- [ ] 7.1 Describe `Contents`, the match policies, narrowing, and `ContentUnknown` in `README.md`; verify that its example compiles and runs as written
+- [ ] 7.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
+- [ ] 7.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
+
+## Workflow follow-up
+
+- Run a fresh read-only review with the `sdd-change-review` skill, and fix its Critical and High findings as new tasks.
+- Open a pull request to `main`. After approval, archive the change as the last commit and merge with a merge commit.
