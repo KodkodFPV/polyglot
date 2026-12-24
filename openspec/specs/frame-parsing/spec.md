@@ -30,7 +30,7 @@ A successful call SHALL invoke the callback exactly once, after all length and c
 - **THEN** the call returns `FieldInvalidLength` or `ChecksumInvalid`, and the callback does not run
 
 ### Requirement: Parser construction
-`Parser(frame, callback)` SHALL store both by value. It can be neither copied nor moved. The callback MUST accept `const FrameData<Frame>&`; its return value is ignored.
+`Parser(frame, callback)` SHALL store both by value. It can be neither copied nor moved. The callback MUST accept `const FrameData<Frame>&`; its return value is ignored. For a frame with `Contents`, the callback MUST instead accept `const FrameData<Frame, Content>&` for every listed `Content`.
 
 #### Scenario: [compile-check] Copy and move
 - **WHEN** the parser type is examined
@@ -43,6 +43,15 @@ A successful call SHALL invoke the callback exactly once, after all length and c
 #### Scenario: Callback with a result
 - **WHEN** the callback returns 42
 - **THEN** the call still returns the consumed byte count
+
+#### Scenario: Overload per message
+- **GIVEN** a callback with one overload for each of two messages
+- **WHEN** a frame with the second message is parsed
+- **THEN** only the overload for the second message runs, once
+
+#### Scenario: Message without an overload
+- **WHEN** the callback does not accept one of the listed messages
+- **THEN** compilation fails
 
 ### Requirement: Reparsing from the first byte
 Each call SHALL parse the frame from its first byte, and nothing is kept between calls. After `FrameNotReady`, the application calls `process()` again with the frame from its first byte and any new bytes appended. The buffer MAY move between calls.
