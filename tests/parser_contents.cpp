@@ -10,8 +10,10 @@
 #include <cstddef>
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <span>
 #include <expected>
+#include <string>
 #include <vector>
 
 namespace
@@ -154,6 +156,75 @@ TEST_CASE("parser selects a message by a text key")
   CHECK(parser.process(ascii_bytes("+CREG:0,1\r")) == 10);
   CHECK(networks == 1);
   CHECK(parser.process(ascii_bytes("+CSCA:0,1\r")) == failed(polyglot::err::ID::FieldInvalidEnum));
+}
+
+TEST_CASE("parser selects a message by a key of its own length")
+{
+  enum class Reply { Unknown, Ok, Signal };
+
+  using Key = Field<Header::Name, polyglot::Enum<Reply, size::Matched, polyglot::CaseStr<Reply::Ok, "OK">, polyglot::CaseStr<Reply::Signal, "+CSQ: ">, polyglot::CaseStr<Reply::Unknown, "">>>;
+  using Text = Field<1, Rest>;
+  using Ok = Content<match::Equals<Header::Name, Reply::Ok>>;
+  using Signal = Content<match::Equals<Header::Name, Reply::Signal>, Text>;
+  using Unknown = Content<match::Equals<Header::Name, Reply::Unknown>, Text>;
+  using Frame = polyglot::Frame<Key, Contents<Ok, Signal, Unknown>, polyglot::Stop<'\r', '\n'>>;
+
+  std::vector<Reply> replies;
+  std::string text;
+  polyglot::Parser parser{Frame{{}, {}, {}}, Overloaded{
+    [&](const FrameData<Frame, Ok>&)
+    {
+      replies.push_back(Reply::Ok);
+      text.clear();
+    },
+    [&](const FrameData<Frame, Signal>& data)
+    {
+      replies.push_back(Reply::Signal);
+      text = ascii_text(*data.get<1>());
+    },
+    [&](const FrameData<Frame, Unknown>& data)
+    {
+      replies.push_back(Reply::Unknown);
+      text = ascii_text(*data.get<1>());
+    }}};
+
+  SECTION("every split of each reply")
+  {
+    struct Example
+    {
+      std::string_view input;
+      Reply            reply;
+      std::string_view text;
+    };
+
+    for (const auto& example : {Example{"OK\r\n", Reply::Ok, ""}, Example{"+CSQ: 21,0\r\n", Reply::Signal, "21,0"}, Example{"RING\r\n", Reply::Unknown, "RING"}, Example{"+CREG: 1\r\n", Reply::Unknown, "+CREG: 1"}})
+    {
+      CAPTURE(std::string{example.input});
+      replies.clear();
+
+      for (std::size_t size = 0; size < example.input.size(); ++size)
+        CHECK(parser.process(ascii_bytes(example.input.substr(0, size))) == failed(polyglot::err::ID::FrameNotReady));
+      CHECK(replies.empty());
+
+      CHECK(parser.process(ascii_bytes(example.input)) == example.input.size());
+      CHECK(replies == std::vector{example.reply});
+      CHECK(text.compare(example.text) == 0);
+    }
+  }
+  SECTION("two replies in one input")
+  {
+    const auto input = ascii_bytes("+CSQ: 21,0\r\nOK\r\n");
+    const auto first = parser.process(input);
+    REQUIRE(first == 12);
+    CHECK(text.compare("21,0") == 0);
+    CHECK(parser.process(input.subspan(*first)) == 4);
+    CHECK(replies == std::vector{Reply::Signal, Reply::Ok});
+  }
+  SECTION("a key that only starts like a listed one")
+  {
+    CHECK(parser.process(ascii_bytes("OKAY\r\n")) == failed(polyglot::err::ID::FieldInvalidStop));
+    CHECK(replies.empty());
+  }
 }
 
 TEST_CASE("parser delivers an unknown message as raw bytes")

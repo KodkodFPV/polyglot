@@ -26,8 +26,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 5. Message selection
 
-- [ ] 5.1 Add a test to `tests/parser_contents.cpp` with the frame of `design.md`: a reply without fields, a reply with data, an unlisted reply, every split of each frame, and two frames in one input
-- [ ] 5.2 Verify that the tests of groups 2 to 5 fail when the rule they protect is broken in a temporary copy of the library: the longest case, the wait for a longer case, the end of the region, the empty case, and each surrounding sequence
+- [x] 5.1 Add a test to `tests/parser_contents.cpp` with the frame of `design.md`: a reply without fields, a reply with data, an unlisted reply, every split of each frame, and two frames in one input
+- [x] 5.2 Verify that the tests of groups 2 to 5 fail when the rule they protect is broken in a temporary copy of the library: the longest case, the wait for a longer case, the end of the region, the empty case, and each surrounding sequence
 
 ## 6. Documentation and integration
 
