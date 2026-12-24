@@ -100,7 +100,7 @@ These appear only directly in a `Frame`, at most one of each. All are optional.
 
 ### Data fields
 
-`Field<ID, Element>` gives an element the ID that the callback uses to read it. IDs are integers or enum values, unique within their `Frame`, `Tuple`, or `Content`.
+`Field<ID, Element>` gives an element the ID that the callback uses to read it. IDs are integers or enum values, unique within their `Frame` or `Tuple`.
 
 | Element                   | What the callback gets                                         |
 | :------------------------ | :------------------------------------------------------------- |
@@ -206,7 +206,7 @@ using Unknown = polyglot::Content<match::Always, polyglot::Field<MessageID::Raw,
 using MessageFrame = polyglot::Frame<MessageLength, Command, polyglot::Contents<Speed, Name, Unknown>>;
 ```
 
-The callback needs an overload for every message. Each one reads the header and its message from the same object:
+The callback needs an overload for every message. Each one reads the header and its message from the same object, so a message must not reuse an ID of its frame. Two messages may share one.
 
 ```cpp
 struct OnMessage
@@ -218,6 +218,8 @@ struct OnMessage
 
 polyglot::Parser message_parser{MessageFrame{{}, {}, {}}, OnMessage{}};
 ```
+
+Do not use this `FrameData` after the next `process()` call, which may replace the message that it refers to.
 
 | Policy                     | When it matches                                                                      |
 | :------------------------- | :----------------------------------------------------------------------------------- |

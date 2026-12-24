@@ -33,7 +33,7 @@ The parser SHALL parse only the selected `Content`. If its fields are invalid, t
 - **THEN** parsing returns `FieldInvalidEnum`, and the callback does not run
 
 ### Requirement: Equals policy
-`match::Equals<ID, Value>` SHALL hold when the frame field with that ID has that value. The field MUST be a `Value` or `Enum` directly in the frame, before `Contents`. The field MUST be able to hold the value: its type represents the value exactly, and an `Enum` declares a case for it.
+`match::Equals<ID, Value>` SHALL hold when the frame field with that ID has that value. The field MUST be a `Value` or `Enum` directly in the frame, before `Contents`, and hold an integral or enumeration type. The field MUST be able to hold the value: its type represents the value exactly, and an `Enum` declares a case for it.
 
 #### Scenario: Text key
 - **GIVEN** an `Enum` terminated by `:` with cases for `+CSQ` and `+CREG`, and a `Content` for each
@@ -50,6 +50,10 @@ The parser SHALL parse only the selected `Content`. If its fields are invalid, t
 
 #### Scenario: Key without a comparable value
 - **WHEN** a policy names a `Bytes`, `Tuple`, or `List` field
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Key of another type
+- **WHEN** a policy names a `Value` of a floating-point or class type
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Impossible value
@@ -111,6 +115,10 @@ A `Content` SHALL be rejected at compile time when all conditions of an earlier 
 #### Scenario: Always before another message
 - **WHEN** a `match::Always` content is not the last one
 - **THEN** the schema is rejected at compile time
+
+#### Scenario: [compile-check] Keys of different constant types
+- **WHEN** a `Content` that requires a signed 64-bit field to be `-1` precedes one that requires `4294967295u`
+- **THEN** the schema is valid, because the conditions differ in value
 
 #### Scenario: [compile-check] Partial overlap
 - **WHEN** a `Content` for class 1 precedes a `Content` for ID 7

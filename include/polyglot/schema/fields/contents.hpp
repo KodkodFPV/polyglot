@@ -1,7 +1,7 @@
 #pragma once
 
-#include <tuple>
 #include <variant>
+#include <tuple>
 
 #include <polyglot/schema/policy/match.hpp>
 

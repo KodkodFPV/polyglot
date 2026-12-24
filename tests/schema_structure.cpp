@@ -168,6 +168,18 @@ namespace contents
   // A Length fixes the position of the stop, so a terminator inside the message may contain it.
   using Terminated = Field<1, Tuple<size::ToRegionEnd, split::Implicit, Field<1, Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>>>;
   static_assert(valid_structure<Length<1, 1, 1, U8>, Contents<Content<match::Always, Terminated>>, Stop<0xAA, 0x00>>());
+
+  // A field that ends before the scan starts may contain the stop, in the message or in the header.
+  using Marked = Bytes<size::Terminated<0xBB, 0xAA, 0x00>>;
+  static_assert(valid_structure<Contents<Content<match::Always, Field<1, Marked>, Field<2, Rest>>>, Stop<0xAA, 0x00>>());
+  static_assert(valid_structure<Field<12, Marked>, Contents<Content<match::Always, Field<1, Rest>>>, Stop<0xAA, 0x00>>());
+
+  // A Length that covers only the header does not limit the message.
+  static_assert(valid_structure<Length<1, 1, 1, U8>, Command, Contents<Content<match::Always, Field<1, Bytes<size::Fixed<300>>>>>>());
+
+  // Keys differ in value, although a conversion to a common type would make them equal.
+  using Wide = Field<13, Value<std::int64_t, size::Fixed<8>, codec::bin::IntegerLE<std::int64_t>>>;
+  static_assert(valid_structure<Wide, Contents<Content<match::Equals<13, -1>>, Content<match::Equals<13, 4294967295u>>, Content<match::Equals<13, true>>, Content<match::Equals<13, 'A'>>>>());
 }
 
 namespace delimited_split

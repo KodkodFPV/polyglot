@@ -1,5 +1,8 @@
 #pragma once
 
+#include <utility>
+#include <concepts>
+
 #include <polyglot/schema/policy/match.hpp>
 
 
@@ -31,7 +34,11 @@ namespace polyglot::traits
     template<typename First, typename Second>
     consteval bool same_condition()
     {
-      if constexpr (match::detail::same_field<First, Second>() && requires { First::value == Second::value; })
+      if constexpr (!match::detail::same_field<First, Second>())
+        return false;
+      else if constexpr (std::integral<decltype(First::value)> && std::integral<decltype(Second::value)>)
+        return std::cmp_equal(+First::value, +Second::value);
+      else if constexpr (requires { First::value == Second::value; })
         return First::value == Second::value;
       else
         return false;

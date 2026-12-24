@@ -37,6 +37,14 @@ In every Red task, run the new tests and confirm that they fail for the expected
 - [x] 6.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
 - [x] 6.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
+## 7. Findings of the independent review
+
+- [x] 7.1 Red: add `compile_fail` cases for a floating-point key and for a key of a class type, and a static assertion for keys `-1` and `4294967295u` of one 64-bit field
+- [x] 7.2 Green: accept only integral and enumeration keys, and compare integral keys by value; verify that the tests of 7.1 pass
+- [x] 7.3 Protect the checks of each message: add `compile_fail` cases for a scanned terminator in a later message field and for a length that covers a header field and a message, and static assertions for a terminator before the open-ended field, a terminator before `Contents`, and a length that covers only the header; verify that each fails when its rule is broken in a temporary copy of the library
+- [x] 7.4 State in `README.md` that a message must not reuse an ID of its frame, and how long its `FrameData` may be used
+- [x] 7.5 Run the full verification harness from `AGENTS.md`
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill, and fix its Critical and High findings as new tasks.

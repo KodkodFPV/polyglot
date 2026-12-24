@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <cstddef>
@@ -203,7 +202,10 @@ namespace polyglot::check
         static_assert(traits::is_value<Element> || traits::is_enum<Element>, "Equals: field must be a Value or an Enum");
 
         if constexpr (traits::is_value<Element> || traits::is_enum<Element>)
+        {
+          static_assert(std::integral<typename Element::ElementT> || std::is_enum_v<typename Element::ElementT>, "Equals: field must have an integral or enumeration type");
           static_assert(can_hold<Expected>(std::type_identity<Element>{}), "Equals: field can never hold this value");
+        }
       }
     }
 

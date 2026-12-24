@@ -3,10 +3,14 @@
 #include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/check/structure.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
+#include <polyglot/codec/binary_float_le.hpp>
 
 #include <cstdint>
+#include <cstddef>
 #include <type_traits>
 #include <span>
+#include <optional>
+#include <expected>
 
 namespace size = polyglot::size;
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
@@ -109,6 +113,18 @@ using Invalid = Frame<Pair, Message<match::Equals<2, 1>, Byte>>;
 using Invalid = Frame<polyglot::Field<2, polyglot::Tuple<size::Fixed<1>, split::Implicit, Byte>>, Message<match::Equals<2, 1>, Byte>>;
 #elif defined(POLYGLOT_CASE_match_list_field)
 using Invalid = Frame<polyglot::Field<2, polyglot::List<polyglot::Bytes<size::Fixed<1>>, 1, 1, size::Fixed<1>, split::Implicit>>, Message<match::Equals<2, 1>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_floating_field)
+using Invalid = Frame<polyglot::Field<2, polyglot::Value<float, size::Fixed<4>, polyglot::codec::bin::FloatLE<float>>>, Message<match::Equals<2, 1.0f>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_class_field)
+struct Version { std::uint8_t major; };
+struct VersionCodec
+{
+  using ValueT = Version;
+  static constexpr bool accepts_size(std::size_t) { return true; }
+  static std::expected<Version, polyglot::err::ID> decode(std::span<const std::uint8_t>);
+  static std::optional<polyglot::err::ID> encode(Version, std::span<std::uint8_t>);
+};
+using Invalid = Frame<polyglot::Field<2, polyglot::Value<Version, size::Fixed<1>, VersionCodec>>, Message<match::Equals<2, Version{1}>, Byte>>;
 #elif defined(POLYGLOT_CASE_match_value_range)
 using Invalid = Frame<Command, Message<match::All<match::Equals<10, 300>>, Byte>>;
 #elif defined(POLYGLOT_CASE_match_enum_case)
@@ -121,6 +137,11 @@ using Invalid = Frame<Command, polyglot::Contents<polyglot::Content<match::Equal
 using Invalid = Frame<Rest, Message<match::Always, Pair>, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_message_length_limit)
 using Invalid = Frame<polyglot::Length<2, 2, 1, U8>, Command, polyglot::Contents<polyglot::Content<match::Equals<10, 1>, Byte>, polyglot::Content<match::Always, polyglot::Field<1, polyglot::Bytes<size::Fixed<256>>>>>>;
+#elif defined(POLYGLOT_CASE_message_length_sum)
+using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, Command, Message<match::Always, polyglot::Field<1, polyglot::Bytes<size::Fixed<255>>>>>;
+#elif defined(POLYGLOT_CASE_message_scanned_later)
+using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
+using Invalid = Frame<Message<match::Always, Byte, polyglot::Field<2, polyglot::Tuple<size::ToRegionEnd, split::Implicit, Line>>>, polyglot::Stop<0xAA, 0x00>>;
 #elif defined(POLYGLOT_CASE_message_scanned_stop)
 using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
 using Invalid = Frame<Message<match::Always, polyglot::Field<1, polyglot::Tuple<size::ToRegionEnd, split::Implicit, Line>>>, polyglot::Stop<0xAA, 0x00>>;
