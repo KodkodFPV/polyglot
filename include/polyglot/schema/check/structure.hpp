@@ -236,11 +236,11 @@ namespace polyglot::check
     consteval void check_message_elements(std::type_identity<Frame<Fields...>> frame, std::type_identity<Content<Policy, Members...>>)
     {
       using FrameType = Frame<Fields...>;
-      using Message = Content<Policy, Members...>;
+      using MessageType = Content<Policy, Members...>;
 
       [&]<std::size_t... I>(std::index_sequence<I...>)
       {
-        (check_element<traits::message_boundary<I, Message, FrameType>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Members::ElementT>{}, message_scans<I + 1, Message>(frame)), ...);
+        (check_element<traits::message_boundary<I, MessageType, FrameType>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Members::ElementT>{}, message_scans<I + 1, MessageType>(frame)), ...);
       }(std::index_sequence_for<Members...>{});
 
       // The frame fields between Contents and the marker lie behind the same scan.
@@ -249,7 +249,7 @@ namespace polyglot::check
         ([&]
         {
           if constexpr (traits::is_field<Fields> && I > traits::position_contents<FrameType>)
-            check_element<traits::boundary<I, FrameType>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::ElementT>{}, message_scans<sizeof...(Members), Message>(frame));
+            check_element<traits::boundary<I, FrameType>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::ElementT>{}, message_scans<sizeof...(Members), MessageType>(frame));
         }(), ...);
       }(std::index_sequence_for<Fields...>{});
     }

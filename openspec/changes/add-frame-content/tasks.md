@@ -33,9 +33,9 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 6. Documentation and integration
 
-- [ ] 6.1 Describe `Contents`, the match policies, and `ContentUnknown` in `README.md`; verify that its example compiles and runs as written
-- [ ] 6.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
-- [ ] 6.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
+- [x] 6.1 Describe `Contents`, the match policies, and `ContentUnknown` in `README.md`; verify that its example compiles and runs as written
+- [x] 6.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
+- [x] 6.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
 ## Workflow follow-up
 

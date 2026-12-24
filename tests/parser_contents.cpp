@@ -229,6 +229,10 @@ TEST_CASE("parser applies the same framing ranges to messages of different sizes
   CHECK((ones == 1 && threes == 1));
 
   CHECK(parser.process(Input<6>{3, 2, 5, 6, 7, 22}) == failed(polyglot::err::ID::ChecksumInvalid));
+
+  // An unlisted key is reported before the checksum arrives, and also when the checksum is wrong.
+  CHECK(parser.process(Input<2>{1, 9}) == failed(polyglot::err::ID::ContentUnknown));
+  CHECK(parser.process(Input<4>{1, 9, 5, 0}) == failed(polyglot::err::ID::ContentUnknown));
   CHECK((ones == 1 && threes == 1));
 }
 
