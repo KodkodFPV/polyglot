@@ -5,6 +5,7 @@
 #include <type_traits>
 
 #include "fields/containers.hpp"
+#include "fields/contents.hpp"
 #include "fields/elements.hpp"
 #include "traits/field.hpp"
 #include "traits/position.hpp"
@@ -13,7 +14,7 @@
 
 namespace polyglot
 {
-  template<typename Container>
+  template<typename Container, typename Message = void>
   class FrameData
   {
   public:
@@ -93,5 +94,35 @@ namespace polyglot
     }
 
     const Container& m_container;
+  };
+
+  // A frame and the message it carries, read through one scope. The schema excludes an ID that both declare.
+  template<typename... Fields, typename MatchPolicy, typename... Members>
+  class FrameData<Frame<Fields...>, Content<MatchPolicy, Members...>>
+  {
+  public:
+    using FrameT   = Frame<Fields...>;
+    using MessageT = Content<MatchPolicy, Members...>;
+
+    explicit constexpr FrameData(const FrameT& frame, const MessageT& message)
+      : m_frame{frame}
+      , m_message{message}
+    {
+
+    }
+
+    template<auto ID>
+    constexpr decltype(auto) get() const
+      requires (traits::position_id<ID, FrameT> != traits::npos || traits::position_id<ID, MessageT> != traits::npos)
+    {
+      if constexpr (traits::position_id<ID, MessageT> != traits::npos)
+        return m_message.template get<ID>();
+      else
+        return m_frame.template get<ID>();
+    }
+
+  private:
+    FrameData<FrameT>   m_frame;
+    FrameData<MessageT> m_message;
   };
 }

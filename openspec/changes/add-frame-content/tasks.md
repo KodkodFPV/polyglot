@@ -21,8 +21,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 4. Reading a message
 
-- [ ] 4.1 Red: add tests to `tests/frame_data.cpp` that read header and message fields through one `FrameData<Frame, Content>`, and static assertions that an ID of another message does not compile
-- [ ] 4.2 Green: add the message parameter to `FrameData`; verify that the tests of 4.1 pass and the existing callbacks compile unchanged
+- [x] 4.1 Red: add tests to `tests/frame_data.cpp` that read header and message fields through one `FrameData<Frame, Content>`, and static assertions that an ID of another message does not compile
+- [x] 4.2 Green: add the message parameter to `FrameData`; verify that the tests of 4.1 pass and the existing callbacks compile unchanged
 
 ## 5. Parsing and delivery
 
