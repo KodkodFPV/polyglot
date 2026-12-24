@@ -43,7 +43,7 @@ Framing fields SHALL appear only directly in a `Frame`, at most one of each kind
 - **THEN** the declaration is rejected
 
 ### Requirement: Framing ranges
-`From` and `To` SHALL be inclusive, zero-based positions of top-level frame fields, not IDs. Both MUST lie inside the frame, and `From` MUST NOT follow `To`. A container is one position, and a range covers its complete wire representation, including prefixes and terminators.
+`From` and `To` SHALL be inclusive, zero-based positions of top-level frame fields, not IDs. Both MUST lie inside the frame, and `From` MUST NOT follow `To`. A container is one position, and a range covers its complete wire representation, including prefixes and terminators. `Contents` is also one position, and a range covers all fields of the message it carries.
 
 #### Scenario: Position outside the frame
 - **WHEN** `From` or `To` of a `Length` or `Checksum` names a position that does not exist
@@ -62,6 +62,11 @@ Framing fields SHALL appear only directly in a `Frame`, at most one of each kind
 - **GIVEN** the same frame
 - **WHEN** the length states only the three value bytes
 - **THEN** parsing returns `FieldInvalidLength`
+
+#### Scenario: Messages with different field counts
+- **GIVEN** a one-byte `Length` over `Contents`, a one-byte command outside that range, `Contents`, and an 8-bit sum over all three, where command 1 selects one one-byte field and command 2 selects three
+- **WHEN** the parser receives `01 01 05 07` and then `03 02 05 06 07 17`
+- **THEN** both frames are valid
 
 ### Requirement: Length field
 `Length<From, To, N, Codec>` SHALL hold the physical wire size of its range as an `N`-byte encoded count. The range MAY include the `Length` field itself and the markers. The codec MUST decode an unsigned type and accept the width `N`.
