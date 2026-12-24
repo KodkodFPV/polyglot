@@ -66,6 +66,12 @@ namespace polyglot::traits
 
   // Fields section
   template<typename T>
+  inline constexpr std::size_t position_contents = npos;
+
+  template<typename... Fields>
+  inline constexpr std::size_t position_contents<Frame<Fields...>> = position(std::array{is_contents<Fields>...});
+
+  template<typename T>
   inline constexpr std::size_t position_start = npos;
 
   template<typename... Fields>

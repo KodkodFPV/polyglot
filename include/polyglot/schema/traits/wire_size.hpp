@@ -13,6 +13,7 @@
 
 #include <polyglot/schema/policy/split.hpp>
 
+#include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 
@@ -42,6 +43,12 @@ namespace polyglot::traits
       return second != 0 && first > unbounded / second ? unbounded : first * second;
     }
 
+    // The wire size of two neighbors together.
+    consteval WireSize join(WireSize first, WireSize second)
+    {
+      return {add(first.minimum, second.minimum), add(first.maximum, second.maximum), first.exact && second.exact};
+    }
+
     // The most bytes both markers of an optional enclosure can add to an element.
     template<typename Split>
     inline constexpr std::size_t enclosure_size = 0;
@@ -65,6 +72,14 @@ namespace polyglot::traits
 
   template<typename Split, typename Element>
   consteval WireSize wire_size();
+
+  // The width of Contents depends on the received message, even if all its messages have the same one.
+  template<typename Split, typename Element>
+    requires is_contents<Element>
+  consteval WireSize wire_size()
+  {
+    return {};
+  }
 
   // The content an element allows between its own prefix or terminator: size() is the range of widths,
   // and accepts() tells whether one particular width is possible.
@@ -219,11 +234,7 @@ namespace polyglot::traits
 
     WireSize total{0, 0, true};
     for (std::size_t i = begin; i < end; ++i)
-    {
-      total.minimum = detail::add(total.minimum, sizes[i].minimum);
-      total.maximum = detail::add(total.maximum, sizes[i].maximum);
-      total.exact = total.exact && sizes[i].exact;
-    }
+      total = detail::join(total, sizes[i]);
 
     return total;
   }

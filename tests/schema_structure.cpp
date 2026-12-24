@@ -149,6 +149,27 @@ namespace fixed_split
   static_assert(valid_element<List<Pair, 1, 3, size::Dynamic<1, U8>, split::Fixed<2>>>());
 }
 
+namespace contents
+{
+  using Command = Field<10, Value<std::uint8_t, size::Fixed<1>, U8>>;
+  using Reply = Field<11, Enum<int, size::Terminated<':'>, CaseStr<1, "+CSQ">, CaseStr<2, "+CREG">>>;
+
+  // Messages may share an ID, and a message may be empty beside another frame member.
+  static_assert(valid_structure<Command, Contents<Content<match::Equals<10, 1>, Field<1, Byte>>, Content<match::Equals<10, 255>, Field<1, Pair>>, Content<match::Always>>>());
+  static_assert(valid_structure<Contents<Content<match::Always, Field<1, Byte>>>>());
+  static_assert(valid_structure<Command, Reply, Contents<Content<match::All<match::Equals<10, 'A'>, match::Equals<11, 2>>, Field<1, Byte>>>>());
+
+  // Each message finds its own end: by a prefix, or by the frame.
+  using Messages = Contents<Content<match::Equals<10, 1>, Field<1, Prefixed>>, Content<match::Always, Field<1, Rest>>>;
+  static_assert(valid_structure<Command, Messages, Stop<0x03>>());
+  static_assert(valid_structure<Length<2, 2, 1, U8>, Command, Messages>());
+  static_assert(valid_structure<Length<1, 1, 1, U8>, Field<12, Rest>, Command, Contents<Content<match::Always, Field<1, Byte>>>>());
+
+  // A Length fixes the position of the stop, so a terminator inside the message may contain it.
+  using Terminated = Field<1, Tuple<size::ToRegionEnd, split::Implicit, Field<1, Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>>>;
+  static_assert(valid_structure<Length<1, 1, 1, U8>, Contents<Content<match::Always, Terminated>>, Stop<0xAA, 0x00>>());
+}
+
 namespace delimited_split
 {
   using Fields = Tuple<size::Terminated<'\n'>, split::Delimited<','>, Field<1, Rest>, Field<2, Rest>, Field<3, Rest>>;

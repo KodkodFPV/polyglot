@@ -14,10 +14,10 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 3. Structure checks and boundaries
 
-- [ ] 3.1 Red: add `compile_fail` cases for two `Contents`, a frame that could be empty, an ID shared by a header and a message, an unknown key field, a key that exists only inside a message, a key after the contents, a key without a comparable value, and an impossible value for a `Value` and for an `Enum`; add a static assertion for an ID shared by two messages
-- [ ] 3.2 Green: add these checks to `check::validate_structure`; verify that the tests of 3.1 pass
-- [ ] 3.3 Red: add static assertions for `traits::message_boundary` (end from a covering `Length`, from a marker, from the field itself, and a reserved suffix that spans the message and the frame fields after it), and `compile_fail` cases for a message without a boundary, a message too large for the length, a terminator in a message that contains a scanned marker, and an open-ended header field before `Contents`
-- [ ] 3.4 Green: add `traits::message_boundary`, a wire size of `Contents` that is never exact, and the boundary, scan, and `Length` capacity checks for each message; verify that the tests of 3.3 pass
+- [x] 3.1 Red: add `compile_fail` cases for two `Contents`, a frame that could be empty, an ID shared by a header and a message, an unknown key field, a key that exists only inside a message, a key after the contents, a key without a comparable value, and an impossible value for a `Value` and for an `Enum`; add a static assertion for an ID shared by two messages
+- [x] 3.2 Green: add these checks to `check::validate_structure`; verify that the tests of 3.1 pass
+- [x] 3.3 Red: add static assertions for `traits::message_boundary` (end from a covering `Length`, from a marker, from the field itself, and a reserved suffix that spans the message and the frame fields after it), and `compile_fail` cases for a message without a boundary, a message too large for the length, a terminator in a message that contains a scanned marker, and an open-ended header field before `Contents`
+- [x] 3.4 Green: add `traits::message_boundary`, a wire size of `Contents` that is never exact, and the boundary, scan, and `Length` capacity checks for each message; verify that the tests of 3.3 pass
 
 ## 4. Reading a message
 

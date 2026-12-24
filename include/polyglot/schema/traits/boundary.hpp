@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <tuple>
 
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/frame.hpp>
 
+#include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/wire_size.hpp>
@@ -45,11 +47,11 @@ namespace polyglot::traits
       return npos;
     }
 
-    template<std::size_t Index, typename... Fields>
-    consteval Boundary boundary()
+    // The boundary of a field with this policy at the frame position Index. Within is what follows it there,
+    // before the next frame field.
+    template<typename Policy, std::size_t Index, typename... Fields>
+    consteval Boundary boundary(WireSize within)
     {
-      using Policy = typename std::tuple_element_t<Index, std::tuple<Fields...>>::SizePolicyT;
-
       constexpr auto length = position_length<Frame<Fields...>>;
       constexpr auto marker = position_marker<Frame<Fields...>>;
       constexpr auto length_end = covering_length_end<Index, Fields...>();
@@ -60,10 +62,10 @@ namespace polyglot::traits
 
       // ToRegionEnd takes its end from the covering Length, then from the marker. The fields before that end
       // must have a known size, which is never the case for an npos end.
-      if (const auto following = wire_sizes<split::Implicit, Fields...>(Index + 1, length_end); following.exact)
+      if (const auto following = join(within, wire_sizes<split::Implicit, Fields...>(Index + 1, length_end)); following.exact)
         return {length, following.minimum};
 
-      if (const auto following = wire_sizes<split::Implicit, Fields...>(Index + 1, marker); following.exact)
+      if (const auto following = join(within, wire_sizes<split::Implicit, Fields...>(Index + 1, marker)); following.exact)
         return {marker, following.minimum};
 
       return {};
@@ -73,6 +75,15 @@ namespace polyglot::traits
   template<std::size_t Index, typename T>
   inline constexpr Boundary boundary{};
 
+  // Contents has no boundary of its own, because each field of a message has one.
   template<std::size_t Index, typename... Fields>
-  inline constexpr Boundary boundary<Index, Frame<Fields...>> = detail::boundary<Index, Fields...>();
+    requires (Index != position_contents<Frame<Fields...>>)
+  inline constexpr Boundary boundary<Index, Frame<Fields...>> = detail::boundary<typename std::tuple_element_t<Index, std::tuple<Fields...>>::SizePolicyT, Index, Fields...>({0, 0, true});
+
+  // The same for the field at Index of a message, as if its fields stood in the frame in place of Contents.
+  template<std::size_t Index, typename Message, typename T>
+  inline constexpr Boundary message_boundary{};
+
+  template<std::size_t Index, typename Policy, typename... Members, typename... Fields>
+  inline constexpr Boundary message_boundary<Index, Content<Policy, Members...>, Frame<Fields...>> = detail::boundary<typename std::tuple_element_t<Index, std::tuple<Members...>>::SizePolicyT, position_contents<Frame<Fields...>>, Fields...>(wire_sizes<split::Implicit, Members...>(Index + 1, sizeof...(Members)));
 }
