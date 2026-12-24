@@ -23,5 +23,6 @@ namespace polyglot::err
     CodecValueOutOfRange,
     ChecksumInvalid,
     FrameNotReady,
+    ContentUnknown,
   };
 };

@@ -1,11 +1,14 @@
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/fields/framing.hpp>
+#include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/policy/split.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 
 #include <cstdint>
 #include <span>
 
+namespace match = polyglot::match;
 namespace size = polyglot::size;
 namespace split = polyglot::split;
 
@@ -42,6 +45,18 @@ using Invalid = polyglot::List<Byte, 0, 0, size::ToRegionEnd, split::Implicit>;
 using Invalid = polyglot::List<Byte, 2, 1, size::Fixed<1>, split::Implicit>;
 #elif defined(POLYGLOT_CASE_tuple_no_members)
 using Invalid = polyglot::Tuple<size::ToRegionEnd, split::Implicit>;
+
+// Messages and match policies
+#elif defined(POLYGLOT_CASE_content_field_ids)
+using Invalid = polyglot::Content<match::Always, polyglot::Field<1, Byte>, polyglot::Field<1, Byte>>;
+#elif defined(POLYGLOT_CASE_match_repeated_field)
+using Invalid = match::All<match::Equals<1, 1>, match::Equals<1, 2>>;
+#elif defined(POLYGLOT_CASE_contents_repeated_key)
+using Invalid = polyglot::Contents<polyglot::Content<match::Equals<1, 1>>, polyglot::Content<match::Equals<1, 1u>, polyglot::Field<2, Byte>>>;
+#elif defined(POLYGLOT_CASE_contents_general_first)
+using Invalid = polyglot::Contents<polyglot::Content<match::Equals<1, 1>>, polyglot::Content<match::All<match::Equals<2, 7>, match::Equals<1, 1>>>>;
+#elif defined(POLYGLOT_CASE_contents_always_first)
+using Invalid = polyglot::Contents<polyglot::Content<match::Always>, polyglot::Content<match::Equals<1, 1>>>;
 
 // Split policies
 #elif defined(POLYGLOT_CASE_quote_duplicate_marker)

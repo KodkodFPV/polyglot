@@ -1,18 +1,20 @@
-
 #pragma once
 
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <concepts>
 #include <algorithm>
 #include <ranges>
 #include <tuple>
 
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/fields/elements.hpp>
 #include <polyglot/schema/fields/framing.hpp>
 #include <polyglot/schema/frame.hpp>
 
+#include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
 #include <polyglot/schema/traits/identity.hpp>
@@ -115,7 +117,7 @@ namespace polyglot::check
       static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
 
       if constexpr (traits::is_size_policy_dynamic<Policy>)
-        static_assert(traits::Content<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
+        static_assert(traits::ContentSize<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
 
       if constexpr (traits::is_size_policy_terminated<Policy>)
         static_assert(!conflicts<Policy::terminator_sequence>(Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
@@ -127,7 +129,7 @@ namespace polyglot::check
         using Content = decltype(with_terminator<Policy>(Scan{}));
 
         constexpr auto size = traits::content_width<Policy>(Width);
-        static_assert(size == traits::unbounded || traits::Content<Element>::accepts(size), "Container: elements must be able to fill the known content size");
+        static_assert(size == traits::unbounded || traits::ContentSize<Element>::accepts(size), "Container: elements must be able to fill the known content size");
 
         // A single position never needs its separator.
         if constexpr (traits::is_split_policy_delimited<Base> && separates(std::type_identity<Element>{}))
@@ -164,6 +166,128 @@ namespace polyglot::check
       }(std::index_sequence_for<Fields...>{});
     }
     // =================
+
+    // Messages section
+    template<typename T, auto Expected>
+    concept Holds = std::convertible_to<decltype(Expected), T> && requires { typename std::integral_constant<T, T{Expected}>; };
+
+    // Can the parsed field ever have this value?
+    template<auto Expected, typename T, typename Policy, typename Codec>
+    consteval bool can_hold(std::type_identity<Value<T, Policy, Codec>>)
+    {
+      return Holds<T, Expected>;
+    }
+
+    template<auto Expected, typename T, typename Policy, typename... Cases>
+    consteval bool can_hold(std::type_identity<Enum<T, Policy, Cases...>>)
+    {
+      if constexpr (Holds<T, Expected>)
+        return ((Cases::value == T{Expected}) || ...);
+      else
+        return false;
+    }
+
+    template<typename... Fields, auto ID, auto Expected>
+    consteval void check_match(std::type_identity<Frame<Fields...>>, std::type_identity<match::Equals<ID, Expected>>)
+    {
+      constexpr auto key = traits::position_id<ID, Frame<Fields...>>;
+
+      static_assert(key != traits::npos, "Equals: must name a field of the frame");
+
+      if constexpr (key != traits::npos)
+      {
+        using Element = typename std::tuple_element_t<key, std::tuple<Fields...>>::ElementT;
+
+        static_assert(key < traits::position_contents<Frame<Fields...>>, "Equals: field must precede Contents");
+        static_assert(traits::is_value<Element> || traits::is_enum<Element>, "Equals: field must be a Value or an Enum");
+
+        if constexpr (traits::is_value<Element> || traits::is_enum<Element>)
+        {
+          static_assert(std::integral<typename Element::ElementT> || std::is_enum_v<typename Element::ElementT>, "Equals: field must have an integral or enumeration type");
+          static_assert(can_hold<Expected>(std::type_identity<Element>{}), "Equals: field can never hold this value");
+        }
+      }
+    }
+
+    template<typename... Fields, typename... Conditions>
+    consteval void check_match(std::type_identity<Frame<Fields...>> frame, std::type_identity<match::All<Conditions...>>)
+    {
+      (check_match(frame, std::type_identity<Conditions>{}), ...);
+    }
+
+    template<typename... Fields>
+    consteval void check_match(std::type_identity<Frame<Fields...>>, std::type_identity<match::Always>)
+    {
+
+    }
+
+    // A marker scan that starts in one of the first Count fields of a message passes over everything before the marker.
+    template<std::size_t Count, typename Message, typename... Fields>
+    consteval auto message_scans(std::type_identity<Frame<Fields...>>)
+    {
+      constexpr auto marker = traits::position_marker<Frame<Fields...>>;
+      constexpr auto scanned = []<std::size_t... I>(std::index_sequence<I...>) { return ((marker != traits::npos && traits::message_boundary<I, Message, Frame<Fields...>>.end_field == marker) || ...); }(std::make_index_sequence<Count>{});
+
+      if constexpr (scanned)
+        return Scans<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence>{};
+      else
+        return Scans<>{};
+    }
+
+    template<typename... Fields, typename Policy, typename... Members>
+    consteval void check_message_elements(std::type_identity<Frame<Fields...>> frame, std::type_identity<Content<Policy, Members...>>)
+    {
+      using FrameType = Frame<Fields...>;
+      using MessageType = Content<Policy, Members...>;
+
+      [&]<std::size_t... I>(std::index_sequence<I...>)
+      {
+        (check_element<traits::message_boundary<I, MessageType, FrameType>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Members::ElementT>{}, message_scans<I + 1, MessageType>(frame)), ...);
+      }(std::index_sequence_for<Members...>{});
+
+      // The frame fields between Contents and the marker lie behind the same scan.
+      [&]<std::size_t... I>(std::index_sequence<I...>)
+      {
+        ([&]
+        {
+          if constexpr (traits::is_field<Fields> && I > traits::position_contents<FrameType>)
+            check_element<traits::boundary<I, FrameType>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::ElementT>{}, message_scans<sizeof...(Members), MessageType>(frame));
+        }(), ...);
+      }(std::index_sequence_for<Fields...>{});
+    }
+
+    template<typename... Fields, typename Policy, typename... Members>
+    consteval void check_message_length(std::type_identity<Frame<Fields...>>, std::type_identity<Content<Policy, Members...>>)
+    {
+      constexpr auto length = traits::position_length<Frame<Fields...>>;
+      constexpr auto contents = traits::position_contents<Frame<Fields...>>;
+
+      if constexpr (length != traits::npos)
+      {
+        using Length = std::tuple_element_t<length, std::tuple<Fields...>>;
+
+        if constexpr (Length::from <= contents && contents <= Length::to)
+          static_assert(traits::detail::join(traits::wire_sizes<split::Implicit, Fields...>(Length::from, Length::to + 1), traits::wire_sizes<split::Implicit, Members...>(0, sizeof...(Members))).minimum <= traits::size_limit<Length::SizePolicyT::size, decltype(Length::codec)>(), "Field Length: codec must be able to state the smallest range size");
+      }
+    }
+
+    template<typename... Fields, typename Policy, typename... Members>
+    consteval void check_message(std::type_identity<Frame<Fields...>> frame, std::type_identity<Content<Policy, Members...>> message)
+    {
+      static_assert(sizeof...(Fields) > 1 || sizeof...(Members) > 0,       "Contents: a message without fields needs another frame member");
+      static_assert(polyglot::detail::unique_ids<Fields..., Members...>(), "Contents: message field IDs must differ from those of the frame");
+
+      check_match(frame, std::type_identity<Policy>{});
+      check_message_elements(frame, message);
+      check_message_length(frame, message);
+    }
+
+    template<typename... Fields, typename... Messages>
+    consteval void check_messages(std::type_identity<Frame<Fields...>> frame, std::type_identity<Contents<Messages...>>)
+    {
+      (check_message(frame, std::type_identity<Messages>{}), ...);
+    }
+    // ================
   }
 
   template<typename... Fields>
@@ -182,17 +306,19 @@ namespace polyglot::check
     constexpr auto count_delimiter = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_delimiter<Fields>));
     constexpr auto count_length    = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_length<Fields>));
     constexpr auto count_checksum  = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_checksum<Fields>));
+    constexpr auto count_contents  = (std::size_t{0} + ... + static_cast<std::size_t>(traits::is_contents<Fields>));
 
     static_assert(count_start <= 1,     "Frame: at most one Start field is allowed");
     static_assert(count_stop <= 1,      "Frame: at most one Stop field is allowed");
     static_assert(count_delimiter <= 1, "Frame: at most one Delimiter field is allowed");
     static_assert(count_length <= 1,    "Frame: at most one Length field is allowed");
     static_assert(count_checksum <= 1,  "Frame: at most one Checksum field is allowed");
+    static_assert(count_contents <= 1,  "Frame: at most one Contents is allowed");
 
     // Field IDs
     static_assert(polyglot::detail::unique_ids<Fields...>(), "Frame: field IDs must be unique");
 
-    if constexpr (top_field_count > 0 && ((traits::is_field<Fields> || traits::is_framing<Fields>) && ...))
+    if constexpr (top_field_count > 0 && ((traits::is_field<Fields> || traits::is_contents<Fields> || traits::is_framing<Fields>) && ...))
     {
       // Marker order
       constexpr auto pos_start     = traits::position_start<FrameType>;
@@ -228,6 +354,10 @@ namespace polyglot::check
 
       // Field boundaries and nested elements
       detail::check_frame_elements(std::type_identity<FrameType>{});
+
+      // Messages
+      if constexpr (count_contents == 1)
+        detail::check_messages(std::type_identity<FrameType>{}, std::type_identity<std::tuple_element_t<traits::position_contents<FrameType>, std::tuple<Fields...>>>{});
     }
   }
 }

@@ -4,6 +4,7 @@
 #include <tuple>
 
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/frame.hpp>
 
 #include "position.hpp"
@@ -50,6 +51,13 @@ namespace polyglot::traits
   constexpr const Element& field(const List<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& list, std::size_t index)
   {
     return list.elements[index];
+  }
+
+  template<auto ID, typename MatchPolicy, typename... Fields>
+  constexpr decltype(auto) field(const Content<MatchPolicy, Fields...>& message)
+    requires (position_id<ID, Content<MatchPolicy, Fields...>> != npos)
+  {
+    return std::get<position_id<ID, Content<MatchPolicy, Fields...>>>(message.fields);
   }
   // ==================
 

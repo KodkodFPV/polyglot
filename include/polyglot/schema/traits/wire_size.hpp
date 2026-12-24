@@ -13,6 +13,7 @@
 
 #include <polyglot/schema/policy/split.hpp>
 
+#include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 
@@ -42,6 +43,12 @@ namespace polyglot::traits
       return second != 0 && first > unbounded / second ? unbounded : first * second;
     }
 
+    // The wire size of two neighbors together.
+    consteval WireSize join(WireSize first, WireSize second)
+    {
+      return {add(first.minimum, second.minimum), add(first.maximum, second.maximum), first.exact && second.exact};
+    }
+
     // The most bytes both markers of an optional enclosure can add to an element.
     template<typename Split>
     inline constexpr std::size_t enclosure_size = 0;
@@ -66,23 +73,31 @@ namespace polyglot::traits
   template<typename Split, typename Element>
   consteval WireSize wire_size();
 
+  // The width of Contents depends on the received message, even if all its messages have the same one.
+  template<typename Split, typename Element>
+    requires is_contents<Element>
+  consteval WireSize wire_size()
+  {
+    return {};
+  }
+
   // The content an element allows between its own prefix or terminator: size() is the range of widths,
   // and accepts() tells whether one particular width is possible.
   template<typename Element>
-  struct Content;
+  struct ContentSize;
 
   template<auto ID, typename Element>
-  struct Content<Field<ID, Element>> : Content<Element> {};
+  struct ContentSize<Field<ID, Element>> : ContentSize<Element> {};
 
   template<typename Policy>
-  struct Content<Bytes<Policy>>
+  struct ContentSize<Bytes<Policy>>
   {
     static consteval WireSize size() { return {}; }
     static consteval bool accepts(std::size_t) { return true; }
   };
 
   template<typename T, typename Policy, typename Codec>
-  struct Content<Value<T, Policy, Codec>>
+  struct ContentSize<Value<T, Policy, Codec>>
   {
     static consteval WireSize size()
     {
@@ -104,14 +119,14 @@ namespace polyglot::traits
   };
 
   template<typename T, typename Policy, typename... Cases>
-  struct Content<Enum<T, Policy, Cases...>>
+  struct ContentSize<Enum<T, Policy, Cases...>>
   {
     static consteval WireSize size() { return {std::min({Cases::sequence.size()...}), std::max({Cases::sequence.size()...})}; }
     static consteval bool accepts(std::size_t width) { return ((Cases::sequence.size() == width) || ...); }
   };
 
   template<typename Policy, typename Split, typename... Fields>
-  struct Content<Tuple<Policy, Split, Fields...>>
+  struct ContentSize<Tuple<Policy, Split, Fields...>>
   {
     static consteval WireSize size()
     {
@@ -143,7 +158,7 @@ namespace polyglot::traits
   };
 
   template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split>
-  struct Content<List<Element, Min, Max, Policy, Split>>
+  struct ContentSize<List<Element, Min, Max, Policy, Split>>
   {
     static consteval WireSize size()
     {
@@ -191,7 +206,7 @@ namespace polyglot::traits
       return {Policy::size, detail::add(Policy::size, enclosure), enclosure == 0};
     else
     {
-      constexpr auto content = Content<Element>::size();
+      constexpr auto content = ContentSize<Element>::size();
 
       std::size_t overhead = 0;
       std::size_t limit = content.maximum;
@@ -219,11 +234,7 @@ namespace polyglot::traits
 
     WireSize total{0, 0, true};
     for (std::size_t i = begin; i < end; ++i)
-    {
-      total.minimum = detail::add(total.minimum, sizes[i].minimum);
-      total.maximum = detail::add(total.maximum, sizes[i].maximum);
-      total.exact = total.exact && sizes[i].exact;
-    }
+      total = detail::join(total, sizes[i]);
 
     return total;
   }
@@ -239,12 +250,12 @@ namespace polyglot::traits
     else if constexpr (is_size_policy_dynamic<Policy>)
     {
       constexpr auto prefix = Policy::payload_size_field_size;
-      return width >= prefix && width - prefix <= size_limit<prefix, decltype(Policy::codec)>() && Content<Element>::accepts(width - prefix);
+      return width >= prefix && width - prefix <= size_limit<prefix, decltype(Policy::codec)>() && ContentSize<Element>::accepts(width - prefix);
     }
     else if constexpr (is_size_policy_terminated<Policy>)
-      return width >= Policy::terminator_size && Content<Element>::accepts(width - Policy::terminator_size);
+      return width >= Policy::terminator_size && ContentSize<Element>::accepts(width - Policy::terminator_size);
     else
-      return Content<Element>::accepts(width);
+      return ContentSize<Element>::accepts(width);
   }
 
   template<typename Element, typename Split>

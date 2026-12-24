@@ -175,6 +175,64 @@ auto on_packet = [](const polyglot::FrameData<Packet>& data)
 
 `FrameData` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback.
 
+## Handle different messages
+
+Often the framing and header of a protocol stay the same, while the payload depends on the message. Here a frame starts with the length of its payload and a command byte, which says what the payload means:
+
+```text
+02 01 64 00    command 1: a 16-bit speed, 100
+02 02 41 42    command 2: a name, "AB"
+01 09 FF       a command this application does not know
+```
+
+`Contents` lists the possible messages. Each `Content` has a match policy, which selects it by the header, and its own fields:
+
+```cpp
+#include <polyglot/schema/fields/contents.hpp>
+#include <polyglot/schema/policy/match.hpp>
+
+namespace match = polyglot::match;
+using U16 = polyglot::codec::bin::IntegerLE<std::uint16_t>;
+
+enum class MessageID { Command, Speed, Name, Raw };
+
+using MessageLength = polyglot::Length<2, 2, 1, U8>;
+using Command = polyglot::Field<MessageID::Command, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
+
+using Speed = polyglot::Content<match::Equals<MessageID::Command, 1>, polyglot::Field<MessageID::Speed, polyglot::Value<std::uint16_t, size::Fixed<2>, U16>>>;
+using Name = polyglot::Content<match::Equals<MessageID::Command, 2>, polyglot::Field<MessageID::Name, polyglot::Bytes<size::ToRegionEnd>>>;
+using Unknown = polyglot::Content<match::Always, polyglot::Field<MessageID::Raw, polyglot::Bytes<size::ToRegionEnd>>>;
+
+using MessageFrame = polyglot::Frame<MessageLength, Command, polyglot::Contents<Speed, Name, Unknown>>;
+```
+
+The callback needs an overload for every message. Each one reads the header and its message from the same object, so a message must not reuse an ID of its frame. Two messages may share one.
+
+```cpp
+struct OnMessage
+{
+  void operator()(const polyglot::FrameData<MessageFrame, Speed>& data) const { set_speed(*data.get<MessageID::Speed>()); }
+  void operator()(const polyglot::FrameData<MessageFrame, Name>& data) const { set_name(*data.get<MessageID::Name>()); }
+  void operator()(const polyglot::FrameData<MessageFrame, Unknown>& data) const { log_unknown(*data.get<MessageID::Command>()); }
+};
+
+polyglot::Parser message_parser{MessageFrame{{}, {}, {}}, OnMessage{}};
+```
+
+Do not use this `FrameData` after the next `process()` call, which may replace the message that it refers to.
+
+| Policy                     | When it matches                                                                      |
+| :------------------------- | :----------------------------------------------------------------------------------- |
+| `match::Equals<ID, Value>` | The `Value` or `Enum` field with this ID has this value. It must precede `Contents`. |
+| `match::All<Equals...>`    | Every listed `match::Equals` matches.                                                |
+| `match::Always`            | Always. Put it last, to receive messages that are not listed.                        |
+
+The first `Content` that matches is parsed. If none does, `process()` returns `ContentUnknown`. For a text protocol, make the prefix an `Enum` field in the header, such as `+CSQ` or `+CREG` terminated by `:`.
+
+In `Length` and `Checksum`, `Contents` counts as one position, whichever message it carries. `ToRegionEnd` works in a message as it does directly in the frame.
+
+The parser does not track requests. If a message is a response, the callback decides which request it answers.
+
 ## Exact behavior
 
 The [specifications](openspec/specs/) define every rule, including edge cases, errors, and schema restrictions.

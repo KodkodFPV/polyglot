@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <cstddef>
@@ -6,6 +5,7 @@
 #include <array>
 
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/fields/elements.hpp>
 #include <polyglot/schema/fields/framing.hpp>
 #include <polyglot/schema/frame.hpp>
@@ -62,9 +62,18 @@ namespace polyglot::traits
     else
       return false;
   }()...});
+
+  template<auto ID, typename MatchPolicy, typename... Fields>
+  inline constexpr std::size_t position_id<ID, Content<MatchPolicy, Fields...>> = position(std::array<bool, sizeof...(Fields)>{detail::same_id<Fields::id, ID>()...});
   // =================
 
   // Fields section
+  template<typename T>
+  inline constexpr std::size_t position_contents = npos;
+
+  template<typename... Fields>
+  inline constexpr std::size_t position_contents<Frame<Fields...>> = position(std::array{is_contents<Fields>...});
+
   template<typename T>
   inline constexpr std::size_t position_start = npos;
 

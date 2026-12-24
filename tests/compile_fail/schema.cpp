@@ -1,10 +1,16 @@
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
+#include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/check/structure.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
+#include <polyglot/codec/binary_float_le.hpp>
 
 #include <cstdint>
+#include <cstddef>
 #include <type_traits>
 #include <span>
+#include <optional>
+#include <expected>
 
 namespace size = polyglot::size;
 using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
@@ -12,6 +18,13 @@ using Byte = polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>;
 using Pair = polyglot::Field<2, polyglot::Bytes<size::Fixed<2>>>;
 using Rest = polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>;
 using Prefixed = polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>;
+
+namespace match = polyglot::match;
+namespace split = polyglot::split;
+using Command = polyglot::Field<10, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
+
+template<typename Policy, typename... Fields>
+using Message = polyglot::Contents<polyglot::Content<Policy, Fields...>>;
 
 std::uint8_t checksum(std::span<const std::uint8_t>) { return 0; }
 
@@ -25,6 +38,8 @@ using Invalid = Frame<>;
 using Invalid = Frame<int>;
 #elif defined(POLYGLOT_CASE_unwrapped_element)
 using Invalid = Frame<polyglot::Bytes<size::Fixed<1>>>;
+#elif defined(POLYGLOT_CASE_message_outside_contents)
+using Invalid = Frame<polyglot::Content<polyglot::match::Always, Byte>>;
 
 // Framing field counts
 #elif defined(POLYGLOT_CASE_duplicate_start)
@@ -77,6 +92,63 @@ using Invalid = Frame<Rest, polyglot::Length<0, 0, 1, U8>>;
 using Invalid = Frame<polyglot::Length<0, 0, 1, U8>, Rest>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_variable_suffix)
 using Invalid = Frame<polyglot::Length<1, 3, 1, U8>, Rest, Prefixed, polyglot::Field<3, polyglot::Bytes<size::Fixed<1>>>, polyglot::Stop<'!'>>;
+// Contents
+#elif defined(POLYGLOT_CASE_duplicate_contents)
+using Invalid = Frame<Message<match::Always, Byte>, Message<match::Always, Byte>>;
+#elif defined(POLYGLOT_CASE_contents_empty_frame)
+using Invalid = Frame<polyglot::Contents<polyglot::Content<match::Always>>>;
+#elif defined(POLYGLOT_CASE_contents_shared_id)
+using Invalid = Frame<Command, Message<match::Always, polyglot::Field<10, polyglot::Bytes<size::Fixed<2>>>>>;
+
+// Match keys
+#elif defined(POLYGLOT_CASE_match_unknown_field)
+using Invalid = Frame<Command, Message<match::Equals<11, 1>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_message_field)
+using Invalid = Frame<Command, Message<match::Equals<1, 1>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_field_after)
+using Invalid = Frame<Message<match::Equals<10, 1>, Byte>, Command>;
+#elif defined(POLYGLOT_CASE_match_bytes_field)
+using Invalid = Frame<Pair, Message<match::Equals<2, 1>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_tuple_field)
+using Invalid = Frame<polyglot::Field<2, polyglot::Tuple<size::Fixed<1>, split::Implicit, Byte>>, Message<match::Equals<2, 1>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_list_field)
+using Invalid = Frame<polyglot::Field<2, polyglot::List<polyglot::Bytes<size::Fixed<1>>, 1, 1, size::Fixed<1>, split::Implicit>>, Message<match::Equals<2, 1>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_floating_field)
+using Invalid = Frame<polyglot::Field<2, polyglot::Value<float, size::Fixed<4>, polyglot::codec::bin::FloatLE<float>>>, Message<match::Equals<2, 1.0f>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_class_field)
+struct Version { std::uint8_t major; };
+struct VersionCodec
+{
+  using ValueT = Version;
+  static constexpr bool accepts_size(std::size_t) { return true; }
+  static std::expected<Version, polyglot::err::ID> decode(std::span<const std::uint8_t>);
+  static std::optional<polyglot::err::ID> encode(Version, std::span<std::uint8_t>);
+};
+using Invalid = Frame<polyglot::Field<2, polyglot::Value<Version, size::Fixed<1>, VersionCodec>>, Message<match::Equals<2, Version{1}>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_value_range)
+using Invalid = Frame<Command, Message<match::All<match::Equals<10, 300>>, Byte>>;
+#elif defined(POLYGLOT_CASE_match_enum_case)
+using Invalid = Frame<polyglot::Field<2, polyglot::Enum<int, size::Fixed<1>, polyglot::CaseByte<1, 1>>>, Message<match::Equals<2, 2>, Byte>>;
+
+// Message boundaries
+#elif defined(POLYGLOT_CASE_message_unbounded)
+using Invalid = Frame<Command, polyglot::Contents<polyglot::Content<match::Equals<10, 1>, Byte>, polyglot::Content<match::Always, Rest>>>;
+#elif defined(POLYGLOT_CASE_header_unbounded)
+using Invalid = Frame<Rest, Message<match::Always, Pair>, polyglot::Stop<'!'>>;
+#elif defined(POLYGLOT_CASE_message_length_limit)
+using Invalid = Frame<polyglot::Length<2, 2, 1, U8>, Command, polyglot::Contents<polyglot::Content<match::Equals<10, 1>, Byte>, polyglot::Content<match::Always, polyglot::Field<1, polyglot::Bytes<size::Fixed<256>>>>>>;
+#elif defined(POLYGLOT_CASE_message_length_sum)
+using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, Command, Message<match::Always, polyglot::Field<1, polyglot::Bytes<size::Fixed<255>>>>>;
+#elif defined(POLYGLOT_CASE_message_scanned_later)
+using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
+using Invalid = Frame<Message<match::Always, Byte, polyglot::Field<2, polyglot::Tuple<size::ToRegionEnd, split::Implicit, Line>>>, polyglot::Stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_message_scanned_stop)
+using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
+using Invalid = Frame<Message<match::Always, polyglot::Field<1, polyglot::Tuple<size::ToRegionEnd, split::Implicit, Line>>>, polyglot::Stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_message_scanned_suffix)
+using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
+using Invalid = Frame<Message<match::Always, Rest>, polyglot::Field<2, polyglot::Tuple<size::Fixed<4>, split::Implicit, Line>>, polyglot::Stop<0xAA, 0x00>>;
+
 #elif defined(POLYGLOT_CASE_length_limit)
 using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, polyglot::Field<1, polyglot::Bytes<size::Fixed<255>>>, Prefixed>;
 #else

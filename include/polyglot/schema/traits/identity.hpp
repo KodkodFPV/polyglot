@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/fields/framing.hpp>
 #include <polyglot/schema/fields/elements.hpp>
 
@@ -29,6 +30,12 @@ namespace polyglot::traits
 
   template<typename T>
   inline constexpr bool is_container = is_field<T> || is_list<T> || is_tuple<T>;
+
+  template<typename T>
+  inline constexpr bool is_contents = false;
+
+  template<typename... Messages>
+  inline constexpr bool is_contents<Contents<Messages...>> = true;
 
   template<typename T>
   inline constexpr bool is_start = false;

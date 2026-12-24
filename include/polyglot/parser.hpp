@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <cstdint>
@@ -13,11 +12,13 @@
 #include <optional>
 #include <expected>
 #include <functional>
+#include <variant>
 #include <tuple>
 
 #include "error.hpp"
 
 #include "schema/fields/containers.hpp"
+#include "schema/fields/contents.hpp"
 #include "schema/fields/elements.hpp"
 #include "schema/fields/framing.hpp"
 #include "schema/check/structure.hpp"
@@ -26,21 +27,29 @@
 #include "schema/traits/boundary.hpp"
 #include "schema/frame_data.hpp"
 
+#include "parser/match.hpp"
 #include "parser/region.hpp"
 #include "parser/process.hpp"
 
 
 namespace polyglot
 {
+  namespace detail
+  {
+    // Does the callback accept every message that the frame can carry?
+    template<typename Callback, typename Frame, typename Contents>
+    inline constexpr bool accepts_contents = false;
+
+    template<typename Callback, typename Frame, typename... Messages>
+    inline constexpr bool accepts_contents<Callback, Frame, Contents<Messages...>> = (std::is_invocable_r_v<void, Callback&, const FrameData<Frame, Messages>&> && ...);
+  }
+
   template<typename Frame, typename Callback>
   class Parser
   {
   public:
     using ByteView = std::span<const std::uint8_t>;
 
-    static_assert(std::is_invocable_r_v<void, Callback&, const FrameData<Frame>&>, "Parser: expected callback signature: void(const polyglot::FrameData<Frame>&)");
-
-  public:
     explicit Parser(Frame frame, Callback callback)
       : m_frame{std::move(frame)}
       , m_data{m_frame}
@@ -48,6 +57,7 @@ namespace polyglot
       , m_offsets{}
     {
       check::validate_structure(std::type_identity<Frame>{});
+      check_callback();
     }
 
     Parser(const Parser&) = delete;
@@ -63,7 +73,7 @@ namespace polyglot
 
       auto parse = [&]<std::size_t Index>() -> bool
       {
-        auto consumed = process_field<Index>(data);
+        auto consumed = process_position<Index>(data);
         if (!consumed)
         {
           error = consumed.error();
@@ -91,7 +101,7 @@ namespace polyglot
           return std::unexpected(*error);
       }
 
-      std::invoke(m_callback, std::as_const(m_data));
+      deliver();
 
       return m_offsets[FieldCount];
     }
@@ -100,6 +110,14 @@ namespace polyglot
     using Fields = decltype(std::declval<Frame>().fields);
 
     static constexpr std::size_t FieldCount = std::tuple_size_v<Fields>;
+
+    static consteval void check_callback()
+    {
+      if constexpr (traits::position_contents<Frame> != traits::npos)
+        static_assert(detail::accepts_contents<Callback, Frame, std::tuple_element_t<traits::position_contents<Frame>, Fields>>, "Parser: callback must accept every message: void(const polyglot::FrameData<Frame, Content>&)");
+      else
+        static_assert(std::is_invocable_r_v<void, Callback&, const FrameData<Frame>&>, "Parser: expected callback signature: void(const polyglot::FrameData<Frame>&)");
+    }
 
     // Is the declared range complete, with its Length decoded, once the field at Index is parsed?
     template<std::size_t Index>
@@ -121,13 +139,11 @@ namespace polyglot
     std::array<std::size_t, FieldCount + 1> m_offsets;
 
   private:
-    // The bytes the field at Index may use. The schema selects the Length or marker that ends them, if any.
-    template<std::size_t Index>
-    std::expected<detail::Region, err::ID> region(ByteView data) const
+    // The bytes the field at this offset may use. The schema selects the Length or marker that ends them, if any.
+    template<traits::Boundary boundary>
+    std::expected<detail::Region, err::ID> region(ByteView data, std::size_t offset) const
     {
-      constexpr auto boundary = traits::boundary<Index, Frame>;
-
-      const auto arrived = data.subspan(m_offsets[Index]);
+      const auto arrived = data.subspan(offset);
 
       if constexpr (boundary.end_field == traits::npos)
         return detail::Region{arrived};
@@ -140,7 +156,7 @@ namespace polyglot
         if constexpr (boundary.end_field == traits::position_length<Frame>)
         {
           // The fields already parsed inside the declared range took a part of it, and its end must be a possible offset.
-          const auto used = m_offsets[Index] - m_offsets[source.from];
+          const auto used = offset - m_offsets[source.from];
           if (*source.value < used || *source.value > std::numeric_limits<std::size_t>::max() - m_offsets[source.from])
             return std::unexpected(err::ID::FieldInvalidLength);
 
@@ -166,14 +182,82 @@ namespace polyglot
       }
     }
 
-    template<std::size_t Index>
-    std::expected<std::size_t, err::ID> process_field(ByteView data)
+    template<traits::Boundary boundary, typename Field>
+    std::expected<std::size_t, err::ID> process_field(ByteView data, std::size_t offset, Field& field)
     {
-      auto found = region<Index>(data);
+      auto found = region<boundary>(data, offset);
       if (!found)
         return std::unexpected(found.error());
 
-      return detail::process(*found, std::get<Index>(m_frame.fields));
+      return detail::process(*found, field);
+    }
+
+    template<std::size_t Index>
+    std::expected<std::size_t, err::ID> process_position(ByteView data)
+    {
+      auto& field = std::get<Index>(m_frame.fields);
+
+      if constexpr (Index == traits::position_contents<Frame>)
+        return process_contents(data, field);
+      else
+        return process_field<traits::boundary<Index, Frame>>(data, m_offsets[Index], field);
+    }
+
+    // The header selects one message, and only that message is parsed.
+    template<typename... Messages>
+    std::expected<std::size_t, err::ID> process_contents(ByteView data, Contents<Messages...>& contents)
+    {
+      std::expected<std::size_t, err::ID> result = std::unexpected(err::ID::ContentUnknown);
+
+      auto select = [&]<typename Message>() -> bool
+      {
+        if (!detail::selects(typename Message::MatchPolicyT{}, m_frame))
+          return false;
+
+        result = process_message(data, contents.active.template emplace<Message>());
+
+        return true;
+      };
+
+      (void)(select.template operator()<Messages>() || ...);
+
+      return result;
+    }
+
+    template<typename Message>
+    std::expected<std::size_t, err::ID> process_message(ByteView data, Message& message)
+    {
+      std::expected<std::size_t, err::ID> consumed = 0;
+
+      auto parse = [&]<std::size_t Index>() -> bool
+      {
+        auto field = process_field<traits::message_boundary<Index, Message, Frame>>(data, m_offsets[traits::position_contents<Frame>] + *consumed, std::get<Index>(message.fields));
+
+        if (field)
+          *consumed += *field;
+        else
+          consumed = std::unexpected(field.error());
+
+        return field.has_value();
+      };
+
+      [&]<std::size_t... I>(std::index_sequence<I...>) { (void)(parse.template operator()<I>() && ...); }(std::make_index_sequence<std::tuple_size_v<decltype(message.fields)>>{});
+
+      return consumed;
+    }
+
+    void deliver()
+    {
+      if constexpr (traits::position_contents<Frame> != traits::npos)
+      {
+        std::visit([&]<typename Message>(const Message& message)
+        {
+          const FrameData<Frame, Message> data{m_frame, message};
+          std::invoke(m_callback, data);
+        }, std::get<traits::position_contents<Frame>>(m_frame.fields).active);
+      }
+      else
+        std::invoke(m_callback, std::as_const(m_data));
     }
 
     std::optional<err::ID> validate_length() const

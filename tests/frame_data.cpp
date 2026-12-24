@@ -7,9 +7,12 @@
 #include <cstdint>
 #include <cstddef>
 #include <type_traits>
+#include <utility>
 #include <array>
 #include <span>
 #include <optional>
+#include <variant>
+#include <tuple>
 
 namespace
 {
@@ -111,6 +114,51 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   CHECK(&value == &polyglot::traits::field<1>(storage.elements[2]).value);
   polyglot::traits::field<1>(storage.elements[2]).value = 99;
   CHECK(value == 99);
+}
+
+TEST_CASE("frame data reads the header and the message through one scope")
+{
+  using Record = polyglot::Tuple<size::ToRegionEnd, Split, polyglot::Field<10, Number>>;
+  using Reading = polyglot::Content<polyglot::match::Equals<10, 1>, polyglot::Field<1, Number>, polyglot::Field<2, polyglot::List<Record, 0, 2, size::ToRegionEnd, Split>>>;
+  using Report = polyglot::Content<polyglot::match::Always, polyglot::Field<1, State>, polyglot::Field<3, Bytes>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Number>, polyglot::Contents<Reading, Report>, polyglot::Stop<'!'>>;
+
+  Frame frame{{}, {}, {}};
+  auto& reading = std::get<Reading>(std::get<1>(frame.fields).active);
+  const polyglot::FrameData<Frame, Reading> data{frame, reading};
+  const auto copied = data;
+
+  static_assert(HasGet<decltype(data), 10> && HasGet<decltype(data), 1> && HasGet<decltype(data), 2>);
+  static_assert(!HasGet<decltype(data), 99>);
+  static_assert(!HasIndex<decltype(data)>);
+  static_assert(!HasSize<decltype(data)>);
+  static_assert(std::is_same_v<decltype(data.get<10>()), const std::optional<std::uint8_t>&>);
+  static_assert(std::is_same_v<decltype(data.get<1>()), const std::optional<std::uint8_t>&>);
+
+  // Each message offers only its own fields, and an ID may have another type there.
+  using Other = polyglot::FrameData<Frame, Report>;
+  static_assert(!HasGet<decltype(data), 3>);
+  static_assert(HasGet<Other, 10> && HasGet<Other, 3> && !HasGet<Other, 2>);
+  static_assert(std::is_same_v<decltype(std::declval<const Other&>().get<1>()), const std::optional<int>&>);
+
+  CHECK_FALSE(data.get<10>().has_value());
+  CHECK_FALSE(data.get<1>().has_value());
+  CHECK(data.get<2>().empty());
+
+  std::get<0>(frame.fields).value = 1;
+  std::get<0>(reading.fields).value = 7;
+  auto& records = std::get<1>(reading.fields);
+  records.count = 1;
+  polyglot::traits::field<10>(records.elements[0]).value = 9;
+
+  CHECK(&data.get<10>() == &std::get<0>(frame.fields).value);
+  CHECK(&data.get<1>() == &std::get<0>(reading.fields).value);
+  CHECK(copied.get<10>() == 1);
+  CHECK(copied.get<1>() == 7);
+
+  // A nested scope may reuse the ID of a header field.
+  REQUIRE(data.get<2>().size() == 1);
+  CHECK(data.get<2>()[0].get<10>() == 9);
 }
 
 TEST_CASE("frame data supports tuple and list nesting in either order")
