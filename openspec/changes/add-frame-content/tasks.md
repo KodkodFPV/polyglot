@@ -26,10 +26,10 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 5. Parsing and delivery
 
-- [ ] 5.1 Red: add `tests/parser_contents.cpp` with the parsing scenarios of `content-selection` (key selects the message, first match wins, no fallback, text key, two header fields, unlisted key, unlisted enum key, unknown message delivered with `match::Always`), and a `compile_fail` case for a callback that misses a message
-- [ ] 5.2 Green: append `err::ID::ContentUnknown`, add the selection of a message, the walk over its fields, and the delivery to the callback; verify that the tests of 5.1 pass
-- [ ] 5.3 Add tests for every split of a frame, messages with different field counts, a message without fields, a message between a header and a stop, an overload per message, and an omitted leaf after a present one; verify that they pass, and that each fails when the rule it protects is broken in a temporary copy of the library
-- [ ] 5.4 Add tests for the parsing scenarios of "Fields inside a message" and "Header fields before contents", including a stop byte inside a message that ends itself; verify them in the same way as 5.3
+- [x] 5.1 Red: add `tests/parser_contents.cpp` with the parsing scenarios of `content-selection` (key selects the message, first match wins, no fallback, text key, two header fields, unlisted key, unlisted enum key, unknown message delivered with `match::Always`), and a `compile_fail` case for a callback that misses a message
+- [x] 5.2 Green: append `err::ID::ContentUnknown`, add the selection of a message, the walk over its fields, and the delivery to the callback; verify that the tests of 5.1 pass
+- [x] 5.3 Add tests for every split of a frame, messages with different field counts, a message without fields, a message between a header and a stop, an overload per message, and an omitted leaf after a present one; verify that they pass, and that each fails when the rule it protects is broken in a temporary copy of the library
+- [x] 5.4 Add tests for the parsing scenarios of "Fields inside a message" and "Header fields before contents", including a stop byte inside a message that ends itself; verify them in the same way as 5.3
 
 ## 6. Narrowed selection
 

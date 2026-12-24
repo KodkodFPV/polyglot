@@ -127,6 +127,7 @@ polyglot_compile_failure(schema_recursive nested_field_ids "Tuple: field IDs mus
 
 # Parser and codec API.
 polyglot_compile_failure(api invalid_callback "Parser: expected callback signature")
+polyglot_compile_failure(api callback_misses_message "Parser: callback must accept every message")
 polyglot_compile_failure(api missing_bytes_policy "too few template arguments|wrong number of template arguments")
 polyglot_compile_failure(api negative_float_precision "Codec ascii::Float: precision must be nonnegative")
 polyglot_compile_failure(api hex_float_format "Codec ascii::Float: format must be general")

@@ -60,6 +60,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/parser_length.cpp
     tests/parser_checksum.cpp
     tests/parser_callback.cpp
+    tests/parser_contents.cpp
     tests/parser_partial.cpp)
   target_link_libraries(polyglot_tests PRIVATE polyglot Catch2::Catch2WithMain)
   target_compile_definitions(polyglot_tests PRIVATE
