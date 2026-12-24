@@ -15,9 +15,9 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 3. Empty case
 
-- [ ] 3.1 Red: add tests for an unlisted key that is delivered through the empty case and for a listed case that is still possible; add `compile_fail` cases for a frame with only such an `Enum`, and for such an `Enum` beside `Contents` with a message without fields
-- [ ] 3.2 Green: replace the check of the member count in `check_message()` with the smallest wire size of the frame and the message, and apply it to frames without `Contents`; verify that the tests of 3.1 and the existing `contents_empty_frame` case pass
-- [ ] 3.3 Add a test for a list of `Matched` elements with an empty case that receives unlisted bytes; verify that parsing ends with an error
+- [x] 3.1 Red: add tests for an unlisted key that is delivered through the empty case and for a listed case that is still possible; add `compile_fail` cases for a frame with only such an `Enum`, and for such an `Enum` beside `Contents` with a message without fields
+- [x] 3.2 Green: replace the check of the member count in `check_message()` with the smallest wire size of the frame and the message, and apply it to frames without `Contents`; verify that the tests of 3.1 and the existing `contents_empty_frame` case pass
+- [x] 3.3 Add a test for a list of `Matched` elements with an empty case that receives unlisted bytes; verify that parsing ends with an error
 
 ## 4. Cases that can never match
 

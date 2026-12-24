@@ -253,3 +253,44 @@ TEST_CASE("parser matched Enum must use its complete position")
   CHECK(parser.process(ascii_bytes("OK,2\n")) == 5);
   CHECK(received == 1);
 }
+
+TEST_CASE("parser matched Enum uses its empty case when no other one can match")
+{
+  using Status = polyglot::Field<7, polyglot::Enum<int, size::Matched, polyglot::CaseStr<1, "+CSQ: ">, polyglot::CaseStr<0, "">>>;
+  using Frame = polyglot::Frame<Status, polyglot::Field<8, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Stop<'\r', '\n'>>;
+  std::optional<int> received;
+  std::string text;
+  polyglot::Parser parser{Frame{{}, {}, {}}, [&](const polyglot::FrameData<Frame>& data) {
+    received = data.get<7>();
+    text = ascii_text(*data.get<8>());
+  }};
+
+  CHECK(parser.process(ascii_bytes("+CXY\r\n")) == 6);
+  CHECK(received == 0);
+  CHECK(text == "+CXY");
+
+  received.reset();
+  for (std::string_view input : {"", "+", "+CS", "+CSQ:", "+CSQ: ", "+CSQ: 21\r"})
+    CHECK(parser.process(ascii_bytes(input)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+  CHECK_FALSE(received.has_value());
+
+  CHECK(parser.process(ascii_bytes("+CSQ: 21\r\n")) == 10);
+  CHECK(received == 1);
+  CHECK(text == "21");
+
+  CHECK(parser.process(ascii_bytes("\r\n")) == 2);
+  CHECK(received == 0);
+  CHECK(text.empty());
+}
+
+TEST_CASE("parser List of matched Enums ends when an empty case makes no progress")
+{
+  using Items = polyglot::List<polyglot::Enum<int, size::Matched, polyglot::CaseStr<1, "A">, polyglot::CaseStr<0, "">>, 0, 3, size::ToRegionEnd, polyglot::split::Implicit>;
+  using Frame = polyglot::Frame<polyglot::Length<1, 1, 1, U8>, polyglot::Field<1, Items>>;
+  std::size_t count = 0;
+  polyglot::Parser parser{Frame{{}, {}}, [&](const polyglot::FrameData<Frame>& data) { count = data.get<1>().size(); }};
+  CHECK(parser.process(ascii_bytes("\x02" "AX")) == std::unexpected(polyglot::err::ID::ContainerInvalidCount));
+  CHECK(count == 0);
+  CHECK(parser.process(ascii_bytes("\x02" "AA")) == 3);
+  CHECK(count == 2);
+}

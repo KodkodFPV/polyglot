@@ -274,7 +274,10 @@ namespace polyglot::check
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message(std::type_identity<Frame<Fields...>> frame, std::type_identity<Content<Policy, Members...>> message)
     {
-      static_assert(sizeof...(Fields) > 1 || sizeof...(Members) > 0,       "Contents: a message without fields needs another frame member");
+      constexpr auto frame_size = traits::wire_sizes<split::Implicit, Fields...>(0, sizeof...(Fields));
+      constexpr auto message_size = traits::wire_sizes<split::Implicit, Members...>(0, sizeof...(Members));
+
+      static_assert(frame_size.minimum > 0 || message_size.minimum > 0,    "Frame: must occupy at least one byte");
       static_assert(polyglot::detail::unique_ids<Fields..., Members...>(), "Contents: message field IDs must differ from those of the frame");
 
       check_match(frame, std::type_identity<Policy>{});
@@ -354,6 +357,9 @@ namespace polyglot::check
 
       // Field boundaries and nested elements
       detail::check_frame_elements(std::type_identity<FrameType>{});
+
+      // The width of Contents is unknown here, so each message is checked together with the frame.
+      static_assert(count_contents > 0 || traits::wire_sizes<split::Implicit, Fields...>(0, top_field_count).minimum > 0, "Frame: must occupy at least one byte");
 
       // Messages
       if constexpr (count_contents == 1)
