@@ -182,27 +182,27 @@ namespace polyglot::check
     // =================
 
     // Messages section
-    template<typename T, auto Expected>
-    concept holds = std::convertible_to<decltype(Expected), T> && requires { typename std::integral_constant<T, T{Expected}>; };
+    template<typename T, auto Value>
+    concept holds = std::convertible_to<decltype(Value), T> && requires { typename std::integral_constant<T, T{Value}>; };
 
     // Can the parsed field ever have this value?
-    template<auto Expected, typename T, typename Policy, typename Codec>
+    template<auto Value, typename T, typename Policy, typename Codec>
     consteval bool can_hold(std::type_identity<value<T, Policy, Codec>>)
     {
-      return holds<T, Expected>;
+      return holds<T, Value>;
     }
 
-    template<auto Expected, typename T, typename Policy, typename... Cases>
+    template<auto Value, typename T, typename Policy, typename... Cases>
     consteval bool can_hold(std::type_identity<enumeration<T, Policy, Cases...>>)
     {
-      if constexpr (holds<T, Expected>)
-        return ((Cases::value == T{Expected}) || ...);
+      if constexpr (holds<T, Value>)
+        return ((Cases::value == T{Value}) || ...);
       else
         return false;
     }
 
-    template<typename... Fields, auto Id, auto Expected>
-    consteval void check_match(std::type_identity<frame<Fields...>>, std::type_identity<match::equals<Id, Expected>>)
+    template<typename... Fields, auto Id, auto Value>
+    consteval void check_match(std::type_identity<frame<Fields...>>, std::type_identity<match::equals<Id, Value>>)
     {
       constexpr auto key = traits::position_id<Id, frame<Fields...>>;
 
@@ -218,7 +218,7 @@ namespace polyglot::check
         if constexpr (traits::is_value<element_type> || traits::is_enum<element_type>)
         {
           static_assert(std::integral<typename element_type::element_type> || std::is_enum_v<typename element_type::element_type>, "equals: field must have an integral or enumeration type");
-          static_assert(can_hold<Expected>(std::type_identity<element_type>{}), "equals: field can never hold this value");
+          static_assert(can_hold<Value>(std::type_identity<element_type>{}), "equals: field can never hold this value");
         }
       }
     }

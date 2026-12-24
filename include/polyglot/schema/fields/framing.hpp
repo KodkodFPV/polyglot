@@ -38,7 +38,7 @@ namespace polyglot
   };
   // ===========
 
-  // Delimetr field
+  // Delimiter field
   template<auto... Bytes>
     requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
   struct delimiter : size_policy<size::fixed<sizeof...(Bytes)>>

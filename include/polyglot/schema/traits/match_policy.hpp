@@ -11,8 +11,8 @@ namespace polyglot::traits
   template<typename MatchPolicy>
   inline constexpr bool is_match_policy_equals = false;
 
-  template<auto Id, auto Expected>
-  inline constexpr bool is_match_policy_equals<match::equals<Id, Expected>> = true;
+  template<auto Id, auto Value>
+  inline constexpr bool is_match_policy_equals<match::equals<Id, Value>> = true;
 
   template<typename MatchPolicy>
   inline constexpr bool is_match_policy_all = false;
@@ -48,8 +48,8 @@ namespace polyglot::traits
     template<typename Policy, typename Condition>
     inline constexpr bool has_condition = false;
 
-    template<auto Id, auto Expected, typename Condition>
-    inline constexpr bool has_condition<match::equals<Id, Expected>, Condition> = is_same_condition<match::equals<Id, Expected>, Condition>();
+    template<auto Id, auto Value, typename Condition>
+    inline constexpr bool has_condition<match::equals<Id, Value>, Condition> = is_same_condition<match::equals<Id, Value>, Condition>();
 
     template<typename... Conditions, typename Condition>
     inline constexpr bool has_condition<match::all<Conditions...>, Condition> = (is_same_condition<Conditions, Condition>() || ...);
@@ -59,8 +59,8 @@ namespace polyglot::traits
   template<typename First, typename Second>
   inline constexpr bool match_policy_shadows = false;
 
-  template<auto Id, auto Expected, typename Second>
-  inline constexpr bool match_policy_shadows<match::equals<Id, Expected>, Second> = detail::has_condition<Second, match::equals<Id, Expected>>;
+  template<auto Id, auto Value, typename Second>
+  inline constexpr bool match_policy_shadows<match::equals<Id, Value>, Second> = detail::has_condition<Second, match::equals<Id, Value>>;
 
   template<typename... Conditions, typename Second>
   inline constexpr bool match_policy_shadows<match::all<Conditions...>, Second> = (detail::has_condition<Second, Conditions> && ...);
