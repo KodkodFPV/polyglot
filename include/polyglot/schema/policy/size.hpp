@@ -49,6 +49,13 @@ namespace polyglot
 
     };
     // =====================
+
+    // Matched size policy
+    struct Matched
+    {
+
+    };
+    // ===================
   }
 
   // Size policy holder

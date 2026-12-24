@@ -47,7 +47,7 @@ polyglot_compile_failure(schema length_limit "Field Length: codec must be able t
 polyglot_compile_failure(schema checksum_from "Field Checksum: from must refer to an existing")
 polyglot_compile_failure(schema checksum_to "Field Checksum: to must refer to an existing")
 polyglot_compile_failure(schema checksum_self "Field Checksum: range must not include the Checksum field")
-foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_end_variable_suffix
+foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_end_variable_suffix to_region_end_matched_suffix
                       to_region_end_length_after to_region_end_length_outside to_region_end_length_variable_suffix)
   polyglot_compile_failure(schema ${case} "ToRegionEnd: requires an independent end and a fixed wire suffix")
 endforeach()

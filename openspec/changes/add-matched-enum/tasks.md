@@ -8,10 +8,10 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 2. Matched size policy
 
-- [ ] 2.1 Red: add static assertions to `tests/schema_constraints.cpp` that `Enum` accepts `size::Matched` and that `Bytes`, `Value`, `Tuple`, and `List` reject it
-- [ ] 2.2 Red: add tests to `tests/parser_enum.cpp` for "Longest matching case", "Waiting for a case", "No possible case", and the parsing scenarios of "Matched size", with each pair of overlapping cases declared in both orders
-- [ ] 2.3 Green: add `size::Matched`, `traits::is_size_policy_matched`, the constraint of `Enum`, and the `content()` overload for `Enum`; verify that the tests of 2.1 and 2.2 pass
-- [ ] 2.4 Add a `compile_fail` case for a `ToRegionEnd` field before a `Matched` field whose cases have the same length; verify that it fails with the message about a fixed wire suffix
+- [x] 2.1 Red: add static assertions to `tests/schema_constraints.cpp` that `Enum` accepts `size::Matched` and that `Bytes`, `Value`, `Tuple`, and `List` reject it
+- [x] 2.2 Red: add tests to `tests/parser_enum.cpp` for "Longest matching case", "Waiting for a case", "No possible case", and the parsing scenarios of "Matched size", with each pair of overlapping cases declared in both orders
+- [x] 2.3 Green: add `size::Matched`, `traits::is_size_policy_matched`, the constraint of `Enum`, and the `content()` overload for `Enum`; verify that the tests of 2.1 and 2.2 pass
+- [x] 2.4 Add a `compile_fail` case for a `ToRegionEnd` field before a `Matched` field whose cases have the same length; verify that it fails with the message about a fixed wire suffix
 
 ## 3. Empty case
 

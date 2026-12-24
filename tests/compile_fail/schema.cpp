@@ -86,6 +86,8 @@ using Invalid = Frame<Rest>;
 using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Value<std::uint8_t, size::ToRegionEnd, U8>>, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_to_region_end_variable_suffix)
 using Invalid = Frame<Rest, Prefixed, polyglot::Stop<'!'>>;
+#elif defined(POLYGLOT_CASE_to_region_end_matched_suffix)
+using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Enum<int, size::Matched, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<2, 'B'>>>, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_after)
 using Invalid = Frame<Rest, polyglot::Length<0, 0, 1, U8>>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_outside)

@@ -92,6 +92,32 @@ namespace polyglot::detail
 
     return Extent{*bytes, region.end};
   }
+
+  template<typename T, typename... Cases>
+  ExtentResult content(Region region, const Enum<T, size::Matched, Cases...>& element)
+  {
+    std::optional<std::size_t> longest;
+
+    for (const auto& entry : element.entries)
+    {
+      const auto size = entry.sequence.size();
+      const auto arrived = std::min(size, region.available.size());
+
+      if (size > region.end || !std::ranges::equal(region.available.first(arrived), entry.sequence.first(arrived)))
+        continue;
+
+      // The case agrees with every received byte and needs more of them, so it is longer than any complete one.
+      if (arrived < size)
+        return std::unexpected(err::ID::FrameNotReady);
+
+      longest = std::max(longest.value_or(0), size);
+    }
+
+    if (!longest)
+      return std::unexpected(err::ID::FieldInvalidEnum);
+
+    return Extent{region.available.first(*longest), *longest};
+  }
   // =============
 
   // Elements
