@@ -35,6 +35,13 @@ In every Red task, run the new tests and confirm that they fail for the expected
 - [x] 6.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
 - [x] 6.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
+## 7. Findings of the independent review
+
+- [x] 7.1 State in the spec and in `design.md` that the check for an empty frame ignores the match policy, and that a sequence across the end of a case is not checked
+- [x] 7.2 State in `README.md` that a line which only starts with a listed key is an error
+- [x] 7.3 Add a frame with a `size::Matched` key and `Contents` to `tests/compile_check.cpp`
+- [x] 7.4 Run the full verification harness from `AGENTS.md`
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill, and fix its Critical and High findings as new tasks.

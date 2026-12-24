@@ -57,7 +57,7 @@ Under `size::Matched`, parsing SHALL return `FieldInvalidEnum` as soon as no cas
 - **THEN** parsing returns `FieldInvalidEnum`
 
 ### Requirement: Empty case under Matched
-Under `size::Matched`, an empty case SHALL match, without occupying any bytes, when no other case can match. A schema MUST be rejected if its frame could then occupy no bytes.
+Under `size::Matched`, an empty case SHALL match, without occupying any bytes, when no other case can match. A schema MUST be rejected if its frame could then occupy no bytes. This is decided from the shortest case of each `Enum`, even for a message that only a longer case selects.
 
 #### Scenario: Unlisted key is delivered
 - **GIVEN** an `Enum` with the cases `+CSQ: ` for 1 and the empty case for 0, followed by a `ToRegionEnd` field and `Stop<'\r', '\n'>`
@@ -78,7 +78,7 @@ Under `size::Matched`, an empty case SHALL match, without occupying any bytes, w
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Cases and surrounding sequences
-Under every size policy, the declared bytes of a case SHALL NOT contain a terminator or separator of an enclosing container, or a marker that is searched for to find the end of its region, because the region would end before the case does. A separator that an enclosure of its own container can hide imposes no such restriction. Zero padding is not checked.
+Under every size policy, the declared bytes of a case SHALL NOT contain a terminator or separator of an enclosing container, or a marker that is searched for to find the end of its region, because the region would end before the case does. A separator that an enclosure of its own container can hide imposes no such restriction. Zero padding is not checked, and neither is a sequence that starts inside a case and ends after it.
 
 #### Scenario: Terminator of the container
 - **WHEN** a tuple terminated by `\r\n` holds an `Enum` with the case `OK\r\n` under `size::Matched` or `size::Fixed<4>`

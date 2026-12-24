@@ -256,7 +256,7 @@ using LineFrame = polyglot::Frame<Key, polyglot::Contents<Ok, Quality, Other>, p
 | `+CSQ: 21,0\r\n` | `Quality` | `21,0` |
 | `RING\r\n`       | `Other`   | `RING` |
 
-The empty case matches when no other one can. Without it, a line with an unlisted key is an error. If one key starts another, such as `+CREG` and `+CREGX`, the shorter one is complete only after the next byte arrives, so include the byte that follows a key in its case, as in `+CSQ: `.
+The empty case matches when no other one can. Without it, a line with an unlisted key is an error. A line that only starts with a listed key, such as `OKAY`, selects that key and is then an error too. If one key starts another, such as `+CREG` and `+CREGX`, the shorter one is complete only after the next byte arrives, so include the byte that follows a key in its case, as in `+CSQ: `.
 
 The parser does not track requests. If a message is a response, the callback decides which request it answers.
 

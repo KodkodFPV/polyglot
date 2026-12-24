@@ -117,6 +117,8 @@ So far every field except one in an empty message needed a byte for itself or fo
 - **A case that starts another one waits.** With `+CREG` and `+CREGX`, the input `+CREG` is not complete until one more byte arrives → end the cases with the byte that follows them, as in `+CREG: `.
 - **An empty case hides invalid input.** Every unlisted key is accepted → it is opt-in, and a later field or the `Stop` still has to match.
 - **An empty case in an implicit list makes no progress.** The repetitions are limited by `MaxNum`, and the remaining bytes are then reported as an error.
+- **The check for an empty frame is conservative.** It ignores the match policy, so it also rejects a message without fields that only the case `OK\r\n` selects, if the key has an empty case as well → put the line end into a `Stop`. An exact check would have to follow the match policies of all earlier messages.
+- **A surrounding sequence can start inside a case.** With `Stop<'\r', '\r'>`, the case `OK\r` under `size::ToRegionEnd` compiles but never matches, because the stop is found one byte early → parsing reports an error, never a wrong value.
 - **Schemas that compiled may be rejected.** Only cases that could never match are affected.
 - **Cost:** no additional storage, and time proportional to the total length of the cases. Each call on partial input compares them again, like all reparsing.
 - **Concurrency:** unchanged. A parser serves one caller at a time.
