@@ -36,10 +36,21 @@ namespace polyglot::check
     template<auto... Sequences>
     struct Scans {};
 
-    template<auto Sequence, auto... Sequences>
-    consteval bool conflicts(Scans<Sequences...>)
+    template<auto... Sequences>
+    consteval bool conflicts(const auto& sequence, Scans<Sequences...>)
     {
-      return (!std::ranges::search(Sequence, Sequences).empty() || ...);
+      return (!std::ranges::search(sequence, Sequences).empty() || ...);
+    }
+
+    // Does any case of the Enum contain a sequence that ends its region too early?
+    template<typename Element, typename Scan>
+    consteval bool cases_conflict(Scan scans)
+    {
+      for (const auto& entry : Element::entries)
+        if (conflicts(entry.sequence, scans))
+          return true;
+
+      return false;
     }
 
     template<typename Policy, auto... Sequences>
@@ -120,7 +131,10 @@ namespace polyglot::check
         static_assert(traits::ContentSize<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
 
       if constexpr (traits::is_size_policy_terminated<Policy>)
-        static_assert(!conflicts<Policy::terminator_sequence>(Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
+        static_assert(!conflicts(Policy::terminator_sequence, Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
+
+      if constexpr (traits::is_enum<Element>)
+        static_assert(!cases_conflict<Element>(Scan{}), "Enum: case conflicts with a sequence scanned around it");
 
       if constexpr (traits::is_tuple<Element> || traits::is_list<Element>)
       {
@@ -133,7 +147,7 @@ namespace polyglot::check
 
         // A single position never needs its separator.
         if constexpr (traits::is_split_policy_delimited<Base> && separates(std::type_identity<Element>{}))
-          static_assert(!conflicts<Base::sequence>(Content{}), "Delimited: separator conflicts with a sequence scanned around it");
+          static_assert(!conflicts(Base::sequence, Content{}), "Delimited: separator conflicts with a sequence scanned around it");
 
         // Nested elements retain every enclosing raw scan.
         check_children<size>(element, with_separator<Split>(Content{}));
@@ -274,7 +288,10 @@ namespace polyglot::check
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message(std::type_identity<Frame<Fields...>> frame, std::type_identity<Content<Policy, Members...>> message)
     {
-      static_assert(sizeof...(Fields) > 1 || sizeof...(Members) > 0,       "Contents: a message without fields needs another frame member");
+      constexpr auto frame_size = traits::wire_sizes<split::Implicit, Fields...>(0, sizeof...(Fields));
+      constexpr auto message_size = traits::wire_sizes<split::Implicit, Members...>(0, sizeof...(Members));
+
+      static_assert(frame_size.minimum > 0 || message_size.minimum > 0,    "Frame: must occupy at least one byte");
       static_assert(polyglot::detail::unique_ids<Fields..., Members...>(), "Contents: message field IDs must differ from those of the frame");
 
       check_match(frame, std::type_identity<Policy>{});
@@ -354,6 +371,9 @@ namespace polyglot::check
 
       // Field boundaries and nested elements
       detail::check_frame_elements(std::type_identity<FrameType>{});
+
+      // The width of Contents is unknown here, so each message is checked together with the frame.
+      static_assert(count_contents > 0 || traits::wire_sizes<split::Implicit, Fields...>(0, top_field_count).minimum > 0, "Frame: must occupy at least one byte");
 
       // Messages
       if constexpr (count_contents == 1)

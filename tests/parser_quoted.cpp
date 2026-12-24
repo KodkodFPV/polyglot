@@ -53,6 +53,29 @@ TEST_CASE("parser Quoted hides separators inside an enclosure")
   CHECK(calls == 1);
 }
 
+TEST_CASE("parser Quoted hides separators inside an Enum case")
+{
+  using Name = polyglot::Field<1, polyglot::Enum<int, size::Matched, polyglot::CaseStr<1, "A">, polyglot::CaseStr<2, "A,B">>>;
+  using Cell = polyglot::Tuple<size::Terminated<'\n'>, Csv, Name, polyglot::Field<2, Rest>>;
+  using Frame = polyglot::Frame<polyglot::Field<10, Cell>>;
+
+  int expected = 0;
+  std::size_t calls = 0;
+  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  {
+    ++calls;
+    CHECK(data.get<10>().get<1>() == expected);
+  }};
+
+  expected = 2;
+  CHECK(parser.process(ascii_bytes("\"A,B\",1\n")) == 8);
+
+  // Without the enclosure, the position ends at the separator.
+  expected = 1;
+  CHECK(parser.process(ascii_bytes("A,B\n")) == 4);
+  CHECK(calls == 2);
+}
+
 TEST_CASE("parser Quoted reports an unclosed or misplaced enclosure")
 {
   using Cell = polyglot::Tuple<size::Terminated<'\n'>, Csv, polyglot::Field<1, Rest>, polyglot::Field<2, Rest>>;

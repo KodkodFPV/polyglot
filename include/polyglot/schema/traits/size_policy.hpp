@@ -31,6 +31,13 @@ namespace polyglot::traits
   template<>
   inline constexpr bool is_size_policy_to_region_end<size::ToRegionEnd> = true;
 
+  // Not a part of is_size_policy: only an Enum has the cases that this policy needs.
+  template<typename SizePolicy>
+  inline constexpr bool is_size_policy_matched = false;
+
+  template<>
+  inline constexpr bool is_size_policy_matched<size::Matched> = true;
+
   template<typename T>
   inline constexpr bool is_size_policy = is_size_policy_fixed<T>      ||
                                          is_size_policy_dynamic<T>    ||

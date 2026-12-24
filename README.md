@@ -127,6 +127,9 @@ Every element states how its end is found. These policies all describe the value
 | `size::Dynamic<1, U8>`  | `02 41 42`        | After the count in its own prefix. |
 | `size::Terminated<','>` | `41 42 2C`        | At the first comma.                |
 | `size::ToRegionEnd`     | `41 42`           | Where the surrounding region ends. |
+| `size::Matched`         | `41 42`           | After the longest matching case.   |
+
+Only an `Enum` accepts `size::Matched`, because the other elements have no cases.
 
 For a field directly in a frame, `ToRegionEnd` takes its end from a `Length` that covers it, or from the marker that follows. The amount of received input is never a boundary.
 
@@ -227,9 +230,33 @@ Do not use this `FrameData` after the next `process()` call, which may replace t
 | `match::All<Equals...>`    | Every listed `match::Equals` matches.                                                |
 | `match::Always`            | Always. Put it last, to receive messages that are not listed.                        |
 
-The first `Content` that matches is parsed. If none does, `process()` returns `ContentUnknown`. For a text protocol, make the prefix an `Enum` field in the header, such as `+CSQ` or `+CREG` terminated by `:`.
+The first `Content` that matches is parsed. If none does, `process()` returns `ContentUnknown`.
 
 In `Length` and `Checksum`, `Contents` counts as one position, whichever message it carries. `ToRegionEnd` works in a message as it does directly in the frame.
+
+In a text protocol, the start of a line is often the key. An `Enum` under `size::Matched` ends right after its case, so the keys can have different lengths:
+
+```cpp
+enum class LineKey { Ok, Quality, Other };
+enum class LineID { Key, Text };
+
+using Key = polyglot::Field<LineID::Key, polyglot::Enum<LineKey, size::Matched, polyglot::CaseStr<LineKey::Ok, "OK">, polyglot::CaseStr<LineKey::Quality, "+CSQ: ">, polyglot::CaseStr<LineKey::Other, "">>>;
+using Text = polyglot::Field<LineID::Text, polyglot::Bytes<size::ToRegionEnd>>;
+
+using Ok = polyglot::Content<match::Equals<LineID::Key, LineKey::Ok>>;
+using Quality = polyglot::Content<match::Equals<LineID::Key, LineKey::Quality>, Text>;
+using Other = polyglot::Content<match::Equals<LineID::Key, LineKey::Other>, Text>;
+
+using LineFrame = polyglot::Frame<Key, polyglot::Contents<Ok, Quality, Other>, polyglot::Stop<'\r', '\n'>>;
+```
+
+| Line             | Message   | Text   |
+| :--------------- | :-------- | :----- |
+| `OK\r\n`         | `Ok`      | none   |
+| `+CSQ: 21,0\r\n` | `Quality` | `21,0` |
+| `RING\r\n`       | `Other`   | `RING` |
+
+The empty case matches when no other one can. Without it, a line with an unlisted key is an error. A line that only starts with a listed key, such as `OKAY`, selects that key and is then an error too. If one key starts another, such as `+CREG` and `+CREGX`, the shorter one is complete only after the next byte arrives, so include the byte that follows a key in its case, as in `+CSQ: `.
 
 The parser does not track requests. If a message is a response, the callback decides which request it answers.
 

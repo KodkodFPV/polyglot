@@ -20,7 +20,7 @@ namespace polyglot::detail
   {
     clear(element);
 
-    auto found = content(region, element.policy_size);
+    auto found = content(region, element);
     if (!found)
       return std::unexpected(found.error());
 

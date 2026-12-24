@@ -92,6 +92,17 @@ namespace elements
   static_assert(ValidBytes<size::Fixed<1>> && !ValidBytes<int>);
   static_assert(ValidValue<std::uint8_t> && !ValidValue<int>);
   static_assert(ValidEnum<CaseByte<0, 'A'>> && !ValidEnum<> && !ValidEnum<CaseByte<0u, 'A'>>);
+
+  // Only an Enum has cases that can end a field.
+  template<typename Policy>
+  concept ValidEnumPolicy = requires { typename Enum<int, Policy, CaseByte<0, 'A'>>; };
+
+  template<typename Policy>
+  concept ValidValuePolicy = requires { typename Value<std::uint8_t, Policy, U8>; };
+
+  static_assert(ValidEnumPolicy<size::Matched> && ValidEnumPolicy<size::ToRegionEnd> && !ValidEnumPolicy<int>);
+  static_assert(ValidBytes<size::ToRegionEnd> && !ValidBytes<size::Matched>);
+  static_assert(ValidValuePolicy<size::ToRegionEnd> && !ValidValuePolicy<size::Matched>);
 }
 
 namespace containers
@@ -108,6 +119,15 @@ namespace containers
   static_assert(ValidField<Byte> && !ValidField<Stop<'!'>>);
   static_assert(ValidTuple<Field<1, Byte>> && !ValidTuple<Byte> && !ValidTuple<Field<1, Byte>, Stop<'!'>>);
   static_assert(ValidList<Byte> && !ValidList<Field<1, Byte>>);
+
+  template<typename Policy>
+  concept ValidTuplePolicy = requires { typename Tuple<Policy, split::Implicit, Field<1, Byte>>; };
+
+  template<typename Policy>
+  concept ValidListPolicy = requires { typename List<Byte, 1, 1, Policy, split::Implicit>; };
+
+  static_assert(ValidTuplePolicy<size::ToRegionEnd> && !ValidTuplePolicy<size::Matched>);
+  static_assert(ValidListPolicy<size::ToRegionEnd> && !ValidListPolicy<size::Matched>);
 }
 
 namespace contents

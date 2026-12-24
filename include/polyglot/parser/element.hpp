@@ -36,7 +36,7 @@ namespace polyglot::detail
 
   // Size policies
   template<std::size_t N>
-  ExtentResult content(Region region, const size::Fixed<N>&)
+  ExtentResult content(Region region, const Size<size::Fixed<N>>&)
   {
     auto bytes = region.take(N);
     if (!bytes)
@@ -46,13 +46,13 @@ namespace polyglot::detail
   }
 
   template<std::size_t N, typename Codec>
-  ExtentResult content(Region region, const size::Dynamic<N, Codec>& policy)
+  ExtentResult content(Region region, const Size<size::Dynamic<N, Codec>>& element)
   {
     auto prefix = region.take(N);
     if (!prefix)
       return std::unexpected(prefix.error());
 
-    auto decoded = policy.codec.decode(*prefix);
+    auto decoded = element.policy_size.codec.decode(*prefix);
     if (!decoded || !std::in_range<std::size_t>(*decoded))
       return std::unexpected(err::ID::FieldInvalidLength);
 
@@ -68,14 +68,14 @@ namespace polyglot::detail
   }
 
   template<auto... Bytes>
-  ExtentResult content(Region region, const size::Terminated<Bytes...>& policy)
+  ExtentResult content(Region region, const Size<size::Terminated<Bytes...>>& element)
   {
     constexpr std::size_t terminator = size::Terminated<Bytes...>::terminator_size;
 
     if (terminator > region.end)
       return std::unexpected(region.overflow);
 
-    const auto found = std::ranges::search(region.available, policy.terminator_sequence);
+    const auto found = std::ranges::search(region.available, element.policy_size.terminator_sequence);
     if (found.empty())
       return std::unexpected(region.available.size() < region.end ? err::ID::FrameNotReady : err::ID::FieldInvalidTerminator);
 
@@ -84,13 +84,39 @@ namespace polyglot::detail
     return Extent{region.available.first(value_size), value_size + terminator};
   }
 
-  inline ExtentResult content(Region region, const size::ToRegionEnd&)
+  inline ExtentResult content(Region region, const Size<size::ToRegionEnd>&)
   {
     auto bytes = region.take(region.end);
     if (!bytes)
       return std::unexpected(bytes.error());
 
     return Extent{*bytes, region.end};
+  }
+
+  template<typename T, typename... Cases>
+  ExtentResult content(Region region, const Enum<T, size::Matched, Cases...>& element)
+  {
+    std::optional<std::size_t> longest;
+
+    for (const auto& entry : element.entries)
+    {
+      const auto size = entry.sequence.size();
+      const auto arrived = std::min(size, region.available.size());
+
+      if (size > region.end || !std::ranges::equal(region.available.first(arrived), entry.sequence.first(arrived)))
+        continue;
+
+      // The case agrees with every received byte and needs more of them, so it is longer than any complete one.
+      if (arrived < size)
+        return std::unexpected(err::ID::FrameNotReady);
+
+      longest = std::max(longest.value_or(0), size);
+    }
+
+    if (!longest)
+      return std::unexpected(err::ID::FieldInvalidEnum);
+
+    return Extent{region.available.first(*longest), *longest};
   }
   // =============
 

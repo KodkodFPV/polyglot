@@ -22,6 +22,7 @@ using Prefixed = polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>;
 namespace match = polyglot::match;
 namespace split = polyglot::split;
 using Command = polyglot::Field<10, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
+using OptionalKey = polyglot::Field<11, polyglot::Enum<int, size::Matched, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<0>>>;
 
 template<typename Policy, typename... Fields>
 using Message = polyglot::Contents<polyglot::Content<Policy, Fields...>>;
@@ -86,12 +87,21 @@ using Invalid = Frame<Rest>;
 using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Value<std::uint8_t, size::ToRegionEnd, U8>>, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_to_region_end_variable_suffix)
 using Invalid = Frame<Rest, Prefixed, polyglot::Stop<'!'>>;
+#elif defined(POLYGLOT_CASE_to_region_end_matched_suffix)
+using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Enum<int, size::Matched, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<2, 'B'>>>, polyglot::Stop<'!'>>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_after)
 using Invalid = Frame<Rest, polyglot::Length<0, 0, 1, U8>>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_outside)
 using Invalid = Frame<polyglot::Length<0, 0, 1, U8>, Rest>;
 #elif defined(POLYGLOT_CASE_to_region_end_length_variable_suffix)
 using Invalid = Frame<polyglot::Length<1, 3, 1, U8>, Rest, Prefixed, polyglot::Field<3, polyglot::Bytes<size::Fixed<1>>>, polyglot::Stop<'!'>>;
+// Frames that could occupy no bytes
+#elif defined(POLYGLOT_CASE_matched_empty_frame)
+using Invalid = Frame<OptionalKey>;
+#elif defined(POLYGLOT_CASE_matched_empty_message)
+using Invalid = Frame<OptionalKey, polyglot::Contents<polyglot::Content<match::Equals<11, 1>, Byte>, polyglot::Content<match::Always>>>;
+#elif defined(POLYGLOT_CASE_matched_empty_message_field)
+using Invalid = Frame<Message<match::Always, OptionalKey>>;
 // Contents
 #elif defined(POLYGLOT_CASE_duplicate_contents)
 using Invalid = Frame<Message<match::Always, Byte>, Message<match::Always, Byte>>;

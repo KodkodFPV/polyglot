@@ -303,6 +303,11 @@ namespace enum_cases
   static_assert(valid_element<Enum<int, size::Dynamic<1, U8>, CaseByte<0>, CaseByte<1, 'A'>, CaseByte<2, 'A', 0>>>());
   static_assert(valid_element<Enum<int, size::Terminated<';'>, CaseByte<0>, CaseByte<1, 'A', 0>>>());
   static_assert(valid_structure<Field<1, Enum<int, size::ToRegionEnd, CaseByte<0, 'A'>>>, Stop<'!'>>());
+  // A case may contain the stop when the scan starts after the Enum, or when a Length already states the position of the stop.
+  static_assert(valid_structure<Field<1, Enum<int, size::Matched, CaseStr<1, "OK\r\n">>>, Field<2, Rest>, Stop<'\r', '\n'>>());
+  static_assert(valid_structure<Length<1, 1, 1, U8>, Field<1, Enum<int, size::ToRegionEnd, CaseStr<1, "OK\r\n">>>, Stop<'\r', '\n'>>());
+  // A part of a scanned sequence is not a conflict.
+  static_assert(valid_element<Tuple<size::Terminated<'\r', '\n'>, split::Implicit, Field<1, Enum<int, size::Matched, CaseStr<1, "OK\r">, CaseStr<0, "">>>>>());
   // Padding to the fixed width keeps distinct representations distinct.
   static_assert(valid_element<Enum<int, size::Fixed<2>, CaseByte<0, 'A'>, CaseByte<1, 'A', 'B'>>>());
 }

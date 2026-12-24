@@ -14,6 +14,8 @@
 #include <polyglot/version.hpp>
 #include <polyglot/schema/frame_data.hpp>
 #include <polyglot/schema/check/structure.hpp>
+#include <polyglot/schema/fields/contents.hpp>
+#include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
 #include <cstdint>
@@ -163,4 +165,19 @@ TEST_CASE("Parser deduction and FrameData contracts instantiate together")
   const std::array<std::uint8_t, 4> input{0xFF, 9, 'A', 'B'};
   CHECK(parser.process(input) == input.size());
   CHECK(calls == 1);
+}
+
+TEST_CASE("Matched key and Contents instantiate together")
+{
+  using Key = polyglot::Field<1, polyglot::Enum<int, size::Matched, polyglot::CaseStr<1, "OK">, polyglot::CaseStr<0, "">>>;
+  using Ok = polyglot::Content<polyglot::match::Equals<1, 1>>;
+  using Other = polyglot::Content<polyglot::match::Always, polyglot::Field<2, polyglot::Bytes<size::ToRegionEnd>>>;
+  using Frame = polyglot::Frame<Key, polyglot::Contents<Ok, Other>, polyglot::Stop<'!'>>;
+
+  int key = -1;
+  polyglot::Parser parser{Frame{{}, {}, {}}, [&](const auto& data) { key = data.template get<1>().value(); }};
+  CHECK(parser.process(std::array<std::uint8_t, 3>{'O', 'K', '!'}) == 3);
+  CHECK(key == 1);
+  CHECK(parser.process(std::array<std::uint8_t, 2>{'A', '!'}) == 2);
+  CHECK(key == 0);
 }

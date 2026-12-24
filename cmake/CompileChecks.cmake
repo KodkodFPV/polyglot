@@ -47,12 +47,14 @@ polyglot_compile_failure(schema length_limit "Field Length: codec must be able t
 polyglot_compile_failure(schema checksum_from "Field Checksum: from must refer to an existing")
 polyglot_compile_failure(schema checksum_to "Field Checksum: to must refer to an existing")
 polyglot_compile_failure(schema checksum_self "Field Checksum: range must not include the Checksum field")
-foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_end_variable_suffix
+foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_end_variable_suffix to_region_end_matched_suffix
                       to_region_end_length_after to_region_end_length_outside to_region_end_length_variable_suffix)
   polyglot_compile_failure(schema ${case} "ToRegionEnd: requires an independent end and a fixed wire suffix")
 endforeach()
 polyglot_compile_failure(schema duplicate_contents "Frame: at most one Contents is allowed")
-polyglot_compile_failure(schema contents_empty_frame "Contents: a message without fields needs another frame member")
+foreach(case IN ITEMS contents_empty_frame matched_empty_frame matched_empty_message matched_empty_message_field)
+  polyglot_compile_failure(schema ${case} "Frame: must occupy at least one byte")
+endforeach()
 polyglot_compile_failure(schema contents_shared_id "Contents: message field IDs must differ from those of the frame")
 foreach(case IN ITEMS match_unknown_field match_message_field)
   polyglot_compile_failure(schema ${case} "Equals: must name a field of the frame")
@@ -127,6 +129,9 @@ foreach(case IN ITEMS terminator_same terminator_contains terminator_through_quo
 endforeach()
 foreach(case IN ITEMS separator_same separator_through_quoted separator_terminator separator_scanned terminator_separator terminator_quoted_separator)
   polyglot_compile_failure(schema_recursive ${case} "Delimited: separator conflicts with a sequence scanned around it")
+endforeach()
+foreach(case IN ITEMS case_terminator case_terminator_fixed case_separator case_scanned_stop)
+  polyglot_compile_failure(schema_recursive ${case} "Enum: case conflicts with a sequence scanned around it")
 endforeach()
 polyglot_compile_failure(schema_recursive nested_field_ids "Tuple: field IDs must be unique")
 

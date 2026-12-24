@@ -189,8 +189,8 @@ namespace polyglot
     }();
   };
 
-  template<typename Element, concepts::SizePolicy Policy, concepts::CaseOf<Element>... Cases>
-    requires (sizeof...(Cases) > 0)
+  template<typename Element, typename Policy, concepts::CaseOf<Element>... Cases>
+    requires (concepts::SizePolicy<Policy> || traits::is_size_policy_matched<Policy>) && (sizeof...(Cases) > 0)
   struct Enum : Size<Policy>
   {
     using ElementT = Element;
