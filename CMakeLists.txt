@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(polyglot VERSION 1.0.0 LANGUAGES CXX)
 
 set(POLYGLOT_VERSION_TWEAK "${PROJECT_VERSION_TWEAK}")
