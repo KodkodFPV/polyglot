@@ -69,20 +69,20 @@ namespace polyglot::traits
   // The content an element allows between its own prefix or terminator: size() is the range of widths,
   // and accepts() tells whether one particular width is possible.
   template<typename Element>
-  struct Content;
+  struct ContentSize;
 
   template<auto ID, typename Element>
-  struct Content<Field<ID, Element>> : Content<Element> {};
+  struct ContentSize<Field<ID, Element>> : ContentSize<Element> {};
 
   template<typename Policy>
-  struct Content<Bytes<Policy>>
+  struct ContentSize<Bytes<Policy>>
   {
     static consteval WireSize size() { return {}; }
     static consteval bool accepts(std::size_t) { return true; }
   };
 
   template<typename T, typename Policy, typename Codec>
-  struct Content<Value<T, Policy, Codec>>
+  struct ContentSize<Value<T, Policy, Codec>>
   {
     static consteval WireSize size()
     {
@@ -104,14 +104,14 @@ namespace polyglot::traits
   };
 
   template<typename T, typename Policy, typename... Cases>
-  struct Content<Enum<T, Policy, Cases...>>
+  struct ContentSize<Enum<T, Policy, Cases...>>
   {
     static consteval WireSize size() { return {std::min({Cases::sequence.size()...}), std::max({Cases::sequence.size()...})}; }
     static consteval bool accepts(std::size_t width) { return ((Cases::sequence.size() == width) || ...); }
   };
 
   template<typename Policy, typename Split, typename... Fields>
-  struct Content<Tuple<Policy, Split, Fields...>>
+  struct ContentSize<Tuple<Policy, Split, Fields...>>
   {
     static consteval WireSize size()
     {
@@ -143,7 +143,7 @@ namespace polyglot::traits
   };
 
   template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split>
-  struct Content<List<Element, Min, Max, Policy, Split>>
+  struct ContentSize<List<Element, Min, Max, Policy, Split>>
   {
     static consteval WireSize size()
     {
@@ -191,7 +191,7 @@ namespace polyglot::traits
       return {Policy::size, detail::add(Policy::size, enclosure), enclosure == 0};
     else
     {
-      constexpr auto content = Content<Element>::size();
+      constexpr auto content = ContentSize<Element>::size();
 
       std::size_t overhead = 0;
       std::size_t limit = content.maximum;
@@ -239,12 +239,12 @@ namespace polyglot::traits
     else if constexpr (is_size_policy_dynamic<Policy>)
     {
       constexpr auto prefix = Policy::payload_size_field_size;
-      return width >= prefix && width - prefix <= size_limit<prefix, decltype(Policy::codec)>() && Content<Element>::accepts(width - prefix);
+      return width >= prefix && width - prefix <= size_limit<prefix, decltype(Policy::codec)>() && ContentSize<Element>::accepts(width - prefix);
     }
     else if constexpr (is_size_policy_terminated<Policy>)
-      return width >= Policy::terminator_size && Content<Element>::accepts(width - Policy::terminator_size);
+      return width >= Policy::terminator_size && ContentSize<Element>::accepts(width - Policy::terminator_size);
     else
-      return Content<Element>::accepts(width);
+      return ContentSize<Element>::accepts(width);
   }
 
   template<typename Element, typename Split>

@@ -121,13 +121,11 @@ namespace polyglot
     std::array<std::size_t, FieldCount + 1> m_offsets;
 
   private:
-    // The bytes the field at Index may use. The schema selects the Length or marker that ends them, if any.
-    template<std::size_t Index>
-    std::expected<detail::Region, err::ID> region(ByteView data) const
+    // The bytes the field at this offset may use. The schema selects the Length or marker that ends them, if any.
+    template<traits::Boundary boundary>
+    std::expected<detail::Region, err::ID> region(ByteView data, std::size_t offset) const
     {
-      constexpr auto boundary = traits::boundary<Index, Frame>;
-
-      const auto arrived = data.subspan(m_offsets[Index]);
+      const auto arrived = data.subspan(offset);
 
       if constexpr (boundary.end_field == traits::npos)
         return detail::Region{arrived};
@@ -140,7 +138,7 @@ namespace polyglot
         if constexpr (boundary.end_field == traits::position_length<Frame>)
         {
           // The fields already parsed inside the declared range took a part of it, and its end must be a possible offset.
-          const auto used = m_offsets[Index] - m_offsets[source.from];
+          const auto used = offset - m_offsets[source.from];
           if (*source.value < used || *source.value > std::numeric_limits<std::size_t>::max() - m_offsets[source.from])
             return std::unexpected(err::ID::FieldInvalidLength);
 
@@ -169,7 +167,7 @@ namespace polyglot
     template<std::size_t Index>
     std::expected<std::size_t, err::ID> process_field(ByteView data)
     {
-      auto found = region<Index>(data);
+      auto found = region<traits::boundary<Index, Frame>>(data, m_offsets[Index]);
       if (!found)
         return std::unexpected(found.error());
 

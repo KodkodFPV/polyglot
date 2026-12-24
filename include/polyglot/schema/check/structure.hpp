@@ -115,7 +115,7 @@ namespace polyglot::check
       static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
 
       if constexpr (traits::is_size_policy_dynamic<Policy>)
-        static_assert(traits::Content<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
+        static_assert(traits::ContentSize<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
 
       if constexpr (traits::is_size_policy_terminated<Policy>)
         static_assert(!conflicts<Policy::terminator_sequence>(Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
@@ -127,7 +127,7 @@ namespace polyglot::check
         using Content = decltype(with_terminator<Policy>(Scan{}));
 
         constexpr auto size = traits::content_width<Policy>(Width);
-        static_assert(size == traits::unbounded || traits::Content<Element>::accepts(size), "Container: elements must be able to fill the known content size");
+        static_assert(size == traits::unbounded || traits::ContentSize<Element>::accepts(size), "Container: elements must be able to fill the known content size");
 
         // A single position never needs its separator.
         if constexpr (traits::is_split_policy_delimited<Base> && separates(std::type_identity<Element>{}))

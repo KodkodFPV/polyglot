@@ -24,7 +24,7 @@
 namespace polyglot::detail
 {
   // The value bytes of one element together with the wire extent that carried them.
-  struct Content
+  struct Extent
   {
     using ByteView = std::span<const std::uint8_t>;
 
@@ -32,21 +32,21 @@ namespace polyglot::detail
     std::size_t consumed = 0;
   };
 
-  using ContentResult = std::expected<Content, err::ID>;
+  using ExtentResult = std::expected<Extent, err::ID>;
 
   // Size policies
   template<std::size_t N>
-  ContentResult content(Region region, const size::Fixed<N>&)
+  ExtentResult content(Region region, const size::Fixed<N>&)
   {
     auto bytes = region.take(N);
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return Content{*bytes, N};
+    return Extent{*bytes, N};
   }
 
   template<std::size_t N, typename Codec>
-  ContentResult content(Region region, const size::Dynamic<N, Codec>& policy)
+  ExtentResult content(Region region, const size::Dynamic<N, Codec>& policy)
   {
     auto prefix = region.take(N);
     if (!prefix)
@@ -64,11 +64,11 @@ namespace polyglot::detail
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return Content{bytes->subspan(N), N + value_size};
+    return Extent{bytes->subspan(N), N + value_size};
   }
 
   template<auto... Bytes>
-  ContentResult content(Region region, const size::Terminated<Bytes...>& policy)
+  ExtentResult content(Region region, const size::Terminated<Bytes...>& policy)
   {
     constexpr std::size_t terminator = size::Terminated<Bytes...>::terminator_size;
 
@@ -81,16 +81,16 @@ namespace polyglot::detail
 
     const auto value_size = static_cast<std::size_t>(found.begin() - region.available.begin());
 
-    return Content{region.available.first(value_size), value_size + terminator};
+    return Extent{region.available.first(value_size), value_size + terminator};
   }
 
-  inline ContentResult content(Region region, const size::ToRegionEnd&)
+  inline ExtentResult content(Region region, const size::ToRegionEnd&)
   {
     auto bytes = region.take(region.end);
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return Content{*bytes, region.end};
+    return Extent{*bytes, region.end};
   }
   // =============
 
