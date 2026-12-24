@@ -11,7 +11,7 @@ namespace polyglot
   template<typename... Fields>
   struct Frame
   {
-    static_assert(((traits::is_field<Fields> || traits::is_framing<Fields>) && ...), "Frame: members must be Field or framing fields");
+    static_assert(((traits::is_field<Fields> || traits::is_contents<Fields> || traits::is_framing<Fields>) && ...), "Frame: members must be Field, Contents, or framing fields");
 
     std::tuple<Fields...> fields;
 

@@ -1,4 +1,6 @@
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
+#include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/check/structure.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 
@@ -25,6 +27,8 @@ using Invalid = Frame<>;
 using Invalid = Frame<int>;
 #elif defined(POLYGLOT_CASE_unwrapped_element)
 using Invalid = Frame<polyglot::Bytes<size::Fixed<1>>>;
+#elif defined(POLYGLOT_CASE_message_outside_contents)
+using Invalid = Frame<polyglot::Content<polyglot::match::Always, Byte>>;
 
 // Framing field counts
 #elif defined(POLYGLOT_CASE_duplicate_start)

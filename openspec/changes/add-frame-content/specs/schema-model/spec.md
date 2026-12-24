@@ -67,9 +67,9 @@
 - **WHEN** a frame contains `Bytes<size::Fixed<1>>` without a `Field` around it
 - **THEN** the schema is rejected at compile time
 
-#### Scenario: [compile-check] Message outside contents
+#### Scenario: Message outside contents
 - **WHEN** a frame contains a `Content` without `Contents` around it
-- **THEN** the schema is rejected
+- **THEN** the schema is rejected at compile time
 
 ### Requirement: Local field IDs
 IDs SHALL be unique among the immediate `Field` members of one `Frame`, `Tuple`, or `Content`, whatever their element kinds. A `Content` MUST NOT reuse an ID of its `Frame`, because both are read through one scope. Other separate scopes, including two `Content`s, MAY reuse an ID, and IDs of different types never collide.

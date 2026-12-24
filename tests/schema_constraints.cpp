@@ -1,5 +1,7 @@
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/fields/framing.hpp>
+#include <polyglot/schema/policy/match.hpp>
 #include <polyglot/schema/policy/split.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/codec/binary_float_le.hpp>
@@ -106,4 +108,40 @@ namespace containers
   static_assert(ValidField<Byte> && !ValidField<Stop<'!'>>);
   static_assert(ValidTuple<Field<1, Byte>> && !ValidTuple<Byte> && !ValidTuple<Field<1, Byte>, Stop<'!'>>);
   static_assert(ValidList<Byte> && !ValidList<Field<1, Byte>>);
+}
+
+namespace contents
+{
+  template<typename... Conditions>
+  concept ValidAll = requires { typename match::All<Conditions...>; };
+
+  template<typename... Arguments>
+  concept ValidContent = requires { typename Content<Arguments...>; };
+
+  template<typename... Messages>
+  concept ValidContents = requires { typename Contents<Messages...>; };
+
+  using First = match::Equals<1, 1>;
+  using Second = match::Equals<2, 7>;
+  using Message = Content<match::Always, Field<1, Byte>>;
+
+  static_assert(ValidAll<First> && ValidAll<First, Second> && !ValidAll<>);
+  static_assert(!ValidAll<match::Always> && !ValidAll<match::All<First>>);
+
+  // A message may have no fields, but it always states its match policy.
+  static_assert(ValidContent<match::Always> && ValidContent<First, Field<1, Byte>> && ValidContent<match::All<First, Second>, Field<1, Byte>>);
+  static_assert(!ValidContent<> && !ValidContent<Field<1, Byte>>);
+  static_assert(!ValidContent<match::Always, Byte> && !ValidContent<match::Always, Length<0, 0, 1, U8>>);
+
+  static_assert(ValidContents<Message> && !ValidContents<> && !ValidContents<Field<1, Byte>>);
+  static_assert(!containers::ValidField<Contents<Message>> && !containers::ValidTuple<Contents<Message>> && !containers::ValidList<Contents<Message>>);
+
+  // Neither message always wins over the other, so their order decides.
+  static_assert(sizeof(Contents<Content<First>, Content<Second>>) > 0);
+  static_assert(sizeof(Contents<Content<match::All<First, Second>>, Content<First>, Content<match::Always>>) > 0);
+
+  template<auto Key>
+  using Large = Content<match::Equals<1, Key>, Field<1, List<Byte, 0, 64, size::Fixed<8>, split::Implicit>>>;
+
+  static_assert(sizeof(Contents<Large<1>, Large<2>>) < sizeof(Large<1>) + sizeof(Large<2>));
 }

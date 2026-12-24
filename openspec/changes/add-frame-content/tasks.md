@@ -9,8 +9,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 2. Declarations
 
-- [ ] 2.1 Red: add static assertions for the `[compile-check]` scenarios of `Contents`, `Content`, and the match policies (empty lists, missing policy, framing field in a message, `Contents` as an element, message outside contents, shared storage, partial overlap), and `compile_fail` cases for a duplicate ID in a message, a repeated field in `match::All`, a repeated key, a general key before a specific one, and `match::Always` before another message
-- [ ] 2.2 Green: add `schema/policy/match.hpp`, `Content`, and `Contents` with their local checks, and accept `Contents` as a `Frame` member; verify that the tests of 2.1 pass and every new header compiles on its own
+- [x] 2.1 Red: add static assertions for the `[compile-check]` scenarios of `Contents`, `Content`, and the match policies (empty lists, missing policy, framing field in a message, `Contents` as an element, shared storage, partial overlap), and `compile_fail` cases for a message outside contents, a duplicate ID in a message, a repeated field in `match::All`, a repeated key, a general key before a specific one, and `match::Always` before another message
+- [x] 2.2 Green: add `schema/policy/match.hpp`, `Content`, and `Contents` with their local checks, and accept `Contents` as a `Frame` member; verify that the tests of 2.1 pass and every new header compiles on its own
 
 ## 3. Structure checks and boundaries
 
