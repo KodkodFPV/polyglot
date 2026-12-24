@@ -17,7 +17,7 @@
 - **Tier M** (new feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor):
   Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `[HIL]`/`[manual]` checks, if any, done or explicitly skipped (`verification.md`) -> pull request approved -> `archive` -> merge). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
 - **Tier L** (multi-session or architectural work):
-  Use OpenSpec and record fresh-session handoff notes directly in `openspec/changes/<name>/tasks.md` (or an ephemeral `PROGRESS.md`, listed in `.gitignore`).
+  Use OpenSpec and run the `session-handoff` skill to keep a concise `<80`-line `openspec/changes/<name>/PROGRESS.md` (listed in `.gitignore` or deleted before/on archive) alongside `tasks.md`.
 
 ## Running the OpenSpec Workflow
 - **Tier M/L, step by step:** `openspec new change <name>`, then for each artifact (`proposal`, `specs`, `design`, `tasks`) run `openspec instructions <artifact> --change <name>`, write it, and pause for review. Continue with `openspec instructions apply` and `openspec instructions archive` (`--change <name> --json`) and run the actions in their `lifecycle` block. This works in every tool; the `openspec-propose` skill writes all artifacts at once and skips these reviews.
@@ -41,7 +41,7 @@
 ## Boundaries
 - **Always:** Obey Domain Guardrails, run the Verification Harness before finishing, and keep changes scoped to the task.
 - **Ask First:** Changing public/wire/IPC contracts, adding third-party dependencies, altering memory/timing budgets, or touching safety-critical paths.
-- **Never:** Commit secrets, weaken failing test assertions to hide regressions, or silently guess ambiguous contracts.
+- **Never:** Commit secrets, weaken failing test assertions to hide regressions, silently guess ambiguous contracts, or treat `openspec/changes/archive/` as current living truth.
 
 ## Core Guardrails
 - Keep core business/protocol logic decoupled from platform I/O so it runs cleanly in fast host tests.

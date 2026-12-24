@@ -7,10 +7,10 @@ context: |
 
 rules:
   proposal:
-    - "Keep concise (<300 words). Explicitly list Out of Scope items."
+    - "Keep concise (<300 words). Explicitly list Out of Scope (Non-Goals) items."
   specs:
     - "Every requirement must include concrete WHEN/THEN scenarios. Untagged scenarios are verified by automated tests; tag every other scenario with the verification level that proves it ([compile-check], [HIL], or [manual]) as declared in AGENTS.md. The tag comes first in the scenario name: '#### Scenario: [HIL] <name>'."
-    - "Never silently guess external contracts, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions'."
+    - "Never silently guess external contracts, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions' with recommended defaults."
   design:
     - "Document resource, performance, concurrency, or target-specific impacts."
   tasks:
@@ -22,23 +22,25 @@ operations:
     guidance:
       - "Execute one Red-Green pair at a time for host-testable logic: verify the new test FAILS (Red) before implementing code to pass (Green)."
       - "Never weaken existing test assertions to hide regressions."
+      - "Mid-flight revision: if implementation or bring-up uncovers invalid assumptions, pause and update delta specs, design, and tasks before continuing."
   archive:
     guidance:
-      - "Verify all tasks are complete and every check in verification.md (if any) is done or explicitly skipped by the user, with the reason and what stays unverified. Review the merged living spec diff and run strict validation after archiving."
+      - "Verify all tasks are complete and every check in verification.md (if any) is done or explicitly skipped by the user, with the reason and what stays unverified. Remove any temporary PROGRESS.md, review the merged living spec diff, and run strict validation after archiving."
+      - "Compound step (2-5 min): capture any recurring mistake, quirk, or guardrail into a regression test, AGENTS.md bullet, or skill before closing."
 
 lifecycle:
   actions:
     spec-check:
-      title: Validate Spec & Resolve Open Questions
+      title: Validate Spec & Clarify Open Questions
       instructions: |
         1. Run `openspec validate <change> --strict --json` and fix any errors or warnings.
-        2. Check proposal.md, design.md, and delta specs for unresolved "## Open Questions" or ambiguous contracts.
-        3. If anything is unresolved, STOP and ask the user clarifying questions before editing source files.
+        2. Run a focused Clarify pass over proposal.md, design.md, and delta specs: check for missing Non-Goals, fuzzy/unquantified constraints, or unresolved "## Open Questions".
+        3. If ambiguities remain, STOP and present 4-8 concise clarifying questions (each with a recommended default) to the user before editing source files.
 
     run-tests:
       title: Build & Run Tests
       instructions: |
-        Run every automated verification level declared in AGENTS.md (build, plus automated tests if declared).
+        Run every automated verification level declared in AGENTS.md (build, plus automated tests if declared), honoring any `## Workflow Overrides`.
         The build must succeed with zero warnings beyond the baseline declared in AGENTS.md (if any), and all automated tests must pass.
         List the [HIL] and [manual] checks in verification.md that are still open for the user.
 
@@ -46,8 +48,8 @@ lifecycle:
       title: Fresh Read-Only Code Review
       instructions: |
         Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `sdd-change-review` skill to check `git diff` against:
-        1. Every requirement and scenario in `openspec/changes/<change>/specs/`.
-        2. Every guardrail in `AGENTS.md`.
+        1. Every requirement and scenario in `openspec/changes/<change>/specs/` and Non-Goals in `proposal.md`.
+        2. Every guardrail and `## Workflow Overrides` entry in `AGENTS.md`.
         Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving: add each fix as a task to tasks.md, then repeat every `change.apply.completed` action.
 
   triggers:
