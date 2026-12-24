@@ -21,8 +21,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 4. Cases that can never match
 
-- [ ] 4.1 Red: add `compile_fail` cases for a case that contains the terminator of its container (under `size::Matched` and `size::Fixed`), the separator of its container, and a scanned `Stop` (under `size::ToRegionEnd`); add static assertions for a case before the scan starts and for a `Stop` at a known position, and a test for a separator inside an enclosure
-- [ ] 4.2 Green: compare every `Enum` case with the surrounding scans in `check_element()`; verify that the tests of 4.1 and all existing schemas pass
+- [x] 4.1 Red: add `compile_fail` cases for a case that contains the terminator of its container (under `size::Matched` and `size::Fixed`), the separator of its container, and a scanned `Stop` (under `size::ToRegionEnd`); add static assertions for a case before the scan starts and for a `Stop` at a known position, and a test for a separator inside an enclosure
+- [x] 4.2 Green: compare every `Enum` case with the surrounding scans in `check_element()`; verify that the tests of 4.1 and all existing schemas pass
 
 ## 5. Message selection
 

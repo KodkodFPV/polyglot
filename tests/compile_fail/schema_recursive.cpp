@@ -140,6 +140,16 @@ using Element = List<Bytes<size::Terminated<0xAA, 0x00>>, 1, 1, size::ToRegionEn
 #elif defined(POLYGLOT_CASE_scanned_fixed_suffix)
 using Element = Tuple<size::Fixed<2>, split::Implicit, Field<1, Bytes<size::Terminated<0xAA, 0x00>>>>;
 
+// Enum cases that contain a sequence scanned around them
+#elif defined(POLYGLOT_CASE_case_terminator)
+using Element = Tuple<size::Terminated<'\r', '\n'>, split::Implicit, Field<1, Enum<int, size::Matched, CaseStr<1, "A">, CaseStr<2, "OK\r\n">>>>;
+#elif defined(POLYGLOT_CASE_case_terminator_fixed)
+using Element = Tuple<size::Terminated<'\r', '\n'>, split::Implicit, Field<1, Enum<int, size::Fixed<4>, CaseStr<1, "A">, CaseStr<2, "OK\r\n">>>>;
+#elif defined(POLYGLOT_CASE_case_separator)
+using Element = Tuple<size::Terminated<'\n'>, split::Delimited<','>, Field<1, Enum<int, size::ToRegionEnd, CaseStr<1, "A,B">>>, Field<2, Rest>>;
+#elif defined(POLYGLOT_CASE_case_scanned_stop)
+using Element = Enum<int, size::ToRegionEnd, CaseByte<1, 'O', 0xAA, 0x00>>;
+
 // Nested field IDs
 #elif defined(POLYGLOT_CASE_nested_field_ids)
 using Element = Tuple<size::Fixed<2>, split::Implicit, Field<1, Byte>, Field<1, Rest>>;
@@ -147,7 +157,7 @@ using Element = Tuple<size::Fixed<2>, split::Implicit, Field<1, Byte>, Field<1, 
 #error Unknown recursive schema test
 #endif
 
-#if defined(POLYGLOT_CASE_scanned_stop) || defined(POLYGLOT_CASE_separator_scanned)
+#if defined(POLYGLOT_CASE_scanned_stop) || defined(POLYGLOT_CASE_separator_scanned) || defined(POLYGLOT_CASE_case_scanned_stop)
 using Invalid = Frame<Field<1, Element>, Stop<0xAA, 0x00>>;
 #elif defined(POLYGLOT_CASE_scanned_delimiter)
 using Invalid = Frame<Field<1, Element>, Delimiter<0xAA, 0x00>>;

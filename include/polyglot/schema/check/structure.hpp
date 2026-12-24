@@ -36,10 +36,21 @@ namespace polyglot::check
     template<auto... Sequences>
     struct Scans {};
 
-    template<auto Sequence, auto... Sequences>
-    consteval bool conflicts(Scans<Sequences...>)
+    template<auto... Sequences>
+    consteval bool conflicts(const auto& sequence, Scans<Sequences...>)
     {
-      return (!std::ranges::search(Sequence, Sequences).empty() || ...);
+      return (!std::ranges::search(sequence, Sequences).empty() || ...);
+    }
+
+    // Does any case of the Enum contain a sequence that ends its region too early?
+    template<typename Element, typename Scan>
+    consteval bool cases_conflict(Scan scans)
+    {
+      for (const auto& entry : Element::entries)
+        if (conflicts(entry.sequence, scans))
+          return true;
+
+      return false;
     }
 
     template<typename Policy, auto... Sequences>
@@ -120,7 +131,10 @@ namespace polyglot::check
         static_assert(traits::ContentSize<Element>::size().minimum <= traits::size_limit<Policy::payload_size_field_size, decltype(Policy::codec)>(), "Dynamic: prefix must be able to state the smallest content size");
 
       if constexpr (traits::is_size_policy_terminated<Policy>)
-        static_assert(!conflicts<Policy::terminator_sequence>(Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
+        static_assert(!conflicts(Policy::terminator_sequence, Scan{}), "Terminated: terminator conflicts with a sequence scanned around it");
+
+      if constexpr (traits::is_enum<Element>)
+        static_assert(!cases_conflict<Element>(Scan{}), "Enum: case conflicts with a sequence scanned around it");
 
       if constexpr (traits::is_tuple<Element> || traits::is_list<Element>)
       {
@@ -133,7 +147,7 @@ namespace polyglot::check
 
         // A single position never needs its separator.
         if constexpr (traits::is_split_policy_delimited<Base> && separates(std::type_identity<Element>{}))
-          static_assert(!conflicts<Base::sequence>(Content{}), "Delimited: separator conflicts with a sequence scanned around it");
+          static_assert(!conflicts(Base::sequence, Content{}), "Delimited: separator conflicts with a sequence scanned around it");
 
         // Nested elements retain every enclosing raw scan.
         check_children<size>(element, with_separator<Split>(Content{}));

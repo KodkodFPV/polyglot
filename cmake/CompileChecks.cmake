@@ -130,6 +130,9 @@ endforeach()
 foreach(case IN ITEMS separator_same separator_through_quoted separator_terminator separator_scanned terminator_separator terminator_quoted_separator)
   polyglot_compile_failure(schema_recursive ${case} "Delimited: separator conflicts with a sequence scanned around it")
 endforeach()
+foreach(case IN ITEMS case_terminator case_terminator_fixed case_separator case_scanned_stop)
+  polyglot_compile_failure(schema_recursive ${case} "Enum: case conflicts with a sequence scanned around it")
+endforeach()
 polyglot_compile_failure(schema_recursive nested_field_ids "Tuple: field IDs must be unique")
 
 # Parser and codec API.
