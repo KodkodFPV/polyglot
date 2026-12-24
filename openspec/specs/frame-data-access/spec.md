@@ -7,11 +7,11 @@ Defines how the callback reads a parsed frame: selection by local ID and index, 
 ## Requirements
 
 ### Requirement: Selection by local ID
-`get<ID>()` SHALL select a field in its own `Frame` or `Tuple` scope. For a frame with `Contents`, that scope holds the frame fields and the fields of the selected message. An ID that the scope does not declare MUST NOT compile.
+`get<Id>()` SHALL select a field in its own `frame` or `tuple` scope. For a frame with `contents`, that scope holds the frame fields and the fields of the selected message. An ID that the scope does not declare MUST NOT compile.
 
 #### Scenario: Path through nested scopes
-- **GIVEN** a list of records under `RootID::Records` with a member `RecordID::Signal`
-- **WHEN** the callback calls `data.get<RootID::Records>()[1].get<RecordID::Signal>()`
+- **GIVEN** a list of records under `root_id::records` with a member `record_id::signal`
+- **WHEN** the callback calls `data.get<root_id::records>()[1].get<record_id::signal>()`
 - **THEN** it reads the signal of the second record
 
 #### Scenario: Unknown ID
@@ -28,10 +28,10 @@ Defines how the callback reads a parsed frame: selection by local ID and index, 
 - **THEN** the call does not compile
 
 ### Requirement: Leaf results
-A leaf SHALL return `const std::optional<T>&`: a byte span for `Bytes` and the decoded value for `Value` and `Enum`. An omitted leaf has no value.
+A leaf SHALL return `const std::optional<T>&`: a byte span for `bytes` and the decoded value for `value` and `enumeration`. An omitted leaf has no value.
 
 #### Scenario: Leaf types
-- **GIVEN** a frame with `Bytes`, a `std::uint8_t` value, and an `int` enum
+- **GIVEN** a frame with `bytes`, a `std::uint8_t` value, and an `int` enum
 - **WHEN** each field is read
 - **THEN** the results are optional references to a byte span, a `std::uint8_t`, and an `int`
 
@@ -41,7 +41,7 @@ A leaf SHALL return `const std::optional<T>&`: a byte span for `Bytes` and the d
 - **THEN** the second member has no value
 
 ### Requirement: Container results
-A container SHALL return a view object by value that is traversed with the same `get<ID>()`. A list view also offers `size()`, `empty()`, a runtime index, and a compile-time `get<Index>()`. A list index MUST be less than the capacity.
+A container SHALL return a view object by value that is traversed with the same `get<Id>()`. A list view also offers `size()`, `empty()`, a runtime index, and a compile-time `get<Index>()`. A list index MUST be less than the capacity.
 
 #### Scenario: List access
 - **GIVEN** a list view with three records
@@ -61,14 +61,14 @@ List positions from `size()` through the capacity SHALL be cleared, so reading t
 - **THEN** the leaves of the second position have no value
 
 ### Requirement: Lifetime of frame data
-`FrameData` SHALL be a view, not a snapshot. The next `process()` call overwrites decoded values, and byte spans are valid only while the input bytes they refer to are. The application MUST copy whatever outlives the callback. For a frame with `Contents`, the view itself MUST NOT be used after the next `process()` call, which may store another message.
+`frame_data` SHALL be a view, not a snapshot. The next `process()` call overwrites decoded values, and byte spans are valid only while the input bytes they refer to are. The application MUST copy whatever outlives the callback. For a frame with `contents`, the view itself MUST NOT be used after the next `process()` call, which may store another message.
 
 #### Scenario: Data refers to parser storage
 - **WHEN** a stored value changes after the view was created
 - **THEN** the view and its copies show the new value
 
 #### Scenario: Spans refer to the input
-- **WHEN** a `Bytes` field is read
+- **WHEN** a `bytes` field is read
 - **THEN** its span points to the bytes in the application's input
 
 #### Scenario: Omitted leaf after a present one
