@@ -4,7 +4,7 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 1. Preparation without behavior changes
 
-- [ ] 1.1 Let the `content()` overloads take the element through its `Size<Policy>` base, and pass the element in `detail::process()`; verify that the build has zero warnings and all existing tests pass unchanged
+- [x] 1.1 Let the `content()` overloads take the element through its `Size<Policy>` base, and pass the element in `detail::process()`; verify that the build has zero warnings and all existing tests pass unchanged
 
 ## 2. Matched size policy
 
