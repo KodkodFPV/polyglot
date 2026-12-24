@@ -13,18 +13,18 @@
 namespace size = polyglot::size;
 namespace split = polyglot::split;
 
-using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
-using I16 = polyglot::codec::bin::IntegerLE<std::int16_t>;
+using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
+using i16 = polyglot::codec::bin::integer_le<std::int16_t>;
 
-TEST_CASE("parser Tuple parses implicit members in wire order")
+TEST_CASE("parser tuple parses implicit members in wire order")
 {
-  using Channel = polyglot::Field<1, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
-  using Signal = polyglot::Field<2, polyglot::Value<std::int16_t, size::Fixed<2>, I16>>;
-  using Record = polyglot::Tuple<size::Fixed<3>, split::Implicit, Channel, Signal>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Record>>;
+  using channel = polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
+  using signal = polyglot::field<2, polyglot::value<std::int16_t, size::fixed<2>, i16>>;
+  using record = polyglot::tuple<size::fixed<3>, split::implicit, channel, signal>;
+  using frame = polyglot::frame<polyglot::field<10, record>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<1>() == 7);
@@ -35,19 +35,19 @@ TEST_CASE("parser Tuple parses implicit members in wire order")
   for (std::size_t count = 0; count < input.size(); ++count)
   {
     CAPTURE(count);
-    CHECK(parser.process(std::span{input}.first(count)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+    CHECK(parser.process(std::span{input}.first(count)) == std::unexpected(polyglot::err::id::frame_not_ready));
   }
   CHECK(parser.process(input) == input.size());
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Tuple reserves a fixed suffix after an implicit ToRegionEnd element")
+TEST_CASE("parser tuple reserves a fixed suffix after an implicit to_region_end element")
 {
-  using Body = polyglot::Tuple<size::Dynamic<1, U8>, split::Implicit, polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>, polyglot::Field<2, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Body>>;
+  using body = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
+  using frame = polyglot::frame<polyglot::field<10, body>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<2>() == 0x55);
@@ -57,39 +57,39 @@ TEST_CASE("parser Tuple reserves a fixed suffix after an implicit ToRegionEnd el
   CHECK(parser.process(payload) == payload.size());
   CHECK(calls == 1);
 
-  // An empty ToRegionEnd element stays valid while the suffix still fits.
+  // An empty to_region_end element stays valid while the suffix still fits.
   const std::array<std::uint8_t, 2> empty_remainder{1, 0x55};
   CHECK(parser.process(empty_remainder) == empty_remainder.size());
   CHECK(calls == 2);
 
   // The content cannot hold the reserved suffix at all.
   const std::array<std::uint8_t, 1> too_short{0};
-  CHECK(parser.process(too_short) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(too_short) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser Tuple must exhaust its content")
+TEST_CASE("parser tuple must exhaust its content")
 {
-  using Body = polyglot::Tuple<size::Dynamic<1, U8>, split::Implicit, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Body>>;
+  using body = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::fixed<2>>>>;
+  using frame = polyglot::frame<polyglot::field<10, body>>;
 
-  polyglot::Parser parser{Frame{{}}, [](const auto&) {}};
+  polyglot::parser parser{frame{{}}, [](const auto&) {}};
 
   const std::array<std::uint8_t, 3> exact{2, 'A', 'B'};
   CHECK(parser.process(exact) == exact.size());
 
   const std::array<std::uint8_t, 4> trailing{3, 'A', 'B', 'C'};
-  CHECK(parser.process(trailing) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(trailing) == std::unexpected(polyglot::err::id::field_invalid_size));
 }
 
-TEST_CASE("parser Tuple nests containers and keeps local IDs")
+TEST_CASE("parser tuple nests containers and keeps local IDs")
 {
-  using Inner = polyglot::Tuple<size::Fixed<2>, split::Implicit, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>>;
-  using Outer = polyglot::Tuple<size::Fixed<3>, split::Implicit, polyglot::Field<1, Inner>, polyglot::Field<2, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>>;
-  using Frame = polyglot::Frame<polyglot::Field<1, Outer>>;
+  using inner = polyglot::tuple<size::fixed<2>, split::implicit, polyglot::field<1, polyglot::bytes<size::fixed<2>>>>;
+  using outer = polyglot::tuple<size::fixed<3>, split::implicit, polyglot::field<1, inner>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
+  using frame = polyglot::frame<polyglot::field<1, outer>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<1>().get<1>().get<1>().has_value());
@@ -102,13 +102,13 @@ TEST_CASE("parser Tuple nests containers and keeps local IDs")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser Tuple fixed slots must be consumed completely")
+TEST_CASE("parser tuple fixed slots must be consumed completely")
 {
-  using Slots = polyglot::Tuple<size::Dynamic<1, U8>, split::Fixed<2>, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>, polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>>;
-  using Frame = polyglot::Frame<polyglot::Field<10, Slots>>;
+  using slots = polyglot::tuple<size::dynamic<1, u8>, split::fixed<2>, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>>;
+  using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<1>()->size() == 2);
@@ -122,11 +122,11 @@ TEST_CASE("parser Tuple fixed slots must be consumed completely")
 
   // A prefix of zero leaves one slot byte unused.
   const std::array<std::uint8_t, 5> unused{4, 'A', 'B', 0, 'C'};
-  CHECK(parser.process(unused) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(unused) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);
 
   // The content must divide into complete slots.
   const std::array<std::uint8_t, 4> partial{3, 'A', 'B', 1};
-  CHECK(parser.process(partial) == std::unexpected(polyglot::err::ID::FieldInvalidSize));
+  CHECK(parser.process(partial) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);
 }

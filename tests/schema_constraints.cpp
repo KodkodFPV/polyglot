@@ -14,11 +14,11 @@
 
 using namespace polyglot;
 
-using U8 = codec::bin::IntegerLE<std::uint8_t>;
-using U16 = codec::bin::IntegerLE<std::uint16_t>;
-using F32 = codec::bin::FloatLE<float>;
+using u8 = codec::bin::integer_le<std::uint8_t>;
+using u16 = codec::bin::integer_le<std::uint16_t>;
+using f32 = codec::bin::float_le<float>;
 
-using Byte = Bytes<size::Fixed<1>>;
+using byte = bytes<size::fixed<1>>;
 
 int wrong_checksum(std::span<const std::uint8_t>);
 
@@ -26,142 +26,142 @@ int wrong_checksum(std::span<const std::uint8_t>);
 namespace sequences
 {
   template<auto... Sequence>
-  concept ValidStart = requires { typename Start<Sequence...>; };
+  concept valid_start = requires { typename start<Sequence...>; };
 
   template<auto... Sequence>
-  concept ValidStop = requires { typename Stop<Sequence...>; };
+  concept valid_stop = requires { typename stop<Sequence...>; };
 
   template<auto... Sequence>
-  concept ValidDelimiter = requires { typename Delimiter<Sequence...>; };
+  concept valid_delimiter = requires { typename delimiter<Sequence...>; };
 
   template<auto... Sequence>
-  concept ValidTerminated = requires { typename size::Terminated<Sequence...>; };
+  concept valid_terminated = requires { typename size::terminated<Sequence...>; };
 
   template<auto... Sequence>
-  concept ValidDelimited = requires { typename split::Delimited<Sequence...>; };
+  concept valid_delimited = requires { typename split::delimited<Sequence...>; };
 
-  static_assert(ValidStart<0> && !ValidStart<>);
-  static_assert(ValidStop<0> && !ValidStop<>);
-  static_assert(ValidDelimiter<0> && !ValidDelimiter<>);
-  static_assert(ValidTerminated<0> && !ValidTerminated<>);
-  static_assert(ValidDelimited<0> && !ValidDelimited<>);
+  static_assert(valid_start<0> && !valid_start<>);
+  static_assert(valid_stop<0> && !valid_stop<>);
+  static_assert(valid_delimiter<0> && !valid_delimiter<>);
+  static_assert(valid_terminated<0> && !valid_terminated<>);
+  static_assert(valid_delimited<0> && !valid_delimited<>);
 }
 
 namespace widths
 {
   template<std::size_t Size>
-  concept ValidFixed = requires { typename size::Fixed<Size>; };
+  concept valid_fixed = requires { typename size::fixed<Size>; };
 
   template<std::size_t Size>
-  concept ValidDynamic = requires { typename size::Dynamic<Size, U8>; };
+  concept valid_dynamic = requires { typename size::dynamic<Size, u8>; };
 
   template<std::size_t Size>
-  concept ValidLength = requires { typename Length<0, 0, Size, U8>; };
+  concept valid_length = requires { typename length<0, 0, Size, u8>; };
 
   template<std::size_t Size>
-  concept ValidValue = requires { typename Value<float, size::Fixed<Size>, F32>; };
+  concept valid_value = requires { typename value<float, size::fixed<Size>, f32>; };
 
-  static_assert(ValidFixed<1> && !ValidFixed<0>);
-  static_assert(ValidDynamic<1> && !ValidDynamic<0> && !ValidDynamic<2>);
-  static_assert(ValidLength<1> && !ValidLength<0> && !ValidLength<2>);
-  static_assert(ValidValue<4> && !ValidValue<3>);
+  static_assert(valid_fixed<1> && !valid_fixed<0>);
+  static_assert(valid_dynamic<1> && !valid_dynamic<0> && !valid_dynamic<2>);
+  static_assert(valid_length<1> && !valid_length<0> && !valid_length<2>);
+  static_assert(valid_value<4> && !valid_value<3>);
 }
 
 namespace checksums
 {
   template<std::size_t Size, typename Codec, auto Calculate>
-  concept ValidChecksum = requires { typename Checksum<std::uint8_t, Size, 0, 0, Codec, Calculate>; };
+  concept valid_checksum = requires { typename checksum<std::uint8_t, Size, 0, 0, Codec, Calculate>; };
 
-  static_assert(ValidChecksum<1, U8, checksum8>);
-  static_assert(!ValidChecksum<0, U8, checksum8> && !ValidChecksum<2, U8, checksum8>);
-  static_assert(!ValidChecksum<1, U16, checksum8>);
-  static_assert(!ValidChecksum<1, U8, wrong_checksum>);
+  static_assert(valid_checksum<1, u8, checksum8>);
+  static_assert(!valid_checksum<0, u8, checksum8> && !valid_checksum<2, u8, checksum8>);
+  static_assert(!valid_checksum<1, u16, checksum8>);
+  static_assert(!valid_checksum<1, u8, wrong_checksum>);
 }
 
 namespace elements
 {
   template<typename Policy>
-  concept ValidBytes = requires { typename Bytes<Policy>; };
+  concept valid_bytes = requires { typename bytes<Policy>; };
 
   template<typename T>
-  concept ValidValue = requires { typename Value<T, size::Fixed<1>, U8>; };
+  concept valid_value = requires { typename value<T, size::fixed<1>, u8>; };
 
   template<typename... Cases>
-  concept ValidEnum = requires { typename Enum<int, size::Fixed<1>, Cases...>; };
+  concept valid_enum = requires { typename enumeration<int, size::fixed<1>, Cases...>; };
 
-  static_assert(ValidBytes<size::Fixed<1>> && !ValidBytes<int>);
-  static_assert(ValidValue<std::uint8_t> && !ValidValue<int>);
-  static_assert(ValidEnum<CaseByte<0, 'A'>> && !ValidEnum<> && !ValidEnum<CaseByte<0u, 'A'>>);
+  static_assert(valid_bytes<size::fixed<1>> && !valid_bytes<int>);
+  static_assert(valid_value<std::uint8_t> && !valid_value<int>);
+  static_assert(valid_enum<case_byte<0, 'A'>> && !valid_enum<> && !valid_enum<case_byte<0u, 'A'>>);
 
-  // Only an Enum has cases that can end a field.
+  // Only an enumeration has cases that can end a field.
   template<typename Policy>
-  concept ValidEnumPolicy = requires { typename Enum<int, Policy, CaseByte<0, 'A'>>; };
+  concept valid_enum_policy = requires { typename enumeration<int, Policy, case_byte<0, 'A'>>; };
 
   template<typename Policy>
-  concept ValidValuePolicy = requires { typename Value<std::uint8_t, Policy, U8>; };
+  concept valid_value_policy = requires { typename value<std::uint8_t, Policy, u8>; };
 
-  static_assert(ValidEnumPolicy<size::Matched> && ValidEnumPolicy<size::ToRegionEnd> && !ValidEnumPolicy<int>);
-  static_assert(ValidBytes<size::ToRegionEnd> && !ValidBytes<size::Matched>);
-  static_assert(ValidValuePolicy<size::ToRegionEnd> && !ValidValuePolicy<size::Matched>);
+  static_assert(valid_enum_policy<size::matched> && valid_enum_policy<size::to_region_end> && !valid_enum_policy<int>);
+  static_assert(valid_bytes<size::to_region_end> && !valid_bytes<size::matched>);
+  static_assert(valid_value_policy<size::to_region_end> && !valid_value_policy<size::matched>);
 }
 
 namespace containers
 {
   template<typename Element>
-  concept ValidField = requires { typename Field<1, Element>; };
+  concept valid_field = requires { typename field<1, Element>; };
 
   template<typename... Fields>
-  concept ValidTuple = requires { typename Tuple<size::Fixed<1>, split::Implicit, Fields...>; };
+  concept valid_tuple = requires { typename tuple<size::fixed<1>, split::implicit, Fields...>; };
 
   template<typename Element>
-  concept ValidList = requires { typename List<Element, 1, 1, size::Fixed<1>, split::Implicit>; };
+  concept valid_list = requires { typename list<Element, 1, 1, size::fixed<1>, split::implicit>; };
 
-  static_assert(ValidField<Byte> && !ValidField<Stop<'!'>>);
-  static_assert(ValidTuple<Field<1, Byte>> && !ValidTuple<Byte> && !ValidTuple<Field<1, Byte>, Stop<'!'>>);
-  static_assert(ValidList<Byte> && !ValidList<Field<1, Byte>>);
-
-  template<typename Policy>
-  concept ValidTuplePolicy = requires { typename Tuple<Policy, split::Implicit, Field<1, Byte>>; };
+  static_assert(valid_field<byte> && !valid_field<stop<'!'>>);
+  static_assert(valid_tuple<field<1, byte>> && !valid_tuple<byte> && !valid_tuple<field<1, byte>, stop<'!'>>);
+  static_assert(valid_list<byte> && !valid_list<field<1, byte>>);
 
   template<typename Policy>
-  concept ValidListPolicy = requires { typename List<Byte, 1, 1, Policy, split::Implicit>; };
+  concept valid_tuple_policy = requires { typename tuple<Policy, split::implicit, field<1, byte>>; };
 
-  static_assert(ValidTuplePolicy<size::ToRegionEnd> && !ValidTuplePolicy<size::Matched>);
-  static_assert(ValidListPolicy<size::ToRegionEnd> && !ValidListPolicy<size::Matched>);
+  template<typename Policy>
+  concept valid_list_policy = requires { typename list<byte, 1, 1, Policy, split::implicit>; };
+
+  static_assert(valid_tuple_policy<size::to_region_end> && !valid_tuple_policy<size::matched>);
+  static_assert(valid_list_policy<size::to_region_end> && !valid_list_policy<size::matched>);
 }
 
-namespace contents
+namespace messages
 {
   template<typename... Conditions>
-  concept ValidAll = requires { typename match::All<Conditions...>; };
+  concept valid_all = requires { typename match::all<Conditions...>; };
 
   template<typename... Arguments>
-  concept ValidContent = requires { typename Content<Arguments...>; };
+  concept valid_content = requires { typename content<Arguments...>; };
 
   template<typename... Messages>
-  concept ValidContents = requires { typename Contents<Messages...>; };
+  concept valid_contents = requires { typename contents<Messages...>; };
 
-  using First = match::Equals<1, 1>;
-  using Second = match::Equals<2, 7>;
-  using Message = Content<match::Always, Field<1, Byte>>;
+  using first = match::equals<1, 1>;
+  using second = match::equals<2, 7>;
+  using message = content<match::always, field<1, byte>>;
 
-  static_assert(ValidAll<First> && ValidAll<First, Second> && !ValidAll<>);
-  static_assert(!ValidAll<match::Always> && !ValidAll<match::All<First>>);
+  static_assert(valid_all<first> && valid_all<first, second> && !valid_all<>);
+  static_assert(!valid_all<match::always> && !valid_all<match::all<first>>);
 
   // A message may have no fields, but it always states its match policy.
-  static_assert(ValidContent<match::Always> && ValidContent<First, Field<1, Byte>> && ValidContent<match::All<First, Second>, Field<1, Byte>>);
-  static_assert(!ValidContent<> && !ValidContent<Field<1, Byte>>);
-  static_assert(!ValidContent<match::Always, Byte> && !ValidContent<match::Always, Length<0, 0, 1, U8>>);
+  static_assert(valid_content<match::always> && valid_content<first, field<1, byte>> && valid_content<match::all<first, second>, field<1, byte>>);
+  static_assert(!valid_content<> && !valid_content<field<1, byte>>);
+  static_assert(!valid_content<match::always, byte> && !valid_content<match::always, length<0, 0, 1, u8>>);
 
-  static_assert(ValidContents<Message> && !ValidContents<> && !ValidContents<Field<1, Byte>>);
-  static_assert(!containers::ValidField<Contents<Message>> && !containers::ValidTuple<Contents<Message>> && !containers::ValidList<Contents<Message>>);
+  static_assert(valid_contents<message> && !valid_contents<> && !valid_contents<field<1, byte>>);
+  static_assert(!containers::valid_field<contents<message>> && !containers::valid_tuple<contents<message>> && !containers::valid_list<contents<message>>);
 
   // Neither message always wins over the other, so their order decides.
-  static_assert(sizeof(Contents<Content<First>, Content<Second>>) > 0);
-  static_assert(sizeof(Contents<Content<match::All<First, Second>>, Content<First>, Content<match::Always>>) > 0);
+  static_assert(sizeof(contents<content<first>, content<second>>) > 0);
+  static_assert(sizeof(contents<content<match::all<first, second>>, content<first>, content<match::always>>) > 0);
 
   template<auto Key>
-  using Large = Content<match::Equals<1, Key>, Field<1, List<Byte, 0, 64, size::Fixed<8>, split::Implicit>>>;
+  using large = content<match::equals<1, Key>, field<1, list<byte, 0, 64, size::fixed<8>, split::implicit>>>;
 
-  static_assert(sizeof(Contents<Large<1>, Large<2>>) < sizeof(Large<1>) + sizeof(Large<2>));
+  static_assert(sizeof(contents<large<1>, large<2>>) < sizeof(large<1>) + sizeof(large<2>));
 }

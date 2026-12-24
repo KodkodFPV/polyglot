@@ -7,12 +7,12 @@
 #include <array>
 #include <expected>
 
-using polyglot::codec::bin::FloatBE;
+using polyglot::codec::bin::float_be;
 
 template<typename T, typename Bits>
 void big_endian_float_round_trip(Bits pattern)
 {
-  FloatBE<T> codec;
+  float_be<T> codec;
   const T value = std::bit_cast<T>(pattern);
   std::array<std::uint8_t, sizeof(T)> bytes{};
   REQUIRE_FALSE(codec.encode(value, bytes).has_value());
@@ -23,16 +23,16 @@ void big_endian_float_round_trip(Bits pattern)
 
 TEST_CASE("big endian float encodes IEEE 754 bytes and preserves special values")
 {
-  static_assert(FloatBE<float>::accepts_size(4));
-  static_assert(!FloatBE<float>::accepts_size(3));
-  static_assert(FloatBE<double>::accepts_size(8));
+  static_assert(float_be<float>::accepts_size(4));
+  static_assert(!float_be<float>::accepts_size(3));
+  static_assert(float_be<double>::accepts_size(8));
 
-  FloatBE<float> float_codec;
+  float_be<float> float_codec;
   std::array<std::uint8_t, 4> bytes{};
   REQUIRE_FALSE(float_codec.encode(1.0f, bytes).has_value());
   CHECK((bytes == std::array<std::uint8_t, 4>{0x3F, 0x80, 0x00, 0x00}));
   CHECK(float_codec.decode(bytes) == 1.0f);
-  FloatBE<double> double_codec;
+  float_be<double> double_codec;
   std::array<std::uint8_t, 8> double_bytes{};
   REQUIRE_FALSE(double_codec.encode(1.0, double_bytes));
   CHECK((double_bytes == std::array<std::uint8_t, 8>{0x3F, 0xF0, 0, 0, 0, 0, 0, 0}));
@@ -45,18 +45,18 @@ TEST_CASE("big endian float encodes IEEE 754 bytes and preserves special values"
 
 TEST_CASE("big endian float rejects short and oversized buffers")
 {
-  FloatBE<float> float_codec;
+  float_be<float> float_codec;
   std::array<std::uint8_t, 3> short_bytes{0xA5, 0xA5, 0xA5};
-  CHECK(float_codec.decode(short_bytes) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
-  CHECK(float_codec.encode(1.0f, short_bytes) == polyglot::err::ID::CodecInvalidSize);
+  CHECK(float_codec.decode(short_bytes) == std::unexpected(polyglot::err::id::codec_invalid_size));
+  CHECK(float_codec.encode(1.0f, short_bytes) == polyglot::err::id::codec_invalid_size);
   CHECK((short_bytes == std::array<std::uint8_t, 3>{0xA5, 0xA5, 0xA5}));
   std::array<std::uint8_t, 5> oversized{};
-  CHECK(float_codec.decode(oversized) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
-  CHECK(float_codec.encode(1.0f, oversized) == polyglot::err::ID::CodecInvalidSize);
-  FloatBE<double> double_codec;
+  CHECK(float_codec.decode(oversized) == std::unexpected(polyglot::err::id::codec_invalid_size));
+  CHECK(float_codec.encode(1.0f, oversized) == polyglot::err::id::codec_invalid_size);
+  float_be<double> double_codec;
   std::array<std::uint8_t, 9> long_double{};
-  CHECK(double_codec.decode(oversized) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
-  CHECK(double_codec.encode(1.0, oversized) == polyglot::err::ID::CodecInvalidSize);
-  CHECK(double_codec.decode(long_double) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
-  CHECK(double_codec.encode(1.0, long_double) == polyglot::err::ID::CodecInvalidSize);
+  CHECK(double_codec.decode(oversized) == std::unexpected(polyglot::err::id::codec_invalid_size));
+  CHECK(double_codec.encode(1.0, oversized) == polyglot::err::id::codec_invalid_size);
+  CHECK(double_codec.decode(long_double) == std::unexpected(polyglot::err::id::codec_invalid_size));
+  CHECK(double_codec.encode(1.0, long_double) == polyglot::err::id::codec_invalid_size);
 }

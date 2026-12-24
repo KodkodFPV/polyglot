@@ -9,13 +9,13 @@
 namespace polyglot
 {
   template<typename... Fields>
-  struct Frame
+  struct frame
   {
-    static_assert(((traits::is_field<Fields> || traits::is_contents<Fields> || traits::is_framing<Fields>) && ...), "Frame: members must be Field, Contents, or framing fields");
+    static_assert(((traits::is_field<Fields> || traits::is_contents<Fields> || traits::is_framing<Fields>) && ...), "frame: members must be field, contents, or framing fields");
 
     std::tuple<Fields...> fields;
 
-    constexpr Frame(Fields... values)
+    constexpr frame(Fields... values)
       : fields(std::move(values)...)
     {
 

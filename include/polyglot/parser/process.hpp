@@ -16,11 +16,11 @@ namespace polyglot::detail
   // Every field at every depth takes the same two steps: its size policy finds its content in the region,
   // then its parse_content overload interprets those bytes. Containers recurse from there.
   template<typename Element>
-  std::expected<std::size_t, err::ID> process(Region region, Element& element)
+  std::expected<std::size_t, err::id> process(region region, Element& element)
   {
     clear(element);
 
-    auto found = content(region, element);
+    auto found = find_extent(region, element);
     if (!found)
       return std::unexpected(found.error());
 

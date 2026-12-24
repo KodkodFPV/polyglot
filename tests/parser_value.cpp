@@ -17,71 +17,71 @@
 
 namespace size = polyglot::size;
 
-using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
+using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
-enum class FieldId
+enum class field_id
 {
-  First,
-  Second,
-  Third,
-  Fourth,
+  first,
+  second,
+  third,
+  fourth,
 };
 
-struct RejectFF
+struct reject_ff
 {
-  using ValueT = std::uint8_t;
+  using value_type = std::uint8_t;
 
   static constexpr bool accepts_size(std::size_t size) noexcept { return size == 1; }
 
-  std::expected<std::uint8_t, polyglot::err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
+  std::expected<std::uint8_t, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || bytes[0] == 0xFF)
-      return std::unexpected(polyglot::err::ID::CodecInvalidCharacter);
+      return std::unexpected(polyglot::err::id::codec_invalid_character);
     return bytes[0];
   }
 
-  std::optional<polyglot::err::ID> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
+  std::optional<polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || value == 0xFF)
-      return polyglot::err::ID::CodecInvalidSize;
+      return polyglot::err::id::codec_invalid_size;
     bytes[0] = value;
     return std::nullopt;
   }
 };
 
-struct EmptyValue
+struct empty_value
 {
-  using ValueT = int;
+  using value_type = int;
 
   static constexpr bool accepts_size(std::size_t width) noexcept { return width == 0; }
 
-  std::expected<int, polyglot::err::ID> decode(std::span<const std::uint8_t> bytes) const noexcept
+  std::expected<int, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
   {
     if (!bytes.empty())
-      return std::unexpected(polyglot::err::ID::CodecInvalidSize);
+      return std::unexpected(polyglot::err::id::codec_invalid_size);
     return 42;
   }
 
-  std::optional<polyglot::err::ID> encode(int value, std::span<std::uint8_t> bytes) const noexcept
+  std::optional<polyglot::err::id> encode(int value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (value != 42 || !bytes.empty())
-      return polyglot::err::ID::CodecInvalidSize;
+      return polyglot::err::id::codec_invalid_size;
     return std::nullopt;
   }
 };
 
-TEST_CASE("parser accepts empty Value representations with variable size policies")
+TEST_CASE("parser accepts empty value representations with variable size policies")
 {
-  using Frame = polyglot::Frame<polyglot::Field<2, polyglot::Value<int, size::Dynamic<1, U8>, EmptyValue>>, polyglot::Field<3, polyglot::Value<int, size::Terminated<';'>, EmptyValue>>, polyglot::Field<4, polyglot::Value<int, size::ToRegionEnd, EmptyValue>>, polyglot::Stop<'!'>>;
+  using frame = polyglot::frame<polyglot::field<2, polyglot::value<int, size::dynamic<1, u8>, empty_value>>, polyglot::field<3, polyglot::value<int, size::terminated<';'>, empty_value>>, polyglot::field<4, polyglot::value<int, size::to_region_end, empty_value>>, polyglot::stop<'!'>>;
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data) {
+  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data) {
     ++calls;
     CHECK(data.get<2>().value() == 42);
     CHECK(data.get<3>().value() == 42);
     CHECK(data.get<4>().value() == 42);
   }};
   const std::array<std::uint8_t, 3> input{0, ';', '!'};
-  CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+  CHECK(parser.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::id::frame_not_ready));
   CHECK(calls == 0);
   CHECK(parser.process(input) == input.size());
   CHECK(calls == 1);
@@ -89,48 +89,48 @@ TEST_CASE("parser accepts empty Value representations with variable size policie
 
 TEST_CASE("parser decodes only value bytes and recovers after codec errors")
 {
-  using Frame = polyglot::Frame<polyglot::Field<FieldId::First, polyglot::Value<std::uint8_t, size::Fixed<1>, RejectFF>>, polyglot::Field<FieldId::Fourth, polyglot::Bytes<size::Fixed<1>>>, polyglot::Field<FieldId::Second, polyglot::Value<std::uint8_t, size::Dynamic<1, U8>, RejectFF>>, polyglot::Field<FieldId::Third, polyglot::Value<std::uint8_t, size::Terminated<','>, RejectFF>>>;
+  using frame = polyglot::frame<polyglot::field<field_id::first, polyglot::value<std::uint8_t, size::fixed<1>, reject_ff>>, polyglot::field<field_id::fourth, polyglot::bytes<size::fixed<1>>>, polyglot::field<field_id::second, polyglot::value<std::uint8_t, size::dynamic<1, u8>, reject_ff>>, polyglot::field<field_id::third, polyglot::value<std::uint8_t, size::terminated<','>, reject_ff>>>;
   const std::array<std::uint8_t, 6> valid{0x10, 0x41, 1, 0x20, 0x30, ','};
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}, {}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
-    CHECK(data.get<FieldId::First>().value() == 0x10);
-    CHECK(data.get<FieldId::Fourth>()->data() == valid.data() + 1);
-    CHECK(data.get<FieldId::Fourth>()->size() == 1);
-    CHECK(data.get<FieldId::Second>().value() == 0x20);
-    CHECK(data.get<FieldId::Third>().value() == 0x30);
+    CHECK(data.get<field_id::first>().value() == 0x10);
+    CHECK(data.get<field_id::fourth>()->data() == valid.data() + 1);
+    CHECK(data.get<field_id::fourth>()->size() == 1);
+    CHECK(data.get<field_id::second>().value() == 0x20);
+    CHECK(data.get<field_id::third>().value() == 0x30);
   }};
   CHECK(parser.process(valid) == valid.size());
   CHECK(calls == 1);
   const std::array<std::uint8_t, 6> invalid_first{0xFF, 0x41, 1, 0x20, 0x30, ','};
   {
     auto result = parser.process(invalid_first);
-    CHECK(result == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_character));
   }
   const std::array<std::uint8_t, 6> invalid_second{0x10, 0x41, 1, 0xFF, 0x30, ','};
   {
     auto result = parser.process(invalid_second);
-    CHECK(result == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_character));
   }
   const std::array<std::uint8_t, 6> invalid_third{0x10, 0x41, 1, 0x20, 0xFF, ','};
   {
     auto result = parser.process(invalid_third);
-    CHECK(result == std::unexpected(polyglot::err::ID::CodecInvalidCharacter));
+    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_character));
   }
-  CHECK(parser.process(std::span{valid}.first(5)) == std::unexpected(polyglot::err::ID::FrameNotReady));
+  CHECK(parser.process(std::span{valid}.first(5)) == std::unexpected(polyglot::err::id::frame_not_ready));
   CHECK(calls == 1);
   CHECK(parser.process(valid) == valid.size());
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser resolves a ToRegionEnd value from Length and excludes its fixed suffix")
+TEST_CASE("parser resolves a to_region_end value from length and excludes its fixed suffix")
 {
-  using Decimal = polyglot::codec::ascii::Decimal<std::int16_t>;
-  using Frame = polyglot::Frame<polyglot::Length<1, 2, 1, U8>, polyglot::Field<1, polyglot::Value<std::int16_t, size::ToRegionEnd, Decimal>>, polyglot::Stop<'!'>>;
+  using decimal = polyglot::codec::ascii::decimal<std::int16_t>;
+  using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::value<std::int16_t, size::to_region_end, decimal>>, polyglot::stop<'!'>>;
   std::int16_t value = 0;
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}, {}, {}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     value = data.get<1>().value();
@@ -149,37 +149,37 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   std::size_t calls = 0;
   SECTION("dynamic size is zero")
   {
-    using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, size::Dynamic<1, U8>, U8>>>;
-    polyglot::Parser parser{Frame{{}}, [&](const auto&) { ++calls; }};
+    using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::dynamic<1, u8>, u8>>>;
+    polyglot::parser parser{frame{{}}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> input{0};
-    CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
+    CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   SECTION("terminated value exceeds codec width")
   {
-    using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, size::Terminated<','>, U8>>>;
-    polyglot::Parser parser{Frame{{}}, [&](const auto&) { ++calls; }};
+    using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::terminated<','>, u8>>>;
+    polyglot::parser parser{frame{{}}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, ','};
-    CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
+    CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
-  SECTION("ToRegionEnd value exceeds codec width")
+  SECTION("to_region_end value exceeds codec width")
   {
-    using Frame = polyglot::Frame<polyglot::Field<1, polyglot::Value<std::uint8_t, size::ToRegionEnd, U8>>, polyglot::Stop<'!'>>;
-    polyglot::Parser parser{Frame{{}, {}}, [&](const auto&) { ++calls; }};
+    using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::to_region_end, u8>>, polyglot::stop<'!'>>;
+    polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, '!'};
-    CHECK(parser.process(input) == std::unexpected(polyglot::err::ID::CodecInvalidSize));
+    CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   CHECK(calls == 0);
 }
 
 TEST_CASE("parser exposes ASCII text values without copying")
 {
-  using Text = polyglot::codec::ascii::Text;
-  static_assert(std::is_same_v<Text::ValueT, std::string_view>);
+  using text = polyglot::codec::ascii::text;
+  static_assert(std::is_same_v<text::value_type, std::string_view>);
 
-  using Frame = polyglot::Frame<polyglot::Field<9, polyglot::Value<std::string_view, size::Fixed<4>, Text>>>;
+  using frame = polyglot::frame<polyglot::field<9, polyglot::value<std::string_view, size::fixed<4>, text>>>;
   const std::array<std::uint8_t, 4> valid{'O', 'K', 0, 0};
   std::size_t calls = 0;
-  polyglot::Parser parser{Frame{{}}, [&](const polyglot::FrameData<Frame>& data)
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     static_assert(std::is_same_v<decltype(data.get<9>().value()), const std::string_view&>);
@@ -192,7 +192,7 @@ TEST_CASE("parser exposes ASCII text values without copying")
   CHECK(calls == 1);
 
   const std::array<std::uint8_t, 4> invalid{'O', 0, 'K', 0};
-  CHECK(parser.process(invalid) == std::unexpected(polyglot::err::ID::CodecInvalidFormat));
+  CHECK(parser.process(invalid) == std::unexpected(polyglot::err::id::codec_invalid_format));
   CHECK(calls == 1);
   CHECK(parser.process(valid) == valid.size());
   CHECK(calls == 2);

@@ -13,156 +13,156 @@
 #include <expected>
 
 namespace size = polyglot::size;
-using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
-using Byte = polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>;
-using Pair = polyglot::Field<2, polyglot::Bytes<size::Fixed<2>>>;
-using Rest = polyglot::Field<1, polyglot::Bytes<size::ToRegionEnd>>;
-using Prefixed = polyglot::Field<2, polyglot::Bytes<size::Dynamic<1, U8>>>;
+using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
+using byte = polyglot::field<1, polyglot::bytes<size::fixed<1>>>;
+using pair = polyglot::field<2, polyglot::bytes<size::fixed<2>>>;
+using rest = polyglot::field<1, polyglot::bytes<size::to_region_end>>;
+using prefixed = polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>;
 
 namespace match = polyglot::match;
 namespace split = polyglot::split;
-using Command = polyglot::Field<10, polyglot::Value<std::uint8_t, size::Fixed<1>, U8>>;
-using OptionalKey = polyglot::Field<11, polyglot::Enum<int, size::Matched, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<0>>>;
+using command = polyglot::field<10, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
+using optional_key = polyglot::field<11, polyglot::enumeration<int, size::matched, polyglot::case_byte<1, 'A'>, polyglot::case_byte<0>>>;
 
 template<typename Policy, typename... Fields>
-using Message = polyglot::Contents<polyglot::Content<Policy, Fields...>>;
+using message = polyglot::contents<polyglot::content<Policy, Fields...>>;
 
 std::uint8_t checksum(std::span<const std::uint8_t>) { return 0; }
 
 template<typename... Fields>
-using Frame = polyglot::Frame<Fields...>;
+using frame = polyglot::frame<Fields...>;
 
 // Frame shape
-#if defined(POLYGLOT_CASE_empty_frame)
-using Invalid = Frame<>;
-#elif defined(POLYGLOT_CASE_unsupported_field)
-using Invalid = Frame<int>;
-#elif defined(POLYGLOT_CASE_unwrapped_element)
-using Invalid = Frame<polyglot::Bytes<size::Fixed<1>>>;
-#elif defined(POLYGLOT_CASE_message_outside_contents)
-using Invalid = Frame<polyglot::Content<polyglot::match::Always, Byte>>;
+#if defined(POLYGLOT_CASE_EMPTY_FRAME)
+using invalid = frame<>;
+#elif defined(POLYGLOT_CASE_UNSUPPORTED_FIELD)
+using invalid = frame<int>;
+#elif defined(POLYGLOT_CASE_UNWRAPPED_ELEMENT)
+using invalid = frame<polyglot::bytes<size::fixed<1>>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_OUTSIDE_CONTENTS)
+using invalid = frame<polyglot::content<polyglot::match::always, byte>>;
 
 // Framing field counts
-#elif defined(POLYGLOT_CASE_duplicate_start)
-using Invalid = Frame<polyglot::Start<'A'>, polyglot::Start<'B'>>;
-#elif defined(POLYGLOT_CASE_duplicate_stop)
-using Invalid = Frame<polyglot::Stop<'A'>, polyglot::Stop<'B'>>;
-#elif defined(POLYGLOT_CASE_duplicate_delimiter)
-using Invalid = Frame<polyglot::Delimiter<'A'>, polyglot::Delimiter<'B'>>;
-#elif defined(POLYGLOT_CASE_duplicate_length)
-using Invalid = Frame<polyglot::Length<0, 0, 1, U8>, polyglot::Length<0, 0, 1, U8>>;
-#elif defined(POLYGLOT_CASE_duplicate_checksum)
-using Invalid = Frame<Byte, polyglot::Checksum<std::uint8_t, 1, 0, 0, U8, checksum>, polyglot::Checksum<std::uint8_t, 1, 0, 0, U8, checksum>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_START)
+using invalid = frame<polyglot::start<'A'>, polyglot::start<'B'>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_STOP)
+using invalid = frame<polyglot::stop<'A'>, polyglot::stop<'B'>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_DELIMITER)
+using invalid = frame<polyglot::delimiter<'A'>, polyglot::delimiter<'B'>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_LENGTH)
+using invalid = frame<polyglot::length<0, 0, 1, u8>, polyglot::length<0, 0, 1, u8>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_CHECKSUM)
+using invalid = frame<byte, polyglot::checksum<std::uint8_t, 1, 0, 0, u8, checksum>, polyglot::checksum<std::uint8_t, 1, 0, 0, u8, checksum>>;
 
 // Framing field order
-#elif defined(POLYGLOT_CASE_start_order)
-using Invalid = Frame<Byte, polyglot::Start<'A'>>;
-#elif defined(POLYGLOT_CASE_stop_order)
-using Invalid = Frame<polyglot::Stop<'A'>, Byte>;
-#elif defined(POLYGLOT_CASE_delimiter_order)
-using Invalid = Frame<polyglot::Delimiter<'A'>, Byte>;
-#elif defined(POLYGLOT_CASE_stop_before_delimiter)
-using Invalid = Frame<Byte, polyglot::Stop<'A'>, Pair, polyglot::Delimiter<'\n'>>;
+#elif defined(POLYGLOT_CASE_START_ORDER)
+using invalid = frame<byte, polyglot::start<'A'>>;
+#elif defined(POLYGLOT_CASE_STOP_ORDER)
+using invalid = frame<polyglot::stop<'A'>, byte>;
+#elif defined(POLYGLOT_CASE_DELIMITER_ORDER)
+using invalid = frame<polyglot::delimiter<'A'>, byte>;
+#elif defined(POLYGLOT_CASE_STOP_BEFORE_DELIMITER)
+using invalid = frame<byte, polyglot::stop<'A'>, pair, polyglot::delimiter<'\n'>>;
 
 // Field IDs
-#elif defined(POLYGLOT_CASE_duplicate_bytes_id)
-using Invalid = Frame<Byte, polyglot::Field<1, polyglot::Bytes<size::Fixed<2>>>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_BYTES_ID)
+using invalid = frame<byte, polyglot::field<1, polyglot::bytes<size::fixed<2>>>>;
 
 // Framing ranges
-#elif defined(POLYGLOT_CASE_length_from)
-using Invalid = Frame<polyglot::Length<2, 2, 1, U8>, Byte>;
-#elif defined(POLYGLOT_CASE_length_to)
-using Invalid = Frame<polyglot::Length<0, 2, 1, U8>, Byte>;
-#elif defined(POLYGLOT_CASE_checksum_from)
-using Invalid = Frame<polyglot::Checksum<std::uint8_t, 1, 2, 2, U8, checksum>, Byte>;
-#elif defined(POLYGLOT_CASE_checksum_to)
-using Invalid = Frame<polyglot::Checksum<std::uint8_t, 1, 1, 2, U8, checksum>, Byte>;
-#elif defined(POLYGLOT_CASE_checksum_self)
-using Invalid = Frame<polyglot::Checksum<std::uint8_t, 1, 0, 1, U8, checksum>, Byte>;
+#elif defined(POLYGLOT_CASE_LENGTH_FROM)
+using invalid = frame<polyglot::length<2, 2, 1, u8>, byte>;
+#elif defined(POLYGLOT_CASE_LENGTH_TO)
+using invalid = frame<polyglot::length<0, 2, 1, u8>, byte>;
+#elif defined(POLYGLOT_CASE_CHECKSUM_FROM)
+using invalid = frame<polyglot::checksum<std::uint8_t, 1, 2, 2, u8, checksum>, byte>;
+#elif defined(POLYGLOT_CASE_CHECKSUM_TO)
+using invalid = frame<polyglot::checksum<std::uint8_t, 1, 1, 2, u8, checksum>, byte>;
+#elif defined(POLYGLOT_CASE_CHECKSUM_SELF)
+using invalid = frame<polyglot::checksum<std::uint8_t, 1, 0, 1, u8, checksum>, byte>;
 
-// Root ToRegionEnd boundaries
-#elif defined(POLYGLOT_CASE_to_region_end_unbounded)
-using Invalid = Frame<Rest>;
-#elif defined(POLYGLOT_CASE_to_region_end_multiple)
-using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Value<std::uint8_t, size::ToRegionEnd, U8>>, polyglot::Stop<'!'>>;
-#elif defined(POLYGLOT_CASE_to_region_end_variable_suffix)
-using Invalid = Frame<Rest, Prefixed, polyglot::Stop<'!'>>;
-#elif defined(POLYGLOT_CASE_to_region_end_matched_suffix)
-using Invalid = Frame<Rest, polyglot::Field<2, polyglot::Enum<int, size::Matched, polyglot::CaseByte<1, 'A'>, polyglot::CaseByte<2, 'B'>>>, polyglot::Stop<'!'>>;
-#elif defined(POLYGLOT_CASE_to_region_end_length_after)
-using Invalid = Frame<Rest, polyglot::Length<0, 0, 1, U8>>;
-#elif defined(POLYGLOT_CASE_to_region_end_length_outside)
-using Invalid = Frame<polyglot::Length<0, 0, 1, U8>, Rest>;
-#elif defined(POLYGLOT_CASE_to_region_end_length_variable_suffix)
-using Invalid = Frame<polyglot::Length<1, 3, 1, U8>, Rest, Prefixed, polyglot::Field<3, polyglot::Bytes<size::Fixed<1>>>, polyglot::Stop<'!'>>;
+// Root to_region_end boundaries
+#elif defined(POLYGLOT_CASE_TO_REGION_END_UNBOUNDED)
+using invalid = frame<rest>;
+#elif defined(POLYGLOT_CASE_TO_REGION_END_MULTIPLE)
+using invalid = frame<rest, polyglot::field<2, polyglot::value<std::uint8_t, size::to_region_end, u8>>, polyglot::stop<'!'>>;
+#elif defined(POLYGLOT_CASE_TO_REGION_END_VARIABLE_SUFFIX)
+using invalid = frame<rest, prefixed, polyglot::stop<'!'>>;
+#elif defined(POLYGLOT_CASE_TO_REGION_END_MATCHED_SUFFIX)
+using invalid = frame<rest, polyglot::field<2, polyglot::enumeration<int, size::matched, polyglot::case_byte<1, 'A'>, polyglot::case_byte<2, 'B'>>>, polyglot::stop<'!'>>;
+#elif defined(POLYGLOT_CASE_TO_REGION_END_LENGTH_AFTER)
+using invalid = frame<rest, polyglot::length<0, 0, 1, u8>>;
+#elif defined(POLYGLOT_CASE_TO_REGION_END_LENGTH_OUTSIDE)
+using invalid = frame<polyglot::length<0, 0, 1, u8>, rest>;
+#elif defined(POLYGLOT_CASE_TO_REGION_END_LENGTH_VARIABLE_SUFFIX)
+using invalid = frame<polyglot::length<1, 3, 1, u8>, rest, prefixed, polyglot::field<3, polyglot::bytes<size::fixed<1>>>, polyglot::stop<'!'>>;
 // Frames that could occupy no bytes
-#elif defined(POLYGLOT_CASE_matched_empty_frame)
-using Invalid = Frame<OptionalKey>;
-#elif defined(POLYGLOT_CASE_matched_empty_message)
-using Invalid = Frame<OptionalKey, polyglot::Contents<polyglot::Content<match::Equals<11, 1>, Byte>, polyglot::Content<match::Always>>>;
-#elif defined(POLYGLOT_CASE_matched_empty_message_field)
-using Invalid = Frame<Message<match::Always, OptionalKey>>;
+#elif defined(POLYGLOT_CASE_MATCHED_EMPTY_FRAME)
+using invalid = frame<optional_key>;
+#elif defined(POLYGLOT_CASE_MATCHED_EMPTY_MESSAGE)
+using invalid = frame<optional_key, polyglot::contents<polyglot::content<match::equals<11, 1>, byte>, polyglot::content<match::always>>>;
+#elif defined(POLYGLOT_CASE_MATCHED_EMPTY_MESSAGE_FIELD)
+using invalid = frame<message<match::always, optional_key>>;
 // Contents
-#elif defined(POLYGLOT_CASE_duplicate_contents)
-using Invalid = Frame<Message<match::Always, Byte>, Message<match::Always, Byte>>;
-#elif defined(POLYGLOT_CASE_contents_empty_frame)
-using Invalid = Frame<polyglot::Contents<polyglot::Content<match::Always>>>;
-#elif defined(POLYGLOT_CASE_contents_shared_id)
-using Invalid = Frame<Command, Message<match::Always, polyglot::Field<10, polyglot::Bytes<size::Fixed<2>>>>>;
+#elif defined(POLYGLOT_CASE_DUPLICATE_CONTENTS)
+using invalid = frame<message<match::always, byte>, message<match::always, byte>>;
+#elif defined(POLYGLOT_CASE_CONTENTS_EMPTY_FRAME)
+using invalid = frame<polyglot::contents<polyglot::content<match::always>>>;
+#elif defined(POLYGLOT_CASE_CONTENTS_SHARED_ID)
+using invalid = frame<command, message<match::always, polyglot::field<10, polyglot::bytes<size::fixed<2>>>>>;
 
 // Match keys
-#elif defined(POLYGLOT_CASE_match_unknown_field)
-using Invalid = Frame<Command, Message<match::Equals<11, 1>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_message_field)
-using Invalid = Frame<Command, Message<match::Equals<1, 1>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_field_after)
-using Invalid = Frame<Message<match::Equals<10, 1>, Byte>, Command>;
-#elif defined(POLYGLOT_CASE_match_bytes_field)
-using Invalid = Frame<Pair, Message<match::Equals<2, 1>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_tuple_field)
-using Invalid = Frame<polyglot::Field<2, polyglot::Tuple<size::Fixed<1>, split::Implicit, Byte>>, Message<match::Equals<2, 1>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_list_field)
-using Invalid = Frame<polyglot::Field<2, polyglot::List<polyglot::Bytes<size::Fixed<1>>, 1, 1, size::Fixed<1>, split::Implicit>>, Message<match::Equals<2, 1>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_floating_field)
-using Invalid = Frame<polyglot::Field<2, polyglot::Value<float, size::Fixed<4>, polyglot::codec::bin::FloatLE<float>>>, Message<match::Equals<2, 1.0f>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_class_field)
-struct Version { std::uint8_t major; };
-struct VersionCodec
+#elif defined(POLYGLOT_CASE_MATCH_UNKNOWN_FIELD)
+using invalid = frame<command, message<match::equals<11, 1>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_MESSAGE_FIELD)
+using invalid = frame<command, message<match::equals<1, 1>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_FIELD_AFTER)
+using invalid = frame<message<match::equals<10, 1>, byte>, command>;
+#elif defined(POLYGLOT_CASE_MATCH_BYTES_FIELD)
+using invalid = frame<pair, message<match::equals<2, 1>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_TUPLE_FIELD)
+using invalid = frame<polyglot::field<2, polyglot::tuple<size::fixed<1>, split::implicit, byte>>, message<match::equals<2, 1>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_LIST_FIELD)
+using invalid = frame<polyglot::field<2, polyglot::list<polyglot::bytes<size::fixed<1>>, 1, 1, size::fixed<1>, split::implicit>>, message<match::equals<2, 1>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_FLOATING_FIELD)
+using invalid = frame<polyglot::field<2, polyglot::value<float, size::fixed<4>, polyglot::codec::bin::float_le<float>>>, message<match::equals<2, 1.0f>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_CLASS_FIELD)
+struct version { std::uint8_t major; };
+struct version_codec
 {
-  using ValueT = Version;
+  using value_type = version;
   static constexpr bool accepts_size(std::size_t) { return true; }
-  static std::expected<Version, polyglot::err::ID> decode(std::span<const std::uint8_t>);
-  static std::optional<polyglot::err::ID> encode(Version, std::span<std::uint8_t>);
+  static std::expected<version, polyglot::err::id> decode(std::span<const std::uint8_t>);
+  static std::optional<polyglot::err::id> encode(version, std::span<std::uint8_t>);
 };
-using Invalid = Frame<polyglot::Field<2, polyglot::Value<Version, size::Fixed<1>, VersionCodec>>, Message<match::Equals<2, Version{1}>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_value_range)
-using Invalid = Frame<Command, Message<match::All<match::Equals<10, 300>>, Byte>>;
-#elif defined(POLYGLOT_CASE_match_enum_case)
-using Invalid = Frame<polyglot::Field<2, polyglot::Enum<int, size::Fixed<1>, polyglot::CaseByte<1, 1>>>, Message<match::Equals<2, 2>, Byte>>;
+using invalid = frame<polyglot::field<2, polyglot::value<version, size::fixed<1>, version_codec>>, message<match::equals<2, version{1}>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_VALUE_RANGE)
+using invalid = frame<command, message<match::all<match::equals<10, 300>>, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_ENUM_CASE)
+using invalid = frame<polyglot::field<2, polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 1>>>, message<match::equals<2, 2>, byte>>;
 
 // Message boundaries
-#elif defined(POLYGLOT_CASE_message_unbounded)
-using Invalid = Frame<Command, polyglot::Contents<polyglot::Content<match::Equals<10, 1>, Byte>, polyglot::Content<match::Always, Rest>>>;
-#elif defined(POLYGLOT_CASE_header_unbounded)
-using Invalid = Frame<Rest, Message<match::Always, Pair>, polyglot::Stop<'!'>>;
-#elif defined(POLYGLOT_CASE_message_length_limit)
-using Invalid = Frame<polyglot::Length<2, 2, 1, U8>, Command, polyglot::Contents<polyglot::Content<match::Equals<10, 1>, Byte>, polyglot::Content<match::Always, polyglot::Field<1, polyglot::Bytes<size::Fixed<256>>>>>>;
-#elif defined(POLYGLOT_CASE_message_length_sum)
-using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, Command, Message<match::Always, polyglot::Field<1, polyglot::Bytes<size::Fixed<255>>>>>;
-#elif defined(POLYGLOT_CASE_message_scanned_later)
-using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
-using Invalid = Frame<Message<match::Always, Byte, polyglot::Field<2, polyglot::Tuple<size::ToRegionEnd, split::Implicit, Line>>>, polyglot::Stop<0xAA, 0x00>>;
-#elif defined(POLYGLOT_CASE_message_scanned_stop)
-using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
-using Invalid = Frame<Message<match::Always, polyglot::Field<1, polyglot::Tuple<size::ToRegionEnd, split::Implicit, Line>>>, polyglot::Stop<0xAA, 0x00>>;
-#elif defined(POLYGLOT_CASE_message_scanned_suffix)
-using Line = polyglot::Field<1, polyglot::Bytes<size::Terminated<0xBB, 0xAA, 0x00>>>;
-using Invalid = Frame<Message<match::Always, Rest>, polyglot::Field<2, polyglot::Tuple<size::Fixed<4>, split::Implicit, Line>>, polyglot::Stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_UNBOUNDED)
+using invalid = frame<command, polyglot::contents<polyglot::content<match::equals<10, 1>, byte>, polyglot::content<match::always, rest>>>;
+#elif defined(POLYGLOT_CASE_HEADER_UNBOUNDED)
+using invalid = frame<rest, message<match::always, pair>, polyglot::stop<'!'>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_LENGTH_LIMIT)
+using invalid = frame<polyglot::length<2, 2, 1, u8>, command, polyglot::contents<polyglot::content<match::equals<10, 1>, byte>, polyglot::content<match::always, polyglot::field<1, polyglot::bytes<size::fixed<256>>>>>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_LENGTH_SUM)
+using invalid = frame<polyglot::length<1, 2, 1, u8>, command, message<match::always, polyglot::field<1, polyglot::bytes<size::fixed<255>>>>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_SCANNED_LATER)
+using line = polyglot::field<1, polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>>;
+using invalid = frame<message<match::always, byte, polyglot::field<2, polyglot::tuple<size::to_region_end, split::implicit, line>>>, polyglot::stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_SCANNED_STOP)
+using line = polyglot::field<1, polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>>;
+using invalid = frame<message<match::always, polyglot::field<1, polyglot::tuple<size::to_region_end, split::implicit, line>>>, polyglot::stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_SCANNED_SUFFIX)
+using line = polyglot::field<1, polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>>;
+using invalid = frame<message<match::always, rest>, polyglot::field<2, polyglot::tuple<size::fixed<4>, split::implicit, line>>, polyglot::stop<0xAA, 0x00>>;
 
-#elif defined(POLYGLOT_CASE_length_limit)
-using Invalid = Frame<polyglot::Length<1, 2, 1, U8>, polyglot::Field<1, polyglot::Bytes<size::Fixed<255>>>, Prefixed>;
+#elif defined(POLYGLOT_CASE_LENGTH_LIMIT)
+using invalid = frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::fixed<255>>>, prefixed>;
 #else
 #error Unknown negative schema test
 #endif
 
-static_assert((polyglot::check::validate_structure(std::type_identity<Invalid>{}), true));
+static_assert((polyglot::check::validate_structure(std::type_identity<invalid>{}), true));

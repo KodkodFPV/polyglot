@@ -12,65 +12,65 @@ namespace match = polyglot::match;
 namespace size = polyglot::size;
 namespace split = polyglot::split;
 
-using U8 = polyglot::codec::bin::IntegerLE<std::uint8_t>;
-using Byte = polyglot::Bytes<size::Fixed<1>>;
-using Quote = split::Quote<split::Sequence<0xAA, 0x00>>;
+using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
+using byte = polyglot::bytes<size::fixed<1>>;
+using quote = split::quote<split::sequence<0xAA, 0x00>>;
 
 std::uint8_t checksum(std::span<const std::uint8_t>);
 
 // Enum cases
-#if defined(POLYGLOT_CASE_enum_duplicate_value)
-using Invalid = polyglot::Enum<int, size::Fixed<1>, polyglot::CaseByte<0, 'A'>, polyglot::CaseByte<0, 'B'>>;
-#elif defined(POLYGLOT_CASE_enum_duplicate_sequence)
-using Invalid = polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<0, 'A'>, polyglot::CaseByte<1, 'A'>>;
-#elif defined(POLYGLOT_CASE_enum_padded_collision)
-using Invalid = polyglot::Enum<int, size::Fixed<4>, polyglot::CaseByte<0, 'A'>, polyglot::CaseByte<1, 'A', 0, 0>>;
-#elif defined(POLYGLOT_CASE_enum_oversized)
-using Invalid = polyglot::Enum<int, size::Fixed<2>, polyglot::CaseByte<0, 'A', 'B', 'C'>>;
-#elif defined(POLYGLOT_CASE_enum_contains_terminator)
-using Invalid = polyglot::Enum<int, size::Terminated<';'>, polyglot::CaseByte<0, 'A', ';', 'B'>>;
-#elif defined(POLYGLOT_CASE_enum_joins_terminator)
-using Invalid = polyglot::Enum<int, size::Terminated<'A', 'B', 'A'>, polyglot::CaseByte<0, 'A', 'B'>>;
+#if defined(POLYGLOT_CASE_ENUM_DUPLICATE_VALUE)
+using invalid = polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<0, 'A'>, polyglot::case_byte<0, 'B'>>;
+#elif defined(POLYGLOT_CASE_ENUM_DUPLICATE_SEQUENCE)
+using invalid = polyglot::enumeration<int, size::terminated<';'>, polyglot::case_byte<0, 'A'>, polyglot::case_byte<1, 'A'>>;
+#elif defined(POLYGLOT_CASE_ENUM_PADDED_COLLISION)
+using invalid = polyglot::enumeration<int, size::fixed<4>, polyglot::case_byte<0, 'A'>, polyglot::case_byte<1, 'A', 0, 0>>;
+#elif defined(POLYGLOT_CASE_ENUM_OVERSIZED)
+using invalid = polyglot::enumeration<int, size::fixed<2>, polyglot::case_byte<0, 'A', 'B', 'C'>>;
+#elif defined(POLYGLOT_CASE_ENUM_CONTAINS_TERMINATOR)
+using invalid = polyglot::enumeration<int, size::terminated<';'>, polyglot::case_byte<0, 'A', ';', 'B'>>;
+#elif defined(POLYGLOT_CASE_ENUM_JOINS_TERMINATOR)
+using invalid = polyglot::enumeration<int, size::terminated<'A', 'B', 'A'>, polyglot::case_byte<0, 'A', 'B'>>;
 
 // Framing field declarations
-#elif defined(POLYGLOT_CASE_length_order)
-using Invalid = polyglot::Length<1, 0, 1, U8>;
-#elif defined(POLYGLOT_CASE_checksum_order)
-using Invalid = polyglot::Checksum<std::uint8_t, 1, 1, 0, U8, checksum>;
+#elif defined(POLYGLOT_CASE_LENGTH_ORDER)
+using invalid = polyglot::length<1, 0, 1, u8>;
+#elif defined(POLYGLOT_CASE_CHECKSUM_ORDER)
+using invalid = polyglot::checksum<std::uint8_t, 1, 1, 0, u8, checksum>;
 
 // Container composition
-#elif defined(POLYGLOT_CASE_list_zero_capacity)
-using Invalid = polyglot::List<Byte, 0, 0, size::ToRegionEnd, split::Implicit>;
-#elif defined(POLYGLOT_CASE_list_count_order)
-using Invalid = polyglot::List<Byte, 2, 1, size::Fixed<1>, split::Implicit>;
-#elif defined(POLYGLOT_CASE_tuple_no_members)
-using Invalid = polyglot::Tuple<size::ToRegionEnd, split::Implicit>;
+#elif defined(POLYGLOT_CASE_LIST_ZERO_CAPACITY)
+using invalid = polyglot::list<byte, 0, 0, size::to_region_end, split::implicit>;
+#elif defined(POLYGLOT_CASE_LIST_COUNT_ORDER)
+using invalid = polyglot::list<byte, 2, 1, size::fixed<1>, split::implicit>;
+#elif defined(POLYGLOT_CASE_TUPLE_NO_MEMBERS)
+using invalid = polyglot::tuple<size::to_region_end, split::implicit>;
 
 // Messages and match policies
-#elif defined(POLYGLOT_CASE_content_field_ids)
-using Invalid = polyglot::Content<match::Always, polyglot::Field<1, Byte>, polyglot::Field<1, Byte>>;
-#elif defined(POLYGLOT_CASE_match_repeated_field)
-using Invalid = match::All<match::Equals<1, 1>, match::Equals<1, 2>>;
-#elif defined(POLYGLOT_CASE_contents_repeated_key)
-using Invalid = polyglot::Contents<polyglot::Content<match::Equals<1, 1>>, polyglot::Content<match::Equals<1, 1u>, polyglot::Field<2, Byte>>>;
-#elif defined(POLYGLOT_CASE_contents_general_first)
-using Invalid = polyglot::Contents<polyglot::Content<match::Equals<1, 1>>, polyglot::Content<match::All<match::Equals<2, 7>, match::Equals<1, 1>>>>;
-#elif defined(POLYGLOT_CASE_contents_always_first)
-using Invalid = polyglot::Contents<polyglot::Content<match::Always>, polyglot::Content<match::Equals<1, 1>>>;
+#elif defined(POLYGLOT_CASE_CONTENT_FIELD_IDS)
+using invalid = polyglot::content<match::always, polyglot::field<1, byte>, polyglot::field<1, byte>>;
+#elif defined(POLYGLOT_CASE_MATCH_REPEATED_FIELD)
+using invalid = match::all<match::equals<1, 1>, match::equals<1, 2>>;
+#elif defined(POLYGLOT_CASE_CONTENTS_REPEATED_KEY)
+using invalid = polyglot::contents<polyglot::content<match::equals<1, 1>>, polyglot::content<match::equals<1, 1u>, polyglot::field<2, byte>>>;
+#elif defined(POLYGLOT_CASE_CONTENTS_GENERAL_FIRST)
+using invalid = polyglot::contents<polyglot::content<match::equals<1, 1>>, polyglot::content<match::all<match::equals<2, 7>, match::equals<1, 1>>>>;
+#elif defined(POLYGLOT_CASE_CONTENTS_ALWAYS_FIRST)
+using invalid = polyglot::contents<polyglot::content<match::always>, polyglot::content<match::equals<1, 1>>>;
 
 // Split policies
-#elif defined(POLYGLOT_CASE_quote_duplicate_marker)
-using Invalid = split::Quoted<split::Implicit, Quote, Quote>;
-#elif defined(POLYGLOT_CASE_quote_duplicate_marker_escape)
-using OtherEscape = split::Quote<split::Sequence<0xAAu, '\0'>, split::Sequence<0x7D>>;
-using Invalid = split::Quoted<split::Fixed<8>, Quote, OtherEscape>;
-#elif defined(POLYGLOT_CASE_quote_separator_marker)
-using Other = split::Quote<split::Sequence<0xAA>>;
-using Invalid = split::Quoted<split::Delimited<0xAAu, '\0'>, Other, Quote>;
-#elif defined(POLYGLOT_CASE_quote_empty_marker)
-using Invalid = split::Quote<split::Sequence<>>;
+#elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER)
+using invalid = split::quoted<split::implicit, quote, quote>;
+#elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_ESCAPE)
+using other_escape = split::quote<split::sequence<0xAAu, '\0'>, split::sequence<0x7D>>;
+using invalid = split::quoted<split::fixed<8>, quote, other_escape>;
+#elif defined(POLYGLOT_CASE_QUOTE_SEPARATOR_MARKER)
+using other = split::quote<split::sequence<0xAA>>;
+using invalid = split::quoted<split::delimited<0xAAu, '\0'>, other, quote>;
+#elif defined(POLYGLOT_CASE_QUOTE_EMPTY_MARKER)
+using invalid = split::quote<split::sequence<>>;
 #else
 #error Unknown local schema test
 #endif
 
-static_assert(sizeof(Invalid) > 0);
+static_assert(sizeof(invalid) > 0);

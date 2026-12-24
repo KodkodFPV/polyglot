@@ -18,41 +18,41 @@ namespace polyglot
 {
   // Start field
   template<auto... Bytes>
-    requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
-  struct Start : Size<size::Fixed<sizeof...(Bytes)>>
+    requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
+  struct start : size_policy<size::fixed<sizeof...(Bytes)>>
   {
-    using Storage = std::array<std::uint8_t, sizeof...(Bytes)>;
+    using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
 
-    static constexpr Storage sequence{Bytes...};
+    static constexpr storage_type sequence{Bytes...};
   };
   // ===========
 
   // Stop field
   template<auto... Bytes>
-    requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
-  struct Stop : Size<size::Fixed<sizeof...(Bytes)>>
+    requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
+  struct stop : size_policy<size::fixed<sizeof...(Bytes)>>
   {
-    using Storage = std::array<std::uint8_t, sizeof...(Bytes)>;
+    using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
 
-    static constexpr Storage sequence{Bytes...};
+    static constexpr storage_type sequence{Bytes...};
   };
   // ===========
 
   // Delimetr field
   template<auto... Bytes>
-    requires (sizeof...(Bytes) > 0) && concepts::ByteSequence<Bytes...>
-  struct Delimiter : Size<size::Fixed<sizeof...(Bytes)>>
+    requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
+  struct delimiter : size_policy<size::fixed<sizeof...(Bytes)>>
   {
-    using Storage = std::array<std::uint8_t, sizeof...(Bytes)>;
+    using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
 
-    static constexpr Storage sequence{Bytes...};
+    static constexpr storage_type sequence{Bytes...};
   };
   // ==============
 
   // Length field
-  template<std::size_t From, std::size_t To, std::size_t N, concepts::CodecLength Codec>
+  template<std::size_t From, std::size_t To, std::size_t N, concepts::codec_length Codec>
     requires (N > 0) && (Codec::accepts_size(N))
-  struct Length : Size<size::Fixed<N>>
+  struct length : size_policy<size::fixed<N>>
   {
     static constexpr std::size_t from = From;
     static constexpr std::size_t to = To;
@@ -60,7 +60,7 @@ namespace polyglot
     Codec                      codec{};
     std::optional<std::size_t> value;
 
-    static_assert(From <= To, "Length: from must not follow to");
+    static_assert(From <= To, "length: from must not follow to");
   };
   // ============
 
@@ -68,24 +68,24 @@ namespace polyglot
   namespace concepts
   {
     template<auto Calculate, typename Element>
-    concept Calculates = requires(std::span<const std::uint8_t> bytes)
+    concept calculates = requires(std::span<const std::uint8_t> bytes)
     {
       { Calculate(bytes) } -> std::same_as<Element>;
     };
 
     template<typename T>
-    concept Comparable = requires(const T& first, const T& second)
+    concept comparable = requires(const T& first, const T& second)
     {
       { first != second } -> std::convertible_to<bool>;
     };
   }
 
-  template<typename Element, std::size_t N, std::size_t From, std::size_t To, concepts::CodecValue<Element> Codec, auto Calculate>
-    requires (N > 0) && (Codec::accepts_size(N)) && concepts::Calculates<Calculate, Element> && concepts::Comparable<Element>
-  struct Checksum : Size<size::Fixed<N>>
+  template<typename Element, std::size_t N, std::size_t From, std::size_t To, concepts::codec_value<Element> Codec, auto Calculate>
+    requires (N > 0) && (Codec::accepts_size(N)) && concepts::calculates<Calculate, Element> && concepts::comparable<Element>
+  struct checksum : size_policy<size::fixed<N>>
   {
-    using ElementT = Element;
-    using Bytes = std::span<const std::uint8_t>;
+    using element_type = Element;
+    using bytes_type = std::span<const std::uint8_t>;
 
     static constexpr std::size_t size      = N;
     static constexpr std::size_t from      = From;
@@ -95,7 +95,7 @@ namespace polyglot
     Codec                  codec{};
     std::optional<Element> value;
 
-    static_assert(From <= To, "Checksum: from must not follow to");
+    static_assert(From <= To, "checksum: from must not follow to");
   };
   // ==============
 }

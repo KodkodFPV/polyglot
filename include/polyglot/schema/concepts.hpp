@@ -13,17 +13,17 @@
 namespace polyglot::concepts
 {
   template<typename Codec, typename Element>
-  concept CodecValue = std::same_as<typename Codec::ValueT, Element> && requires(const Codec& codec, Element value, std::span<const std::uint8_t> input, std::span<std::uint8_t> output)
+  concept codec_value = std::same_as<typename Codec::value_type, Element> && requires(const Codec& codec, Element value, std::span<const std::uint8_t> input, std::span<std::uint8_t> output)
   {
-    { codec.decode(input) } -> std::same_as<std::expected<Element, err::ID>>;
-    { codec.encode(value, output) } -> std::same_as<std::optional<err::ID>>;
+    { codec.decode(input) } -> std::same_as<std::expected<Element, err::id>>;
+    { codec.encode(value, output) } -> std::same_as<std::optional<err::id>>;
   };
 
   template<typename Codec>
-  concept CodecLength = CodecValue<Codec, typename Codec::ValueT> && std::unsigned_integral<typename Codec::ValueT> && (!std::same_as<typename Codec::ValueT, bool>);
+  concept codec_length = codec_value<Codec, typename Codec::value_type> && std::unsigned_integral<typename Codec::value_type> && (!std::same_as<typename Codec::value_type, bool>);
 
   template<auto... Bytes>
-  concept ByteSequence = requires
+  concept byte_sequence = requires
   {
     std::array<std::uint8_t, sizeof...(Bytes)>{Bytes...};
   };

@@ -14,32 +14,32 @@
 namespace polyglot::detail
 {
   // The bytes that arrived for one element and the end it must not cross.
-  struct Region
+  struct region
   {
-    using ByteView = std::span<const std::uint8_t>;
+    using byte_view = std::span<const std::uint8_t>;
 
     static constexpr std::size_t unbounded = std::numeric_limits<std::size_t>::max();
 
-    ByteView    available{};                          // Arrived bytes from this element's start, clipped to end.
-    std::size_t end      = unbounded;                 // Permitted end offset from the same start.
-    err::ID     overflow = err::ID::FieldInvalidSize; // Fault reported when an element cannot fit that end.
+    byte_view   available{};                            // Arrived bytes from this element's start, clipped to end.
+    std::size_t end      = unbounded;                   // Permitted end offset from the same start.
+    err::id     overflow = err::id::field_invalid_size; // Fault reported when an element cannot fit that end.
 
-    constexpr std::expected<ByteView, err::ID> take(std::size_t count) const
+    constexpr std::expected<byte_view, err::id> take(std::size_t count) const
     {
       if (count > end)
         return std::unexpected(overflow);
 
       if (count > available.size())
-        return std::unexpected(err::ID::FrameNotReady);
+        return std::unexpected(err::id::frame_not_ready);
 
       return available.first(count);
     }
   };
 
   // A region whose every byte has already arrived.
-  constexpr Region complete_region(std::span<const std::uint8_t> bytes)
+  constexpr region complete_region(std::span<const std::uint8_t> bytes)
   {
-    return Region{bytes, bytes.size()};
+    return region{bytes, bytes.size()};
   }
 
   constexpr bool matches(std::span<const std::uint8_t> bytes, std::size_t offset, std::span<const std::uint8_t> sequence)

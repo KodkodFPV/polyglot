@@ -9,21 +9,21 @@ namespace size = polyglot::size;
 
 void instantiate()
 {
-#if defined(POLYGLOT_CASE_invalid_callback)
-  polyglot::Frame<polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>> frame{{}};
-  polyglot::Parser parser{frame, [](int) {}};
-#elif defined(POLYGLOT_CASE_callback_misses_message)
-  using Byte = polyglot::Field<1, polyglot::Bytes<size::Fixed<1>>>;
-  using First = polyglot::Content<polyglot::match::Equals<2, 1>, Byte>;
-  using Second = polyglot::Content<polyglot::match::Always, Byte>;
-  using Frame = polyglot::Frame<polyglot::Field<2, polyglot::Value<std::uint8_t, size::Fixed<1>, polyglot::codec::bin::IntegerLE<std::uint8_t>>>, polyglot::Contents<First, Second>>;
-  polyglot::Parser parser{Frame{{}, {}}, [](const polyglot::FrameData<Frame, First>&) {}};
-#elif defined(POLYGLOT_CASE_missing_bytes_policy)
-  polyglot::Field<1, polyglot::Bytes<>> invalid;
-#elif defined(POLYGLOT_CASE_negative_float_precision)
-  polyglot::codec::ascii::Float<float, std::chars_format::general, -1> invalid;
-#elif defined(POLYGLOT_CASE_hex_float_format)
-  polyglot::codec::ascii::Float<float, std::chars_format::hex> invalid;
+#if defined(POLYGLOT_CASE_INVALID_CALLBACK)
+  polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<1>>>> frame{{}};
+  polyglot::parser parser{frame, [](int) {}};
+#elif defined(POLYGLOT_CASE_CALLBACK_MISSES_MESSAGE)
+  using byte = polyglot::field<1, polyglot::bytes<size::fixed<1>>>;
+  using first = polyglot::content<polyglot::match::equals<2, 1>, byte>;
+  using second = polyglot::content<polyglot::match::always, byte>;
+  using frame_type = polyglot::frame<polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, polyglot::codec::bin::integer_le<std::uint8_t>>>, polyglot::contents<first, second>>;
+  polyglot::parser parser{frame_type{{}, {}}, [](const polyglot::frame_data<frame_type, first>&) {}};
+#elif defined(POLYGLOT_CASE_MISSING_BYTES_POLICY)
+  polyglot::field<1, polyglot::bytes<>> invalid;
+#elif defined(POLYGLOT_CASE_NEGATIVE_FLOAT_PRECISION)
+  polyglot::codec::ascii::floating_point<float, std::chars_format::general, -1> invalid;
+#elif defined(POLYGLOT_CASE_HEX_FLOAT_FORMAT)
+  polyglot::codec::ascii::floating_point<float, std::chars_format::hex> invalid;
 #else
 #error Unknown negative API test
 #endif
