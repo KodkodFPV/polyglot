@@ -31,16 +31,11 @@ In every Red task, run the new tests and confirm that they fail for the expected
 - [x] 5.3 Add tests for every split of a frame, messages with different field counts, a message without fields, a message between a header and a stop, an overload per message, and an omitted leaf after a present one; verify that they pass, and that each fails when the rule it protects is broken in a temporary copy of the library
 - [x] 5.4 Add tests for the parsing scenarios of "Fields inside a message" and "Header fields before contents", including a stop byte inside a message that ends itself; verify them in the same way as 5.3
 
-## 6. Narrowed selection
+## 6. Documentation and integration
 
-- [ ] 6.1 Red: add tests for an expected response, a second call with the full list on the same input, and the order in the call; add `compile_fail` cases for a message that the frame does not list and for a frame without `Contents`
-- [ ] 6.2 Green: add `process<Content...>()` with a runtime mask over one shared parsing function; verify that the tests of 6.1 pass
-
-## 7. Documentation and integration
-
-- [ ] 7.1 Describe `Contents`, the match policies, narrowing, and `ContentUnknown` in `README.md`; verify that its example compiles and runs as written
-- [ ] 7.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
-- [ ] 7.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
+- [ ] 6.1 Describe `Contents`, the match policies, and `ContentUnknown` in `README.md`; verify that its example compiles and runs as written
+- [ ] 6.2 Compare every scenario in `specs/` with the tests and verify that each one has a test or a static assertion
+- [ ] 6.3 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
 ## Workflow follow-up
 

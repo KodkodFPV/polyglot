@@ -13,7 +13,6 @@ See `proposal.md` for the motivation and `specs/` for the rules. Three facts abo
 **Goals:**
 
 - A `Frame` without `Contents` compiles to the same parsing steps as now.
-- One parser instance and one copy of the parsing code serve all narrowed calls.
 - The boundary logic stays in one place for frame fields and message fields.
 
 **Non-Goals:**
@@ -42,8 +41,7 @@ struct OnMessage
 
 Parser parser{Msp{{}, {}, {}, {}, {}}, OnMessage{}};
 
-parser.process(data);           // any message
-parser.process<Attitude>(data); // only the expected response
+parser.process(data);
 ```
 
 ## Decisions
@@ -98,9 +96,11 @@ bool selects(const match::Equals<ID, Expected>&, const Frame& frame) { return *t
 
 A key always has a value here, because every field before `Contents` has been parsed.
 
-### Narrowing is a runtime mask
+### The header alone identifies a message
 
-`process<Accepted...>()` turns its list into a constant `std::array<bool, N>` and passes it to one private, non-template function. Each combination of expected messages would otherwise instantiate the whole parsing loop again, which costs flash on a microcontroller.
+Receive-only and request-response applications make the same `process()` call. A device parses one direction, so its `Contents` lists either requests or responses, and a header field tells them apart. Whether a message answers the current request is decided in the callback.
+
+A call that names the expected messages was built and removed. Repeated keys are rejected, so such a list could only turn an unexpected message into `ContentUnknown`.
 
 ### Delivery uses `std::visit`
 

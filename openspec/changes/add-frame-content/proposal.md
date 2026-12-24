@@ -12,18 +12,17 @@ A protocol keeps its framing and header while its payload depends on the message
 - The first matching `Content` is parsed, without falling back to another. No match returns the new error `ContentUnknown`.
 - A `Content` that an earlier one always shadows is rejected at compile time.
 - `Contents` stores only the active message, without the heap.
-- `process<...>()` may narrow the list to the expected responses.
 - The callback receives the selected message with its header. They cannot share an ID.
 
 A `Frame` without `Contents` behaves as before, and `Parser` is still constructed from a frame and a callback.
 
-**Out of scope:** the writer; requests, timeouts, and retries; several messages in one frame; matching on fields inside `Content`; alternatives ("or") in a match policy; AT replies without a common prefix, such as `OK`.
+**Out of scope:** the writer; requests, timeouts, and retries; several messages in one frame; messages that no header field identifies, including fields inside `Content` as keys; alternatives ("or") in a match policy; AT replies without a common prefix, such as `OK`.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `content-selection`: match policies, selection order, shadowing, and narrowing.
+- `content-selection`: match policies, selection order, and shadowing.
 
 ### Modified Capabilities
 

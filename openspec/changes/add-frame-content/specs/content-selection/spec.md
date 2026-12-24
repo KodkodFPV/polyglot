@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the parser decides which of the messages listed in a frame's `Contents` a received frame carries: match policies, their order, unknown messages, and narrowing the list for one call.
+Defines how the parser decides which of the messages listed in a frame's `Contents` a received frame carries: match policies, their order, and unknown messages.
 
 ## ADDED Requirements
 
@@ -115,20 +115,3 @@ A `Content` SHALL be rejected at compile time when all conditions of an earlier 
 #### Scenario: [compile-check] Partial overlap
 - **WHEN** a `Content` for class 1 precedes a `Content` for ID 7
 - **THEN** the schema is valid
-
-### Requirement: Narrowed selection
-`process<Content...>()` SHALL consider only the named messages for that call; `process()` considers all of them. The order of `Contents` applies, not the order in the call. Every named type MUST be listed in `Contents`.
-
-#### Scenario: Expected response
-- **GIVEN** `Contents` with messages for commands 1 and 2
-- **WHEN** a call narrowed to the first message receives a frame with command 2
-- **THEN** it returns `ContentUnknown`, and `process()` with the same input delivers the second message
-
-#### Scenario: Order in the call
-- **GIVEN** `Contents` with a message for command 1 followed by a `match::Always` message
-- **WHEN** a call names the `match::Always` message first and receives command 1
-- **THEN** it selects the message for command 1
-
-#### Scenario: Message outside the frame
-- **WHEN** a call names a `Content` that the frame does not list, or the frame has no `Contents`
-- **THEN** the call does not compile

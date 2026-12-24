@@ -51,22 +51,6 @@ namespace polyglot
   public:
     using ByteView = std::span<const std::uint8_t>;
 
-  private:
-    using Fields = decltype(std::declval<Frame>().fields);
-
-    static constexpr std::size_t FieldCount    = std::tuple_size_v<Fields>;
-    static constexpr std::size_t ContentsIndex = traits::position_contents<Frame>;
-    static constexpr bool        HasContents   = ContentsIndex != traits::npos;
-
-    static consteval void check_callback()
-    {
-      if constexpr (HasContents)
-        static_assert(detail::accepts_contents<Callback, Frame, std::tuple_element_t<ContentsIndex, Fields>>, "Parser: callback must accept every message: void(const polyglot::FrameData<Frame, Content>&)");
-      else
-        static_assert(std::is_invocable_r_v<void, Callback&, const FrameData<Frame>&>, "Parser: expected callback signature: void(const polyglot::FrameData<Frame>&)");
-    }
-
-  public:
     explicit Parser(Frame frame, Callback callback)
       : m_frame{std::move(frame)}
       , m_data{m_frame}
@@ -90,7 +74,7 @@ namespace polyglot
 
       auto parse = [&]<std::size_t Index>() -> bool
       {
-        auto consumed = process_field<Index>(data);
+        auto consumed = process_position<Index>(data);
         if (!consumed)
         {
           error = consumed.error();
@@ -124,6 +108,18 @@ namespace polyglot
     }
 
   private:
+    using Fields = decltype(std::declval<Frame>().fields);
+
+    static constexpr std::size_t FieldCount = std::tuple_size_v<Fields>;
+
+    static consteval void check_callback()
+    {
+      if constexpr (traits::position_contents<Frame> != traits::npos)
+        static_assert(detail::accepts_contents<Callback, Frame, std::tuple_element_t<traits::position_contents<Frame>, Fields>>, "Parser: callback must accept every message: void(const polyglot::FrameData<Frame, Content>&)");
+      else
+        static_assert(std::is_invocable_r_v<void, Callback&, const FrameData<Frame>&>, "Parser: expected callback signature: void(const polyglot::FrameData<Frame>&)");
+    }
+
     // Is the declared range complete, with its Length decoded, once the field at Index is parsed?
     template<std::size_t Index>
     static consteval bool completes_length()
@@ -188,7 +184,7 @@ namespace polyglot
     }
 
     template<traits::Boundary boundary, typename Field>
-    std::expected<std::size_t, err::ID> process_region(ByteView data, std::size_t offset, Field& field)
+    std::expected<std::size_t, err::ID> process_field(ByteView data, std::size_t offset, Field& field)
     {
       auto found = region<boundary>(data, offset);
       if (!found)
@@ -198,14 +194,14 @@ namespace polyglot
     }
 
     template<std::size_t Index>
-    std::expected<std::size_t, err::ID> process_field(ByteView data)
+    std::expected<std::size_t, err::ID> process_position(ByteView data)
     {
       auto& field = std::get<Index>(m_frame.fields);
 
-      if constexpr (Index == ContentsIndex)
+      if constexpr (Index == traits::position_contents<Frame>)
         return process_contents(data, field);
       else
-        return process_region<traits::boundary<Index, Frame>>(data, m_offsets[Index], field);
+        return process_field<traits::boundary<Index, Frame>>(data, m_offsets[Index], field);
     }
 
     // The header selects one message, and only that message is parsed.
@@ -229,14 +225,14 @@ namespace polyglot
       return result;
     }
 
-    template<typename MatchPolicy, typename... Members>
-    std::expected<std::size_t, err::ID> process_message(ByteView data, Content<MatchPolicy, Members...>& message)
+    template<typename Message>
+    std::expected<std::size_t, err::ID> process_message(ByteView data, Message& message)
     {
       std::expected<std::size_t, err::ID> consumed = 0;
 
       auto parse = [&]<std::size_t Index>() -> bool
       {
-        auto field = process_region<traits::message_boundary<Index, Content<MatchPolicy, Members...>, Frame>>(data, m_offsets[ContentsIndex] + *consumed, std::get<Index>(message.fields));
+        auto field = process_field<traits::message_boundary<Index, Message, Frame>>(data, m_offsets[traits::position_contents<Frame>] + *consumed, std::get<Index>(message.fields));
 
         if (field)
           *consumed += *field;
@@ -246,20 +242,20 @@ namespace polyglot
         return field.has_value();
       };
 
-      [&]<std::size_t... I>(std::index_sequence<I...>) { (void)(parse.template operator()<I>() && ...); }(std::index_sequence_for<Members...>{});
+      [&]<std::size_t... I>(std::index_sequence<I...>) { (void)(parse.template operator()<I>() && ...); }(std::make_index_sequence<std::tuple_size_v<decltype(message.fields)>>{});
 
       return consumed;
     }
 
     void deliver()
     {
-      if constexpr (HasContents)
+      if constexpr (traits::position_contents<Frame> != traits::npos)
       {
         std::visit([&]<typename Message>(const Message& message)
         {
           const FrameData<Frame, Message> data{m_frame, message};
           std::invoke(m_callback, data);
-        }, std::get<ContentsIndex>(m_frame.fields).active);
+        }, std::get<traits::position_contents<Frame>>(m_frame.fields).active);
       }
       else
         std::invoke(m_callback, std::as_const(m_data));
