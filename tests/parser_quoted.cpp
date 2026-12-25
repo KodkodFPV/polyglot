@@ -3,6 +3,7 @@
 
 #include <polyglot/parser.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
+#include <polyglot/codec/ascii_text.hpp>
 
 #include "ascii.hpp"
 
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <span>
 #include <expected>
 
@@ -218,6 +220,30 @@ TEST_CASE("parser quoted keeps an enclosed empty position present")
   polyglot::parser pairs{pairs_type{{}}, [](const auto&) {}};
   CHECK(pairs.process(ascii_bytes("ab,\n")) == 4);
   CHECK(pairs.process(ascii_bytes("ab,\"\"\n")) == std::unexpected(polyglot::err::id::field_invalid_size));
+}
+
+TEST_CASE("parser quoted tells an enclosed empty text from an omitted one")
+{
+  using text = polyglot::value<std::string_view, size::to_region_end, polyglot::codec::ascii::text>;
+  using row = polyglot::list<text, 0, 4, size::terminated<'\n'>, csv>;
+  using frame = polyglot::frame<polyglot::field<10, row>>;
+
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    ++calls;
+
+    const auto items = data.get<10>();
+    REQUIRE(items.size() == 3);
+    REQUIRE(items[0].has_value());
+    CHECK(items[0]->empty());
+    REQUIRE(items[1].has_value());
+    CHECK(items[1]->compare("a") == 0);
+    CHECK_FALSE(items[2].has_value());
+  }};
+
+  CHECK(parser.process(ascii_bytes("\"\",a,\n")) == 6);
+  CHECK(calls == 1);
 }
 
 TEST_CASE("parser quoted fixed slot must end with its closing marker")

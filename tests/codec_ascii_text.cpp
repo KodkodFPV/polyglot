@@ -13,8 +13,8 @@ using polyglot::codec::ascii::text;
 TEST_CASE("ASCII text encodes only its characters and decodes padded fields")
 {
   text codec;
+  static_assert(text::accepts_size(0));
   static_assert(text::accepts_size(1));
-  static_assert(!text::accepts_size(0));
 
   std::array<std::uint8_t, 2> exact{'?', '?'};
   REQUIRE(codec.encode("OK", exact) == exact.size());
@@ -42,6 +42,15 @@ TEST_CASE("ASCII text encodes only its characters and decodes padded fields")
   CHECK(empty->empty());
 }
 
+TEST_CASE("ASCII text may be empty")
+{
+  text codec;
+  CHECK(codec.encode("", {}) == 0);
+  const auto decoded = codec.decode({});
+  REQUIRE(decoded.has_value());
+  CHECK(decoded->empty());
+}
+
 TEST_CASE("ASCII text accepts the full seven-bit character set except embedded zero")
 {
   text codec;
@@ -63,7 +72,6 @@ TEST_CASE("ASCII text rejects malformed padding and non-ASCII bytes")
   CHECK(codec.decode(std::array<std::uint8_t, 4>{'A', 0, 0, 'B'}) == std::unexpected(polyglot::err::id::codec_invalid_format));
   CHECK(codec.decode(std::array<std::uint8_t, 2>{0x80, 0}) == std::unexpected(polyglot::err::id::codec_invalid_character));
   CHECK(codec.decode(std::array<std::uint8_t, 2>{'A', 0xFF}) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode({}) == std::unexpected(polyglot::err::id::codec_invalid_size));
 
   std::array<std::uint8_t, 3> output{'?', '?', '?'};
   const std::array<char, 1> non_ascii{static_cast<char>(0x80)};

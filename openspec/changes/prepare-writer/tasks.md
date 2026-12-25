@@ -20,8 +20,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 4. Text
 
-- [ ] 4.1 Red: add tests for "Empty text" and "Enclosed empty text"
-- [ ] 4.2 Green: let `text` accept an empty value; verify that the tests of 4.1 pass
+- [x] 4.1 Red: add tests for "Empty text" and "Enclosed empty text"
+- [x] 4.2 Green: let `text` accept an empty value; verify that the tests of 4.1 pass
 
 ## 5. Doubled escape
 

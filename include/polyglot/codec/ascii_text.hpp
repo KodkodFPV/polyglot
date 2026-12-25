@@ -15,13 +15,10 @@ namespace polyglot::codec::ascii
   {
     using value_type = std::string_view;
 
-    static constexpr bool accepts_size(std::size_t size) noexcept { return size > 0; }
+    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
     constexpr std::expected<std::string_view, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
-      if (bytes.empty())
-        return std::unexpected(err::id::codec_invalid_size);
-
       std::size_t text_size = bytes.size();
       bool padding = false;
 
