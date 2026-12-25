@@ -8,8 +8,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 2. `encode` contract
 
-- [ ] 2.1 Red: change the codec tests to the new result of `encode`, and add tests for "Spare output bytes", "Output that is too short", and "Encoded size"; add static assertions to `tests/compile_check.cpp` for "Provided codecs" and "ASCII codecs"
-- [ ] 2.2 Green: change `concepts::codec_value` and every codec, remove the zero filling from `encode`, and declare `encoded_size` in the binary codecs; verify that the tests of 2.1 pass
+- [x] 2.1 Red: change the codec tests to the new result of `encode`, and add tests for "Spare output bytes", "Output that is too short", and "Encoded size"; add static assertions to `tests/compile_check.cpp` for "Provided codecs" and "ASCII codecs"
+- [x] 2.2 Green: change `concepts::codec_value` and every codec, remove the zero filling from `encode`, and declare `encoded_size` in the binary codecs; verify that the tests of 2.1 pass
 
 ## 3. Numbers in ASCII
 

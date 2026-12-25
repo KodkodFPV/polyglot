@@ -16,7 +16,7 @@ TEST_CASE("ASCII decimal integer codec")
 {
   decimal<std::int64_t> signed_codec;
   std::array<std::uint8_t, 3> bytes{};
-  REQUIRE_FALSE(signed_codec.encode(-42, bytes).has_value());
+  REQUIRE(signed_codec.encode(-42, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("-42") == 0);
   CHECK(signed_codec.decode(bytes) == -42);
   CHECK(signed_codec.decode(ascii_bytes("00042")) == 42);
@@ -34,11 +34,11 @@ TEST_CASE("ASCII decimal integer codec")
   CHECK(unsigned_codec.decode(ascii_bytes("18446744073709551616")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   CHECK(unsigned_codec.decode(ascii_bytes("-1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
   std::array<std::uint8_t, 1> narrow{'Z'};
-  CHECK(signed_codec.encode(-42, narrow) == polyglot::err::id::codec_value_out_of_range);
-  std::array<std::uint8_t, 5> oversized{};
-  REQUIRE_FALSE(signed_codec.encode(-42, oversized).has_value());
-  CHECK((oversized == std::array<std::uint8_t, 5>{'-', '4', '2', 0, 0}));
-  CHECK(signed_codec.decode(oversized) == -42);
+  CHECK(signed_codec.encode(-42, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  std::array<std::uint8_t, 5> oversized{'?', '?', '?', '?', '?'};
+  REQUIRE(signed_codec.encode(-42, oversized) == 3);
+  CHECK(ascii_text(oversized).compare("-42??") == 0);
+  CHECK(signed_codec.decode(std::array<std::uint8_t, 5>{'-', '4', '2', 0, 0}) == -42);
 }
 
 TEST_CASE("ASCII decimal rejects misplaced zero bytes")
@@ -53,7 +53,7 @@ TEST_CASE("ASCII decimal encoder failure stays within the caller span")
 {
   std::array<std::uint8_t, 5> guarded{'L', 'Z', 'Z', 'Z', 'R'};
   auto output = std::span{guarded}.subspan(1, 3);
-  CHECK(decimal<std::int16_t>{}.encode(-1234, output) == polyglot::err::id::codec_value_out_of_range);
+  CHECK(decimal<std::int16_t>{}.encode(-1234, output) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   CHECK(guarded.front() == 'L');
   CHECK(guarded.back() == 'R');
 }

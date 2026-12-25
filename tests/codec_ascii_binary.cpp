@@ -23,17 +23,18 @@ void check_binary_value(T value, std::string_view expected)
   bytes.fill('?');
   auto output = std::span{bytes}.subspan(1, expected.size());
 
-  REQUIRE_FALSE(codec.encode(value, output).has_value());
+  REQUIRE(codec.encode(value, output) == output.size());
   CHECK(std::string_view(reinterpret_cast<const char*>(output.data()), output.size()).compare(expected) == 0);
   CHECK(codec.decode(output) == value);
   CHECK(bytes.front() == '?');
   CHECK(std::all_of(bytes.begin() + 1 + expected.size(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
 
   bytes.fill('?');
-  CHECK(codec.encode(value, output.first(output.size() - 1)) == polyglot::err::id::codec_invalid_size);
+  CHECK(codec.encode(value, output.first(output.size() - 1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   CHECK(std::all_of(bytes.begin(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
-  CHECK(codec.encode(value, std::span{bytes}.subspan(1, expected.size() + 1)) == polyglot::err::id::codec_invalid_size);
-  CHECK(std::all_of(bytes.begin(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
+  CHECK(codec.encode(value, std::span{bytes}.subspan(1, expected.size() + 1)) == expected.size());
+  CHECK(std::string_view(reinterpret_cast<const char*>(output.data()), output.size()).compare(expected) == 0);
+  CHECK(std::all_of(bytes.begin() + 1 + expected.size(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
 }
 
 TEST_CASE("ASCII binary padding handles full-width digits and the padding boundary")
@@ -59,11 +60,11 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   static_assert(!binary<std::uint8_t>::accepts_size(7));
   binary<std::int16_t, bin::prefix::lower> lower;
   std::array<std::uint8_t, 18> bytes{};
-  REQUIRE_FALSE(lower.encode(-1, bytes));
+  REQUIRE(lower.encode(-1, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("0b1111111111111111") == 0);
-  REQUIRE_FALSE(lower.encode(1, bytes));
+  REQUIRE(lower.encode(1, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("0b0000000000000001") == 0);
-  REQUIRE_FALSE(lower.encode(-42, bytes).has_value());
+  REQUIRE(lower.encode(-42, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("0b1111111111010110") == 0);
   CHECK(lower.decode(bytes) == -42);
   CHECK(lower.decode(ascii_bytes("0B1111111111010110")) == std::unexpected(polyglot::err::id::codec_invalid_format));
@@ -71,7 +72,7 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   CHECK(lower.decode(ascii_bytes("-0b111111111101011")) == std::unexpected(polyglot::err::id::codec_invalid_format));
 
   binary<std::int16_t, bin::prefix::upper> upper;
-  REQUIRE_FALSE(upper.encode(-42, bytes).has_value());
+  REQUIRE(upper.encode(-42, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("0B1111111111010110") == 0);
   CHECK(upper.decode(bytes) == -42);
   CHECK(upper.decode(ascii_bytes("0b1111111111010110")) == std::unexpected(polyglot::err::id::codec_invalid_format));
@@ -86,13 +87,13 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   CHECK(plain.decode(ascii_bytes("00000012")) == std::unexpected(polyglot::err::id::codec_invalid_character));
   CHECK(plain.decode(ascii_bytes("0000001x")) == std::unexpected(polyglot::err::id::codec_invalid_character));
   std::array<std::uint8_t, 8> plain_bytes{};
-  REQUIRE_FALSE(plain.encode(-1, plain_bytes).has_value());
+  REQUIRE(plain.encode(-1, plain_bytes) == plain_bytes.size());
   CHECK(ascii_text(plain_bytes).compare("11111111") == 0);
   plain_bytes.fill('X');
-  REQUIRE_FALSE(plain.encode(1, plain_bytes).has_value());
+  REQUIRE(plain.encode(1, plain_bytes) == plain_bytes.size());
   CHECK(ascii_text(plain_bytes).compare("00000001") == 0);
   std::array<std::uint8_t, 7> narrow{};
-  CHECK(plain.encode(2, narrow) == polyglot::err::id::codec_invalid_size);
+  CHECK(plain.encode(2, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 
   binary<std::uint8_t> unsigned8;
   CHECK(unsigned8.decode(ascii_bytes("00001010")) == 10);
@@ -100,11 +101,11 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
 
   binary<std::int64_t> signed64;
   std::array<std::uint8_t, 64> minimum{};
-  REQUIRE_FALSE(signed64.encode(std::numeric_limits<std::int64_t>::min(), minimum).has_value());
+  REQUIRE(signed64.encode(std::numeric_limits<std::int64_t>::min(), minimum) == minimum.size());
   CHECK(signed64.decode(minimum) == std::numeric_limits<std::int64_t>::min());
 
   binary<std::uint64_t> unsigned64;
   std::array<std::uint8_t, 64> maximum{};
-  REQUIRE_FALSE(unsigned64.encode(std::numeric_limits<std::uint64_t>::max(), maximum).has_value());
+  REQUIRE(unsigned64.encode(std::numeric_limits<std::uint64_t>::max(), maximum) == maximum.size());
   CHECK(unsigned64.decode(maximum) == std::numeric_limits<std::uint64_t>::max());
 }

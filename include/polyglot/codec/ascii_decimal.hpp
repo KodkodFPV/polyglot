@@ -89,21 +89,15 @@ namespace polyglot::codec::ascii
       return value;
     }
 
-    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
-      if (bytes.empty())
-        return err::id::codec_invalid_format;
-
       char* first = reinterpret_cast<char*>(bytes.data());
       char* last = reinterpret_cast<char*>(first + bytes.size());
       const auto result = std::to_chars(first, last, value, 10);
       if (result.ec == std::errc::value_too_large)
-        return err::id::codec_value_out_of_range;
+        return std::unexpected(err::id::codec_value_out_of_range);
 
-      const std::size_t written = static_cast<std::size_t>(result.ptr - first);
-      for (std::size_t i = written; i < bytes.size(); ++i)
-        bytes[i] = 0;
-      return std::nullopt;
+      return static_cast<std::size_t>(result.ptr - first);
     }
   };
 }

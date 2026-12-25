@@ -134,7 +134,7 @@ namespace polyglot::codec::ascii
       }
     }
 
-    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       constexpr std::size_t prefix_size = Prefix == hex::prefix::none ? 0 : 2;
       constexpr std::size_t width = 2 * sizeof(T);
@@ -144,13 +144,13 @@ namespace polyglot::codec::ascii
         return std::max<std::size_t>(1, (std::bit_width(number) + 3) / 4);
       };
 
-      auto convert = [&]<typename V>(V number) -> std::optional<err::id>
+      auto convert = [&]<typename V>(V number, std::size_t size) -> std::expected<std::size_t, err::id>
       {
         char* first = reinterpret_cast<char*>(bytes.data());
         char* last = reinterpret_cast<char*>(first + bytes.size());
         const auto result = std::to_chars(first, last, number, 16);
         if (result.ec != std::errc{})
-          return err::id::codec_value_out_of_range;
+          return std::unexpected(err::id::codec_value_out_of_range);
 
         char* end = result.ptr;
         if constexpr (ZeroPadding)
@@ -169,7 +169,7 @@ namespace polyglot::codec::ascii
               *p = static_cast<char>(*p - 'a' + 'A');
         }
 
-        return std::nullopt;
+        return size;
       };
 
       auto add_prefix = [&]()
@@ -194,7 +194,7 @@ namespace polyglot::codec::ascii
         if (negative)
           ++required;
         if (bytes.size() < required)
-          return err::id::codec_value_out_of_range;
+          return std::unexpected(err::id::codec_value_out_of_range);
 
         if (negative)
         {
@@ -202,16 +202,16 @@ namespace polyglot::codec::ascii
           bytes = bytes.subspan(1);
         }
         add_prefix();
-        return convert(absolute);
+        return convert(absolute, required);
       }
       else
       {
         const std::size_t required = prefix_size + (ZeroPadding ? width : hex_digits(value));
         if (bytes.size() < required)
-          return err::id::codec_value_out_of_range;
+          return std::unexpected(err::id::codec_value_out_of_range);
 
         add_prefix();
-        return convert(value);
+        return convert(value, required);
       }
     }
   };

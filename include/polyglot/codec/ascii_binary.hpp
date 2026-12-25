@@ -8,7 +8,6 @@
 #include <ranges>
 #include <charconv>
 #include <span>
-#include <optional>
 #include <expected>
 
 #include <polyglot/error.hpp>
@@ -109,10 +108,11 @@ namespace polyglot::codec::ascii
       return std::bit_cast<T>(bits);
     }
 
-    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
-      if (!accepts_size(bytes.size()))
-        return err::id::codec_invalid_size;
+      constexpr std::size_t text_size = bit_count + (Prefix == bin::prefix::none ? 0 : 2);
+      if (bytes.size() < text_size)
+        return std::unexpected(err::id::codec_value_out_of_range);
 
       if constexpr (Prefix == bin::prefix::lower)
       {
@@ -131,15 +131,15 @@ namespace polyglot::codec::ascii
       char* last = reinterpret_cast<char*>(first + bit_count);
       const auto result = std::to_chars(first, last, std::bit_cast<unsigned_type>(value), 2);
       if (result.ec != std::errc{})
-        return err::id::codec_value_out_of_range;
+        return std::unexpected(err::id::codec_value_out_of_range);
 
       const std::size_t written = static_cast<std::size_t>(result.ptr - first);
-      const std::size_t padding = bytes.size() - written;
+      const std::size_t padding = bit_count - written;
       if (padding != 0)
-        std::copy_backward(first, result.ptr, first + bytes.size());
+        std::copy_backward(first, result.ptr, first + bit_count);
       std::fill_n(first, padding, '0');
 
-      return std::nullopt;
+      return text_size;
     }
   };
 }

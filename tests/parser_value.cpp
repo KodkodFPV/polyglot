@@ -12,7 +12,6 @@
 #include <array>
 #include <string_view>
 #include <span>
-#include <optional>
 #include <expected>
 
 namespace size = polyglot::size;
@@ -40,12 +39,12 @@ struct reject_ff
     return bytes[0];
   }
 
-  std::optional<polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
+  std::expected<std::size_t, polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || value == 0xFF)
-      return polyglot::err::id::codec_invalid_size;
+      return std::unexpected(polyglot::err::id::codec_invalid_size);
     bytes[0] = value;
-    return std::nullopt;
+    return 1;
   }
 };
 
@@ -62,11 +61,11 @@ struct empty_value
     return 42;
   }
 
-  std::optional<polyglot::err::id> encode(int value, std::span<std::uint8_t> bytes) const noexcept
+  std::expected<std::size_t, polyglot::err::id> encode(int value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (value != 42 || !bytes.empty())
-      return polyglot::err::id::codec_invalid_size;
-    return std::nullopt;
+      return std::unexpected(polyglot::err::id::codec_invalid_size);
+    return 0;
   }
 };
 

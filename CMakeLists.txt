@@ -35,6 +35,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
 
   add_executable(polyglot_tests
     tests/compile_check.cpp
+    tests/codec_contract.cpp
     tests/codec_binary_le_integer.cpp
     tests/codec_binary_le_float.cpp
     tests/codec_binary_be_integer.cpp

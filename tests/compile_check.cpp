@@ -130,7 +130,7 @@ consteval bool codec_contract()
 {
   using t = typename Codec::value_type;
   static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, polyglot::err::id>>);
-  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::optional<polyglot::err::id>>);
+  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::expected<std::size_t, polyglot::err::id>>);
   return true;
 }
 
@@ -143,6 +143,15 @@ static_assert(codec_contract<polyglot::codec::ascii::hexadecimal<int>>());
 static_assert(codec_contract<polyglot::codec::ascii::binary<std::uint8_t>>());
 static_assert(codec_contract<polyglot::codec::ascii::floating_point<float>>());
 static_assert(codec_contract<polyglot::codec::ascii::text>());
+
+template<typename Codec>
+concept has_encoded_size = requires { Codec::encoded_size; };
+
+static_assert(!has_encoded_size<polyglot::codec::ascii::decimal<int>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::hexadecimal<int>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::binary<std::uint8_t>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::floating_point<float>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::text>);
 
 TEST_CASE("parser deduction and frame_data contracts instantiate together")
 {

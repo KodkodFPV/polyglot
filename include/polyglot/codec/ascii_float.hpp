@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <charconv>
 #include <span>
-#include <optional>
 #include <expected>
 
 #include <polyglot/error.hpp>
@@ -48,20 +47,15 @@ namespace polyglot::codec::ascii
       return value;
     }
 
-    std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
-      if (bytes.empty())
-        return err::id::codec_invalid_size;
-
       char* first = reinterpret_cast<char*>(bytes.data());
       char* last = reinterpret_cast<char*>(first + bytes.size());
       const auto result = std::to_chars(first, last, value, Format, Precision);
       if (result.ec != std::errc{})
-        return err::id::codec_value_out_of_range;
+        return std::unexpected(err::id::codec_value_out_of_range);
 
-      std::fill(result.ptr, first + bytes.size(), '\0');
-
-      return std::nullopt;
+      return static_cast<std::size_t>(result.ptr - first);
     }
   };
 }

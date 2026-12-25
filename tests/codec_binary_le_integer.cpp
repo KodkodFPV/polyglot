@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <array>
 #include <span>
+#include <expected>
 
 using polyglot::codec::bin::integer_le;
 
@@ -23,7 +24,7 @@ void full_width_round_trip()
   for (T value : {std::numeric_limits<T>::min(), T{0}, T{1}, std::numeric_limits<T>::max()})
   {
     std::array<std::uint8_t, sizeof(T)> bytes{};
-    CHECK_FALSE(codec.encode(value, bytes).has_value());
+    CHECK(codec.encode(value, bytes) == bytes.size());
     auto decoded = codec.decode(bytes);
     REQUIRE(decoded.has_value());
     CHECK(*decoded == value);
@@ -43,17 +44,17 @@ TEST_CASE("little endian integer codec")
 
   integer_le<std::uint32_t> unsigned32;
   std::array<std::uint8_t, 4> bytes{};
-  CHECK_FALSE(unsigned32.encode(0x12345678, bytes).has_value());
+  CHECK(unsigned32.encode(0x12345678, bytes) == bytes.size());
   CHECK((bytes == std::array<std::uint8_t, 4>{0x78, 0x56, 0x34, 0x12}));
   CHECK(unsigned32.decode(bytes) == 0x12345678u);
 
   std::array<std::uint8_t, 1> narrow{0xA5};
   CHECK(unsigned32.decode(narrow) == 0xA5u);
-  CHECK_FALSE(unsigned32.encode(255, narrow).has_value());
+  CHECK(unsigned32.encode(255, narrow) == narrow.size());
   CHECK(narrow[0] == 0xFF);
   {
     auto result = unsigned32.encode(256, narrow);
-    CHECK(result == polyglot::err::id::codec_value_out_of_range);
+    CHECK(result == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   }
   CHECK(narrow[0] == 0xFF);
 
@@ -62,17 +63,17 @@ TEST_CASE("little endian integer codec")
   CHECK(signed64.decode(signed_byte) == -128);
   signed_byte[0] = 0xFF;
   CHECK(signed64.decode(signed_byte) == -1);
-  CHECK_FALSE(signed64.encode(-128, signed_byte).has_value());
+  CHECK(signed64.encode(-128, signed_byte) == signed_byte.size());
   CHECK(signed_byte[0] == 0x80);
-  CHECK_FALSE(signed64.encode(127, signed_byte).has_value());
+  CHECK(signed64.encode(127, signed_byte) == signed_byte.size());
   CHECK(signed_byte[0] == 0x7F);
   {
     auto result = signed64.encode(-129, signed_byte);
-    CHECK(result == polyglot::err::id::codec_value_out_of_range);
+    CHECK(result == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   }
   {
     auto result = signed64.encode(128, signed_byte);
-    CHECK(result == polyglot::err::id::codec_value_out_of_range);
+    CHECK(result == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   }
   CHECK(signed_byte[0] == 0x7F);
 
@@ -85,27 +86,27 @@ TEST_CASE("little endian integer codec")
     std::array<std::uint8_t, 8> wire{};
     auto bytes_for_width = std::span{wire}.first(width);
     const auto unsigned_max = width == 8 ? std::numeric_limits<std::uint64_t>::max() : (std::uint64_t{1} << (width * 8)) - 1;
-    CHECK_FALSE(unsigned64.encode(unsigned_max, bytes_for_width).has_value());
+    CHECK(unsigned64.encode(unsigned_max, bytes_for_width) == bytes_for_width.size());
     CHECK(unsigned64.decode(bytes_for_width) == unsigned_max);
     if (width < 8)
     {
       auto overflow = unsigned64.encode(unsigned_max + 1, bytes_for_width);
-      CHECK(overflow == polyglot::err::id::codec_value_out_of_range);
+      CHECK(overflow == std::unexpected(polyglot::err::id::codec_value_out_of_range));
     }
 
     const auto signed_limit = std::uint64_t{1} << (width * 8 - 1);
     const auto signed_min = width == 8 ? std::numeric_limits<std::int64_t>::min() : -static_cast<std::int64_t>(signed_limit);
     const auto signed_max = width == 8 ? std::numeric_limits<std::int64_t>::max() : static_cast<std::int64_t>(signed_limit - 1);
-    CHECK_FALSE(signed64.encode(signed_min, bytes_for_width).has_value());
+    CHECK(signed64.encode(signed_min, bytes_for_width) == bytes_for_width.size());
     CHECK(signed64.decode(bytes_for_width) == signed_min);
-    CHECK_FALSE(signed64.encode(signed_max, bytes_for_width).has_value());
+    CHECK(signed64.encode(signed_max, bytes_for_width) == bytes_for_width.size());
     CHECK(signed64.decode(bytes_for_width) == signed_max);
     if (width < 8)
     {
       auto underflow = signed64.encode(signed_min - 1, bytes_for_width);
-      CHECK(underflow == polyglot::err::id::codec_value_out_of_range);
+      CHECK(underflow == std::unexpected(polyglot::err::id::codec_value_out_of_range));
       auto overflow = signed64.encode(signed_max + 1, bytes_for_width);
-      CHECK(overflow == polyglot::err::id::codec_value_out_of_range);
+      CHECK(overflow == std::unexpected(polyglot::err::id::codec_value_out_of_range));
     }
   }
 
@@ -124,11 +125,11 @@ TEST_CASE("little endian integer codec")
   }
   {
     auto result = unsigned32.encode(1, std::span<std::uint8_t>{});
-    CHECK(result == polyglot::err::id::codec_invalid_size);
+    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   {
     auto result = unsigned32.encode(1, oversized);
-    CHECK(result == polyglot::err::id::codec_invalid_size);
+    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
 }
 
