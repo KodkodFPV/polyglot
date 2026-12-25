@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.24)
 project(polyglot VERSION 1.0.0 LANGUAGES CXX)
 
 set(POLYGLOT_VERSION_TWEAK "${PROJECT_VERSION_TWEAK}")
@@ -12,16 +12,7 @@ configure_file(
   @ONLY
 )
 
-include(FetchContent)
-if(NOT TARGET elib)
-  FetchContent_Declare(elib
-    GIT_REPOSITORY https://github.com/svadum/elib.git
-    GIT_TAG a9621d78c49fa4c728ea8479fa48155cde7250dc)
-  FetchContent_MakeAvailable(elib)
-endif()
-
 add_library(polyglot INTERFACE)
-target_link_libraries(polyglot INTERFACE elib)
 
 target_compile_features(polyglot INTERFACE cxx_std_23)
 target_include_directories(polyglot INTERFACE
