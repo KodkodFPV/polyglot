@@ -58,7 +58,7 @@ The binary codecs still take their width from the output, because a schema may a
 
 ### One helper applies `Width`
 
-`codec/ascii_width.hpp` inserts the zeros after the sign and prefix of a written number. The four ASCII number codecs share it. `Width` counts bytes rather than digits, as in `printf`, so positive and negative numbers have the same width.
+`codec/ascii_zeros.hpp` inserts the zeros after the sign and prefix of a written number. The four ASCII number codecs share it. `Width` counts bytes rather than digits, as in `printf`, so positive and negative numbers have the same width.
 
 `accepts_size` returns false below `Width`, or below the prefix and one digit. The existing check of fixed fields and slots then rejects a schema whose field is too narrow, without a new rule.
 

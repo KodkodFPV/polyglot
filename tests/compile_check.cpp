@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <charconv>
 #include <array>
 #include <string_view>
 #include <span>
@@ -152,6 +153,20 @@ static_assert(!has_encoded_size<polyglot::codec::ascii::hexadecimal<int>>);
 static_assert(!has_encoded_size<polyglot::codec::ascii::binary<std::uint8_t>>);
 static_assert(!has_encoded_size<polyglot::codec::ascii::floating_point<float>>);
 static_assert(!has_encoded_size<polyglot::codec::ascii::text>);
+
+template<typename Codec, std::size_t Size>
+concept fits_field = requires { typename polyglot::value<typename Codec::value_type, size::fixed<Size>, Codec>; };
+
+using wide_decimal = polyglot::codec::ascii::decimal<std::uint16_t, 5>;
+using prefixed_hexadecimal = polyglot::codec::ascii::hexadecimal<std::uint8_t, polyglot::codec::ascii::hex::prefix::lower>;
+using narrow_binary = polyglot::codec::ascii::binary<std::uint8_t, polyglot::codec::ascii::bin::prefix::lower, 1>;
+using wide_float = polyglot::codec::ascii::floating_point<float, std::chars_format::fixed, 2, 6>;
+
+static_assert(!fits_field<wide_decimal, 2> && !fits_field<wide_decimal, 4> && fits_field<wide_decimal, 5> && fits_field<wide_decimal, 8>);
+static_assert(!fits_field<prefixed_hexadecimal, 2> && fits_field<prefixed_hexadecimal, 3>);
+static_assert(!fits_field<narrow_binary, 2> && fits_field<narrow_binary, 3>);
+static_assert(!fits_field<polyglot::codec::ascii::binary<std::uint8_t>, 7> && fits_field<polyglot::codec::ascii::binary<std::uint8_t>, 8>);
+static_assert(!fits_field<wide_float, 5> && fits_field<wide_float, 6>);
 
 TEST_CASE("parser deduction and frame_data contracts instantiate together")
 {

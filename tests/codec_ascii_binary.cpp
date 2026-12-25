@@ -44,6 +44,10 @@ TEST_CASE("ASCII binary padding handles full-width digits and the padding bounda
   check_binary_value<binary<std::int16_t, bin::prefix::upper>>(std::numeric_limits<std::int16_t>::min(), "0B1000000000000000");
   check_binary_value<binary<std::int32_t>>(std::numeric_limits<std::int32_t>::min(), "10000000000000000000000000000000");
   check_binary_value<binary<std::int64_t, bin::prefix::lower>>(std::numeric_limits<std::int64_t>::min(), "0b1000000000000000000000000000000000000000000000000000000000000000");
+  check_binary_value<binary<std::int8_t>>(std::numeric_limits<std::int8_t>::max(), "01111111");
+  check_binary_value<binary<std::int16_t>>(std::numeric_limits<std::int16_t>::max(), "0111111111111111");
+  check_binary_value<binary<std::int32_t>>(std::numeric_limits<std::int32_t>::max(), "01111111111111111111111111111111");
+  check_binary_value<binary<std::int64_t>>(std::numeric_limits<std::int64_t>::max(), "0111111111111111111111111111111111111111111111111111111111111111");
   check_binary_value<binary<std::uint8_t, bin::prefix::upper>>(std::uint8_t{255}, "0B11111111");
   check_binary_value<binary<std::uint64_t>>(std::numeric_limits<std::uint64_t>::max(), "1111111111111111111111111111111111111111111111111111111111111111");
 
@@ -108,4 +112,45 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   std::array<std::uint8_t, 64> maximum{};
   REQUIRE(unsigned64.encode(std::numeric_limits<std::uint64_t>::max(), maximum) == maximum.size());
   CHECK(unsigned64.decode(maximum) == std::numeric_limits<std::uint64_t>::max());
+}
+
+TEST_CASE("ASCII binary accepts any number of digits whose value fits the type")
+{
+  binary<std::uint8_t> unsigned8;
+  CHECK(unsigned8.decode(ascii_bytes("101")) == 5);
+  CHECK(unsigned8.decode(ascii_bytes("0")) == 0);
+  CHECK(unsigned8.decode(ascii_bytes("000011111111")) == 255);
+  CHECK(unsigned8.decode(ascii_bytes("100000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+
+  binary<std::int8_t, bin::prefix::lower> signed8;
+  CHECK(signed8.decode(ascii_bytes("0b101")) == 5);
+  CHECK(signed8.decode(ascii_bytes("0b010000000")) == std::numeric_limits<std::int8_t>::min());
+  CHECK(signed8.decode(ascii_bytes("0b100000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(signed8.decode(ascii_bytes("0B101")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(signed8.decode(ascii_bytes("0b")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(signed8.decode(ascii_bytes("0")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(signed8.decode({}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+}
+
+TEST_CASE("ASCII binary accepts zero bytes only after the digits")
+{
+  binary<std::uint8_t> plain;
+  CHECK(plain.decode(std::array<std::uint8_t, 4>{'1', '0', '1', 0}) == 5);
+  CHECK(plain.decode(std::array<std::uint8_t, 10>{'1', '0', '0', '0', '0', '0', '0', '1', 0, 0}) == 129);
+  CHECK(plain.decode(std::array<std::uint8_t, 3>{'1', 0, '1'}) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(plain.decode(std::array<std::uint8_t, 2>{0, 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(binary<std::uint8_t, bin::prefix::lower>{}.decode(std::array<std::uint8_t, 3>{'0', 'b', 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+}
+
+TEST_CASE("ASCII binary states its largest value for every width")
+{
+  STATIC_REQUIRE(binary<std::uint8_t>::max_value(0) == 0);
+  STATIC_REQUIRE(binary<std::uint8_t>::max_value(4) == 15);
+  STATIC_REQUIRE(binary<std::uint8_t>::max_value(8) == 255);
+  STATIC_REQUIRE(binary<std::uint8_t>::max_value(20) == 255);
+  STATIC_REQUIRE(binary<std::uint64_t>::max_value(63) == std::numeric_limits<std::uint64_t>::max() / 2);
+  STATIC_REQUIRE(binary<std::uint64_t>::max_value(64) == std::numeric_limits<std::uint64_t>::max());
+  // The prefix takes two of the bytes.
+  STATIC_REQUIRE(binary<std::uint8_t, bin::prefix::lower>::max_value(2) == 0);
+  STATIC_REQUIRE(binary<std::uint8_t, bin::prefix::lower>::max_value(6) == 15);
 }

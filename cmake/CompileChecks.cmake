@@ -142,3 +142,7 @@ polyglot_compile_failure(api callback_misses_message "parser: callback must acce
 polyglot_compile_failure(api missing_bytes_policy "too few template arguments|wrong number of template arguments")
 polyglot_compile_failure(api negative_float_precision "Codec ascii::floating_point: precision must be nonnegative")
 polyglot_compile_failure(api hex_float_format "Codec ascii::floating_point: format must be general")
+foreach(codec IN ITEMS decimal hexadecimal binary)
+  polyglot_compile_failure(api zero_width_${codec} "Codec ascii::${codec}: width must be positive")
+endforeach()
+polyglot_compile_failure(api zero_width_float "Codec ascii::floating_point: width must be positive")

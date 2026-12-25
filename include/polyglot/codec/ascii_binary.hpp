@@ -3,14 +3,16 @@
 #include <cstdint>
 #include <cstddef>
 #include <bit>
+#include <limits>
 #include <type_traits>
 #include <algorithm>
-#include <ranges>
 #include <charconv>
 #include <span>
+#include <optional>
 #include <expected>
 
 #include <polyglot/error.hpp>
+#include <polyglot/codec/ascii_zeros.hpp>
 
 
 namespace polyglot::codec::ascii
@@ -25,7 +27,8 @@ namespace polyglot::codec::ascii
     };
   }
 
-  template<typename T, bin::prefix Prefix = bin::prefix::none>
+  // Width is the smallest number of bytes to write: a shorter number gets zeros after its prefix.
+  template<typename T, bin::prefix Prefix = bin::prefix::none, std::size_t Width = sizeof(T) * 8 + (Prefix == bin::prefix::none ? 0 : 2)>
   struct binary
   {
     static_assert(std::is_same_v<T, std::uint8_t>  || std::is_same_v<T, std::int8_t>  ||
@@ -33,72 +36,63 @@ namespace polyglot::codec::ascii
                   std::is_same_v<T, std::uint32_t> || std::is_same_v<T, std::int32_t> ||
                   std::is_same_v<T, std::uint64_t> || std::is_same_v<T, std::int64_t>,
                   "Codec ascii::binary: type must be an 8, 16, 32, or 64-bit integer");
+    static_assert(Width > 0, "Codec ascii::binary: width must be positive");
 
     using value_type = T;
     using unsigned_type = std::make_unsigned_t<T>;
     static constexpr std::size_t bit_count = sizeof(T) * 8;
+    static constexpr std::size_t prefix_size = Prefix == bin::prefix::none ? 0 : 2;
 
-    static constexpr bool accepts_size(std::size_t size) noexcept
+    static constexpr bool accepts_size(std::size_t size) noexcept { return size >= std::max(Width, prefix_size + 1); }
+
+    static constexpr T max_value(std::size_t size) noexcept
     {
-      if constexpr (Prefix == bin::prefix::none)
-        return size == bit_count;
-      else if constexpr ((Prefix == bin::prefix::lower) || (Prefix == bin::prefix::upper))
-        return size == (bit_count + 2);
-      else
-        return false;
+      if (size <= prefix_size)
+        return 0;
+
+      const auto digits = size - prefix_size;
+
+      return digits >= std::numeric_limits<T>::digits ? std::numeric_limits<T>::max() : static_cast<T>((std::uint64_t{1} << digits) - 1);
     }
 
-    static constexpr std::expected<std::uint8_t, err::id> is_valid(std::span<const std::uint8_t> bytes)
+    static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
-      if (!accepts_size(bytes.size()))
-        return std::unexpected(err::id::codec_invalid_size);
-
-      std::uint8_t offset{0};
-
-      if constexpr (Prefix == bin::prefix::lower)
+      if constexpr (Prefix != bin::prefix::none)
       {
-        if ((bytes[0] == '0') && (bytes[1] == 'b'))
-        {
-          bytes = bytes.subspan(2);
-          offset = 2;
-        }
-        else
-        {
-          return std::unexpected(err::id::codec_invalid_format);
-        }
+        constexpr auto prefix_letter = Prefix == bin::prefix::lower ? 'b' : 'B';
+        if (bytes.size() < prefix_size || bytes[0] != '0' || bytes[1] != prefix_letter)
+          return err::id::codec_invalid_format;
+        bytes = bytes.subspan(prefix_size);
       }
-      else if constexpr (Prefix == bin::prefix::upper)
-      {
-        if ((bytes[0] == '0') && (bytes[1] == 'B'))
-        {
-          bytes = bytes.subspan(2);
-          offset = 2;
-        }
-        else
-        {
-          return std::unexpected(err::id::codec_invalid_format);
-        }
-      }
+
+      bool has_digit = false;
+      bool padding = false;
 
       for (auto byte : bytes)
-        if ((byte != '0') && (byte != '1'))
-          return std::unexpected(err::id::codec_invalid_character);
+      {
+        if (byte == 0x00)
+          padding = true;
+        else if (padding || (byte != '0' && byte != '1'))
+          return err::id::codec_invalid_character;
+        else
+          has_digit = true;
+      }
 
-      return offset;
+      if (has_digit)
+        return std::nullopt;
+
+      return err::id::codec_invalid_format;
     }
 
     constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
-      if (!accepts_size(bytes.size()))
-        return std::unexpected(err::id::codec_invalid_size);
+      auto invalid = is_valid(bytes);
+      if (invalid)
+        return std::unexpected(*invalid);
 
-      auto offset = is_valid(bytes);
-      if (!offset)
-        return std::unexpected(offset.error());
-      bytes = bytes.subspan(*offset);
-
+      bytes = bytes.subspan(prefix_size);
       const char* first = reinterpret_cast<const char*>(bytes.data());
-      const char* last = first + bit_count;
+      const char* last = std::find(first, first + bytes.size(), '\0');
       unsigned_type bits{};
 
       const auto result = std::from_chars(first, last, bits, 2);
@@ -110,36 +104,22 @@ namespace polyglot::codec::ascii
 
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
-      constexpr std::size_t text_size = bit_count + (Prefix == bin::prefix::none ? 0 : 2);
-      if (bytes.size() < text_size)
+      const auto bits = std::bit_cast<unsigned_type>(value);
+      const std::size_t digits = std::max<std::size_t>(1, std::bit_width(bits));
+      const std::size_t size = prefix_size + digits;
+      if (bytes.size() < std::max(Width, size))
         return std::unexpected(err::id::codec_value_out_of_range);
 
-      if constexpr (Prefix == bin::prefix::lower)
+      if constexpr (Prefix != bin::prefix::none)
       {
         bytes[0] = '0';
-        bytes[1] = 'b';
-        bytes = bytes.subspan(2);
-      }
-      else if constexpr (Prefix == bin::prefix::upper)
-      {
-        bytes[0] = '0';
-        bytes[1] = 'B';
-        bytes = bytes.subspan(2);
+        bytes[1] = Prefix == bin::prefix::lower ? 'b' : 'B';
       }
 
-      char* first = reinterpret_cast<char*>(bytes.data());
-      char* last = reinterpret_cast<char*>(first + bit_count);
-      const auto result = std::to_chars(first, last, std::bit_cast<unsigned_type>(value), 2);
-      if (result.ec != std::errc{})
-        return std::unexpected(err::id::codec_value_out_of_range);
+      char* first = reinterpret_cast<char*>(bytes.data()) + prefix_size;
+      std::to_chars(first, first + digits, bits, 2);
 
-      const std::size_t written = static_cast<std::size_t>(result.ptr - first);
-      const std::size_t padding = bit_count - written;
-      if (padding != 0)
-        std::copy_backward(first, result.ptr, first + bit_count);
-      std::fill_n(first, padding, '0');
-
-      return text_size;
+      return detail::fill_zeros<Width, prefix_size>(bytes, size);
     }
   };
 }

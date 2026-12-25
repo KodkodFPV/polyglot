@@ -11,18 +11,21 @@
 #include <expected>
 
 #include <polyglot/error.hpp>
+#include <polyglot/codec/ascii_zeros.hpp>
 
 
 namespace polyglot::codec::ascii
 {
-  template<typename T>
+  // Width is the smallest number of bytes to write: a shorter number gets zeros after its sign.
+  template<typename T, std::size_t Width = 1>
   struct decimal
   {
     static_assert(std::is_integral_v<T> && !std::is_same_v<T, bool> && sizeof(T) <= 8, "Codec ascii::decimal: type must be a non-bool integer of at most 64 bits");
+    static_assert(Width > 0, "Codec ascii::decimal: width must be positive");
 
     using value_type = T;
 
-    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
+    static constexpr bool accepts_size(std::size_t size) noexcept { return size >= Width; }
 
     static constexpr T max_value(std::size_t size) noexcept
     {
@@ -97,7 +100,7 @@ namespace polyglot::codec::ascii
       if (result.ec == std::errc::value_too_large)
         return std::unexpected(err::id::codec_value_out_of_range);
 
-      return static_cast<std::size_t>(result.ptr - first);
+      return detail::fill_zeros<Width>(bytes, static_cast<std::size_t>(result.ptr - first));
     }
   };
 }

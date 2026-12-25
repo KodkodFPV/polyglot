@@ -13,10 +13,10 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 3. Numbers in ASCII
 
-- [ ] 3.1 Red: add tests for every scenario of "Minimum width" with all four codecs, including a negative and a prefixed number, and static assertions for "Field narrower than the number"; add a `compile_fail` case for a `Width` of 0
-- [ ] 3.2 Green: add `codec/ascii_width.hpp`, the `Width` parameter, and the new `accepts_size`, and replace `ZeroPadding` and its uses in the tests; verify that the tests of 3.1 pass
-- [ ] 3.3 Red: add tests for "Hexadecimal input", "ASCII binary integers", and "ASCII binary digits", including the smallest and largest value of each signed type
-- [ ] 3.4 Green: decode hexadecimal numbers without a buffer, let `binary` accept fewer digits and zero bytes after them, and give it `max_value`; verify that the tests of 3.3 pass
+- [x] 3.1 Red: add tests for every scenario of "Minimum width" with all four codecs, including a negative and a prefixed number, and static assertions for "Field narrower than the number"; add a `compile_fail` case for a `Width` of 0
+- [x] 3.2 Green: add `codec/ascii_zeros.hpp`, the `Width` parameter, and the new `accepts_size`, and replace `ZeroPadding` and its uses in the tests; verify that the tests of 3.1 pass
+- [x] 3.3 Red: add tests for "Hexadecimal input", "ASCII binary integers", and "ASCII binary digits", including the smallest and largest value of each signed type
+- [x] 3.4 Green: decode hexadecimal numbers without a buffer, let `binary` accept fewer digits and zero bytes after them, and give it `max_value`; verify that the tests of 3.3 pass
 
 ## 4. Text
 
