@@ -27,6 +27,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 - [x] 5.1 Red: turn the test "parser quoted has no escape for the escape" into "Escaped escape before the closing marker", and add tests for "Escaped escape before an escaped marker" and for a multi-byte escape; add a `compile_fail` case for "Marker that starts with the doubled escape" and a static assertion for "Escape equal to the marker"
 - [x] 5.2 Green: consume the doubled escape in `find_enclosure()` and reject such a marker in `split::quote`; verify that the tests of 5.1 pass
+- [x] 5.3 Red: give every `quote` in the tests a closing marker, and add tests for "Different markers", "Markers of different widths", "Opening marker inside an enclosure", and "Opening marker in the text"; add `compile_fail` cases for each empty marker and for one opening marker with two closing ones
+- [x] 5.4 Green: change `quote` to `quote<Open, Close, Escape>`, and use both markers in `find_enclosure()`, `parse_position()`, and the wire sizes; verify that the tests of 5.3 pass
 
 ## 6. Escaped text
 

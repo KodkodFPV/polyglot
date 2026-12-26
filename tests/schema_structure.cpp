@@ -205,13 +205,17 @@ namespace delimited_split
 
 namespace enclosure
 {
-  using quote = split::quote<split::sequence<'"'>, split::sequence<'\\'>>;
-  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
-  using bare = split::quote<split::sequence<'\''>>;
+  using quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
+  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
+  using bare = split::quote<split::sequence<'\''>, split::sequence<'\''>>;
 
   // Both fixed-slot width branches: unquoted K == N and enclosed K + 2 * M == N.
   static_assert(valid_element<tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, bytes<size::fixed<5>>>>>());
   static_assert(valid_element<tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, bytes<size::fixed<3>>>>>());
+
+  // Each marker of a pair counts with its own width.
+  using uneven = split::quote<split::sequence<'<', '<'>, split::sequence<'>'>>;
+  static_assert(valid_element<tuple<size::fixed<6>, split::quoted<split::fixed<6>, uneven>, field<1, bytes<size::fixed<3>>>>>());
   static_assert(valid_element<tuple<size::fixed<9>, split::quoted<split::fixed<9>, binary>, field<1, bytes<size::fixed<5>>>>>());
   static_assert(valid_element<tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, rest>>>());
   // Quoted delimited and implicit bases.
@@ -248,7 +252,7 @@ namespace known_widths
 
 namespace nested_separators
 {
-  using quote = split::quote<split::sequence<'"'>>;
+  using quote = split::quote<split::sequence<'"'>, split::sequence<'"'>>;
   using items = list<rest, 0, 4, size::to_region_end, split::delimited<','>>;
 
   // Different separators nest freely.

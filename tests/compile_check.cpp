@@ -44,13 +44,17 @@ namespace local_schema_contract
   static_assert(empty_allowed::max_num == 1);
   static_assert(std::tuple_size_v<single::storage_type> == 1);
 
-  using short_type = split::quote<split::sequence<0xAA>>;
-  using long_type = split::quote<split::sequence<0xAA, 0x00>>;
-  using other = split::quote<split::sequence<0xAB, 0x00>, split::sequence<0x7D, 0x7E>>;
-  using same_escape = split::quote<split::sequence<0x22>, split::sequence<0x22>>;
+  using short_type = split::quote<split::sequence<0xAA>, split::sequence<0xAA>>;
+  using long_type = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xAA, 0x00>>;
+  using other = split::quote<split::sequence<0xAB, 0x00>, split::sequence<0xAB, 0x00>, split::sequence<0x7D, 0x7E>>;
+  using same_escape = split::quote<split::sequence<0x22>, split::sequence<0x22>, split::sequence<0x22>>;
 
-  // A marker is only rejected when the whole doubled escape starts it.
-  using escape_prefix = split::quote<split::sequence<'#', '"'>, split::sequence<'#'>>;
+  // An opening marker may start with the doubled escape, because no escape is read there.
+  using escaped_open = split::quote<split::sequence<'#', '#'>, split::sequence<'!'>, split::sequence<'#'>>;
+  static_assert(sizeof(split::quoted<split::implicit, escaped_open>) > 0);
+
+  // A closing marker is only rejected when the whole doubled escape starts it.
+  using escape_prefix = split::quote<split::sequence<'#', '"'>, split::sequence<'#', '"'>, split::sequence<'#'>>;
   static_assert(sizeof(split::quoted<split::implicit, escape_prefix>) > 0);
 
   static_assert(sizeof(split::quoted<split::implicit, short_type, long_type, other>) > 0);
@@ -75,7 +79,7 @@ namespace composition_examples
   using packet = polyglot::frame<records>;
 
   using rest = polyglot::bytes<size::to_region_end>;
-  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'\\'>>;
+  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
   using csv = split::quoted<split::delimited<','>, double_quote>;
   using items = polyglot::list<rest, 0, 8, size::to_region_end, split::delimited<','>>;
   using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, rest>, polyglot::field<2, items>, polyglot::field<3, rest>>;

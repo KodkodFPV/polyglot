@@ -11,7 +11,7 @@ using byte = bytes<size::fixed<1>>;
 using rest = bytes<size::to_region_end>;
 using dynamic = bytes<size::dynamic<1, u8>>;
 using line = bytes<size::terminated<'\n'>>;
-using quote = split::quote<split::sequence<0xAA, 0x00>>;
+using quote = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xAA, 0x00>>;
 
 // Nested to_region_end boundaries
 #if defined(POLYGLOT_CASE_NESTED_VARIABLE_SUFFIX)

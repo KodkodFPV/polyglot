@@ -99,12 +99,14 @@ polyglot_compile_failure(schema_local match_repeated_field "all: conditions must
 foreach(case IN ITEMS contents_repeated_key contents_general_first contents_always_first)
   polyglot_compile_failure(schema_local ${case} "contents: a message is unreachable behind an earlier one")
 endforeach()
-polyglot_compile_failure(schema_local quote_duplicate_marker "quoted: marker sequences must be unique")
-polyglot_compile_failure(schema_local quote_duplicate_marker_escape "quoted: marker sequences must be unique")
+foreach(case IN ITEMS quote_duplicate_marker quote_duplicate_marker_escape quote_duplicate_marker_close)
+  polyglot_compile_failure(schema_local ${case} "quoted: opening markers must be unique")
+endforeach()
 polyglot_compile_failure(schema_local quote_separator_marker "quoted: separator must differ from every opening marker")
-polyglot_compile_failure(schema_local quote_empty_marker "quote: marker must not be empty")
+polyglot_compile_failure(schema_local quote_empty_open "quote: opening marker must not be empty")
+polyglot_compile_failure(schema_local quote_empty_close "quote: closing marker must not be empty")
 foreach(case IN ITEMS quote_doubled_escape_marker quote_doubled_escape_prefix)
-  polyglot_compile_failure(schema_local ${case} "quote: marker must not start with its doubled escape")
+  polyglot_compile_failure(schema_local ${case} "quote: closing marker must not start with its doubled escape")
 endforeach()
 
 # Recursive structure, rejected while traversing nested elements.

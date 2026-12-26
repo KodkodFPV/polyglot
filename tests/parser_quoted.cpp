@@ -23,7 +23,7 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 namespace
 {
   using rest = polyglot::bytes<size::to_region_end>;
-  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'\\'>>;
+  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
   using csv = split::quoted<split::delimited<','>, double_quote>;
 
   using items_type = polyglot::list<rest, 0, 8, size::to_region_end, split::delimited<','>>;
@@ -136,8 +136,8 @@ TEST_CASE("parser quoted implicit children continue after the closing marker")
 
 TEST_CASE("parser quoted selects the longest opening marker")
 {
-  using short_type = split::quote<split::sequence<'#'>>;
-  using long_type = split::quote<split::sequence<'#', '#'>>;
+  using short_type = split::quote<split::sequence<'#'>, split::sequence<'#'>>;
+  using long_type = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>>;
   using cell = polyglot::tuple<size::terminated<'\n'>, split::quoted<split::delimited<','>, short_type, long_type>, polyglot::field<1, rest>, polyglot::field<2, rest>>;
   using frame = polyglot::frame<polyglot::field<10, cell>>;
 
@@ -155,7 +155,7 @@ TEST_CASE("parser quoted selects the longest opening marker")
 
 TEST_CASE("parser quoted recognizes multi-byte markers escapes and separators")
 {
-  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
+  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
   using items_type = polyglot::list<rest, 0, 4, size::dynamic<1, u8>, split::quoted<split::delimited<0x0D, 0x0A>, binary>>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
@@ -181,7 +181,7 @@ TEST_CASE("parser quoted recognizes multi-byte markers escapes and separators")
 TEST_CASE("parser quoted escape consumes its complete marker")
 {
   // The marker repeats one byte, so a partly consumed escape would leave a false closing marker.
-  using repeated = split::quote<split::sequence<'#', '#'>, split::sequence<'\\'>>;
+  using repeated = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>, split::sequence<'\\'>>;
   using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, repeated>>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
@@ -300,7 +300,7 @@ TEST_CASE("parser quoted treats a marker inside an unquoted element as content")
 
 TEST_CASE("parser quoted accepts an escape equal to its marker")
 {
-  using doubled = split::quote<split::sequence<'"'>, split::sequence<'"'>>;
+  using doubled = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'"'>>;
   using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, doubled>>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
@@ -317,7 +317,7 @@ TEST_CASE("parser quoted accepts an escape equal to its marker")
 
 TEST_CASE("parser quoted ignores other quotes inside an enclosure")
 {
-  using single_quote = split::quote<split::sequence<'\''>>;
+  using single_quote = split::quote<split::sequence<'\''>, split::sequence<'\''>>;
   using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, double_quote, single_quote>>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
@@ -372,7 +372,7 @@ TEST_CASE("parser quoted reads a doubled escape before an escaped marker")
 
 TEST_CASE("parser quoted consumes a complete doubled multi-byte escape")
 {
-  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
+  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
   using items_type = polyglot::list<rest, 0, 4, size::dynamic<1, u8>, split::quoted<split::delimited<','>, binary>>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
@@ -391,6 +391,56 @@ TEST_CASE("parser quoted consumes a complete doubled multi-byte escape")
     CHECK(std::ranges::equal(*items[1], std::span{input}.subspan(11, 1)));
   }};
   CHECK(parser.process(input) == input.size());
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser quoted closes an enclosure with its own closing marker")
+{
+  using brackets = split::quote<split::sequence<'['>, split::sequence<']'>, split::sequence<'\\'>>;
+  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, brackets, double_quote>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
+
+  std::string_view first;
+  std::string_view second;
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 2);
+    CHECK(ascii_text(*data.get<10>()[0]).compare(first) == 0);
+    CHECK(ascii_text(*data.get<10>()[1]).compare(second) == 0);
+  }};
+
+  first = "a,b";
+  second = "c";
+  CHECK(parser.process(ascii_bytes("[a,b],c\n")) == 8);
+
+  // Only the closing marker needs an escape. A nested opening marker is content, and the first closing marker ends the enclosure.
+  first = R"(a[b\]c)";
+  second = "d]";
+  CHECK(parser.process(ascii_bytes("[a[b\\]c],\"d]\"\n")) == 14);
+  CHECK(calls == 2);
+
+  CHECK(parser.process(ascii_bytes("[a[,b\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(parser.process(ascii_bytes("[a[b]c],d\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(calls == 2);
+}
+
+TEST_CASE("parser quoted removes markers of different widths")
+{
+  using uneven = split::quote<split::sequence<'<', '<'>, split::sequence<'>'>>;
+  using slots = polyglot::list<rest, 0, 2, size::terminated<'\n'>, split::quoted<split::fixed<6>, uneven>>;
+  using frame = polyglot::frame<polyglot::field<10, slots>>;
+
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 2);
+    CHECK(ascii_text(*data.get<10>()[0]).compare("abc") == 0);
+    CHECK(ascii_text(*data.get<10>()[1]).compare("<abcd>") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("<<abc><abcd>\n")) == 13);
   CHECK(calls == 1);
 }
 

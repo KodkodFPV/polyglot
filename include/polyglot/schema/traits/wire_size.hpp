@@ -54,7 +54,7 @@ namespace polyglot::traits
     inline constexpr std::size_t enclosure_size = 0;
 
     template<typename Split, typename... Quotes>
-    inline constexpr std::size_t enclosure_size<split::quoted<Split, Quotes...>> = 2 * std::max({Quotes::marker.size()...});
+    inline constexpr std::size_t enclosure_size<split::quoted<Split, Quotes...>> = std::max({Quotes::open.size() + Quotes::close.size()...});
   }
 
   // The largest size a codec can state in N bytes. Without max_value, only the codec's type limits it.
@@ -267,7 +267,7 @@ namespace polyglot::traits
   template<typename Element, typename Split, typename... Quotes>
   consteval bool fits_fixed_slot(std::type_identity<split::quoted<Split, Quotes...>>)
   {
-    return fits<Element>(Split::size) || ((2 * Quotes::marker.size() <= Split::size && fits<Element>(Split::size - 2 * Quotes::marker.size())) || ...);
+    return fits<Element>(Split::size) || ((Quotes::open.size() + Quotes::close.size() <= Split::size && fits<Element>(Split::size - Quotes::open.size() - Quotes::close.size())) || ...);
   }
 
   // The bytes between two neighboring positions.

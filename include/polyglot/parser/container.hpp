@@ -86,7 +86,7 @@ namespace polyglot::detail
     if (!enclosed)
       return std::unexpected(enclosed.error());
 
-    const auto [marker, size] = *enclosed;
+    const auto [open, close, size] = *enclosed;
 
     if (size == 0)
       return parse_position(rest, policy.split_policy, element);
@@ -99,7 +99,7 @@ namespace polyglot::detail
       if (size != rest.size() && !matches(rest, size, SplitPolicy::sequence))
         return std::unexpected(err::id::field_invalid_separator);
 
-    auto parsed = parse_whole(rest.subspan(marker, size - 2 * marker), element);
+    auto parsed = parse_whole(rest.subspan(open, size - open - close), element);
     if (!parsed)
       return parsed;
 

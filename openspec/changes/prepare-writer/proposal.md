@@ -11,7 +11,7 @@ A writer cannot be built on the current contracts. `encode` does not say how man
 - `Width`, a parameter of the ASCII number codecs, sets how many bytes a number takes at least, filled with `0` after the sign and prefix. **BREAKING**: it replaces `ZeroPadding`.
 - Every codec reports a value that does not fit as `codec_value_out_of_range`.
 - `hexadecimal` accepts zero bytes after the digits, and `text` accepts an empty value.
-- **BREAKING**: inside an enclosure, a doubled escape is one escape character, so text may end with it.
+- **BREAKING**: `quote<Open, Close, Escape>` has separate markers, as in `[a,b]`, and a doubled escape is one escape character.
 - A new codec `escaped_text` reads and writes text without its escapes. Its value is a view of the input, so nothing is copied.
 - **BREAKING**: every `content` starts with an ID, which never appears on the wire. The callback reads it as `data.id`.
 - The unused `elib` dependency is removed.
@@ -31,7 +31,7 @@ None.
 ### Modified Capabilities
 
 - `value-codecs`: the `encode` contract, widths, and `escaped_text`.
-- `container-splitting`: the doubled escape.
+- `container-splitting`: closing markers and the doubled escape.
 - `schema-model`: message IDs.
 - `frame-data-access`: the message ID.
 

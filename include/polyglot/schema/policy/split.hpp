@@ -52,33 +52,34 @@ namespace polyglot::split
     template<auto... Bytes>
     inline constexpr bool is_sequence<sequence<Bytes...>> = true;
 
-    template<typename Marker, typename Escape>
+    template<typename Close, typename Escape>
     consteval bool starts_with_doubled_escape()
     {
-      constexpr std::span<const std::uint8_t> marker{Marker::value};
+      constexpr std::span<const std::uint8_t> close{Close::value};
       constexpr std::span<const std::uint8_t> escape{Escape::value};
 
-      if (escape.empty() || marker.size() < 2 * escape.size())
+      if (escape.empty() || close.size() < 2 * escape.size())
         return false;
 
-      return std::ranges::equal(marker.first(escape.size()), escape) && std::ranges::equal(marker.subspan(escape.size(), escape.size()), escape);
+      return std::ranges::equal(close.first(escape.size()), escape) && std::ranges::equal(close.subspan(escape.size(), escape.size()), escape);
     }
   }
 
-  template<typename Marker, typename Escape = sequence<>>
-    requires detail::is_sequence<Marker> && detail::is_sequence<Escape>
+  // Open starts an enclosure and Close ends it. Escape makes the Close or Escape after it content; without one, nothing does.
+  template<typename Open, typename Close, typename Escape = sequence<>>
+    requires detail::is_sequence<Open> && detail::is_sequence<Close> && detail::is_sequence<Escape>
   struct quote
   {
-    using marker_type = Marker;
-    using escape_type = Escape;
     template<std::size_t N>
     using storage_type = std::array<std::uint8_t, N>;
 
-    static constexpr storage_type<Marker::value.size()> marker = Marker::value;
+    static constexpr storage_type<Open::value.size()>   open   = Open::value;
+    static constexpr storage_type<Close::value.size()>  close  = Close::value;
     static constexpr storage_type<Escape::value.size()> escape = Escape::value;
 
-    static_assert(!Marker::value.empty(),                                "quote: marker must not be empty");
-    static_assert(!detail::starts_with_doubled_escape<Marker, Escape>(), "quote: marker must not start with its doubled escape");
+    static_assert(!Open::value.empty(),                                 "quote: opening marker must not be empty");
+    static_assert(!Close::value.empty(),                                "quote: closing marker must not be empty");
+    static_assert(!detail::starts_with_doubled_escape<Close, Escape>(), "quote: closing marker must not start with its doubled escape");
   };
 
   namespace detail
@@ -98,27 +99,27 @@ namespace polyglot::split
     template<typename T>
     inline constexpr bool is_quote = false;
 
-    template<typename Marker, typename Escape>
-    inline constexpr bool is_quote<quote<Marker, Escape>> = true;
+    template<typename Open, typename Close, typename Escape>
+    inline constexpr bool is_quote<quote<Open, Close, Escape>> = true;
 
     template<typename... Quotes>
-    consteval bool has_unique_markers()
+    consteval bool has_unique_opens()
     {
-      constexpr std::array<std::span<const std::uint8_t>, sizeof...(Quotes)> markers{Quotes::marker...};
+      constexpr std::array<std::span<const std::uint8_t>, sizeof...(Quotes)> opens{Quotes::open...};
 
-      for (std::size_t i = 0; i < markers.size(); ++i)
-        for (std::size_t j = i + 1; j < markers.size(); ++j)
-          if (std::ranges::equal(markers[i], markers[j]))
+      for (std::size_t i = 0; i < opens.size(); ++i)
+        for (std::size_t j = i + 1; j < opens.size(); ++j)
+          if (std::ranges::equal(opens[i], opens[j]))
             return false;
 
       return true;
     }
 
     template<typename SplitPolicy, typename... Quotes>
-    consteval bool separator_differs_from_markers()
+    consteval bool separator_differs_from_opens()
     {
       if constexpr (requires { SplitPolicy::sequence; })
-        return (!std::ranges::equal(SplitPolicy::sequence, Quotes::marker) && ...);
+        return (!std::ranges::equal(SplitPolicy::sequence, Quotes::open) && ...);
       else
         return true;
     }
@@ -135,8 +136,8 @@ namespace polyglot::split
 
     storage_type quotes{};
 
-    static_assert(detail::has_unique_markers<Quotes...>(),                          "quoted: marker sequences must be unique");
-    static_assert(detail::separator_differs_from_markers<SplitPolicy, Quotes...>(), "quoted: separator must differ from every opening marker");
+    static_assert(detail::has_unique_opens<Quotes...>(),                          "quoted: opening markers must be unique");
+    static_assert(detail::separator_differs_from_opens<SplitPolicy, Quotes...>(), "quoted: separator must differ from every opening marker");
   };
   // ===================
 }

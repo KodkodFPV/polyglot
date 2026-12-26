@@ -14,7 +14,7 @@ namespace split = polyglot::split;
 
 using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 using byte = polyglot::bytes<size::fixed<1>>;
-using quote = split::quote<split::sequence<0xAA, 0x00>>;
+using quote = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xAA, 0x00>>;
 
 std::uint8_t checksum(std::span<const std::uint8_t>);
 
@@ -62,17 +62,22 @@ using invalid = polyglot::contents<polyglot::content<match::always>, polyglot::c
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER)
 using invalid = split::quoted<split::implicit, quote, quote>;
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_ESCAPE)
-using other_escape = split::quote<split::sequence<0xAAu, '\0'>, split::sequence<0x7D>>;
+using other_escape = split::quote<split::sequence<0xAAu, '\0'>, split::sequence<0xAAu, '\0'>, split::sequence<0x7D>>;
 using invalid = split::quoted<split::fixed<8>, quote, other_escape>;
 #elif defined(POLYGLOT_CASE_QUOTE_SEPARATOR_MARKER)
-using other = split::quote<split::sequence<0xAA>>;
+using other = split::quote<split::sequence<0xAA>, split::sequence<0xAA>>;
 using invalid = split::quoted<split::delimited<0xAAu, '\0'>, other, quote>;
-#elif defined(POLYGLOT_CASE_QUOTE_EMPTY_MARKER)
-using invalid = split::quote<split::sequence<>>;
+#elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_CLOSE)
+using other_close = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xBB>>;
+using invalid = split::quoted<split::implicit, quote, other_close>;
+#elif defined(POLYGLOT_CASE_QUOTE_EMPTY_OPEN)
+using invalid = split::quote<split::sequence<>, split::sequence<']'>>;
+#elif defined(POLYGLOT_CASE_QUOTE_EMPTY_CLOSE)
+using invalid = split::quote<split::sequence<'['>, split::sequence<>>;
 #elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_MARKER)
-using invalid = split::quote<split::sequence<'#', '#'>, split::sequence<'#'>>;
+using invalid = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>, split::sequence<'#'>>;
 #elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_PREFIX)
-using invalid = split::quote<split::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, split::sequence<0x7D, 0x7E>>;
+using invalid = split::quote<split::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, split::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, split::sequence<0x7D, 0x7E>>;
 #else
 #error Unknown local schema test
 #endif

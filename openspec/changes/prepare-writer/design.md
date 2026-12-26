@@ -122,6 +122,15 @@ Two alternatives were rejected. A quote in the type of the codec repeats the sch
 
 The visit is compiled only for elements that contain such a codec. A custom codec can use the same member.
 
+### A quote names its closing marker
+
+```cpp
+template<typename Open, typename Close, typename Escape = sequence<>>
+struct quote;
+```
+
+Formats such as `[a,b]` cannot be described with one marker. `Close` has no default, so the order of the parameters is the order on the wire. Inside an enclosure only `Close` and `Escape` have a meaning, so an opening marker in the text needs no escape. Counting nested markers was rejected, because an escape already covers a closing marker inside the text.
+
 ### The doubled escape is one more branch in `find_enclosure`
 
 `Escape + Escape` is tested before `Escape + Marker`, and `escaped_text` decodes in the same order, so both agree on where an escape belongs. If the escape equals the marker, both tests mean the same bytes and nothing changes.
