@@ -25,14 +25,19 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 namespace
 {
   using rest = polyglot::bytes<size::to_region_end>;
-  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
-  using csv = split::quoted<split::delimited<','>, double_quote>;
+  using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
+  using comma = split::delimited<','>;
 
-  using items_type = polyglot::list<rest, 0, 8, size::to_region_end, split::delimited<','>>;
-  using row_type = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, rest>, polyglot::field<2, items_type>, polyglot::field<3, rest>>;
+  using cell = polyglot::bytes<size::quotable<double_quote>>;
+  using items_type = polyglot::list<rest, 0, 8, size::quotable<double_quote>, comma>;
+  using row_type = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, cell>, polyglot::field<2, items_type>, polyglot::field<3, cell>>;
   using message = polyglot::frame<polyglot::start<'@'>, polyglot::field<10, row_type>>;
 
-  using text = polyglot::value<std::string_view, size::to_region_end, polyglot::codec::ascii::text>;
+  template<typename Policy>
+  using text_of = polyglot::value<std::string_view, Policy, polyglot::codec::ascii::text>;
+
+  using plain_text = text_of<size::to_region_end>;
+  using text = text_of<size::quotable<double_quote>>;
 
   template<typename Data, auto Id>
   concept has_get = requires(const Data& data) { data.template get<Id>(); };
@@ -50,7 +55,7 @@ namespace
   template<typename... Quotes>
   std::string read_element(std::string_view element)
   {
-    using items_type = polyglot::list<text, 0, 1, size::terminated<'\n'>, split::quoted<split::delimited<','>, Quotes...>>;
+    using items_type = polyglot::list<text_of<size::quotable<Quotes...>>, 0, 1, size::terminated<'\n'>, comma>;
     using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
     std::string result;
@@ -96,9 +101,9 @@ TEST_CASE("parser quoted hides separators inside an enclosure")
 
 TEST_CASE("parser quoted hides separators inside an enumeration case")
 {
-  using name = polyglot::field<1, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<2, "A,B">>>;
-  using cell = polyglot::tuple<size::terminated<'\n'>, csv, name, polyglot::field<2, rest>>;
-  using frame = polyglot::frame<polyglot::field<10, cell>>;
+  using name = polyglot::field<1, polyglot::enumeration<int, size::quotable<double_quote>, polyglot::case_str<1, "A">, polyglot::case_str<2, "A,B">>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, comma, name, polyglot::field<2, rest>>;
+  using frame = polyglot::frame<polyglot::field<10, row>>;
 
   int expected = 0;
   std::size_t calls = 0;
@@ -119,66 +124,24 @@ TEST_CASE("parser quoted hides separators inside an enumeration case")
 
 TEST_CASE("parser quoted reports an unclosed or misplaced enclosure")
 {
-  using cell = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, rest>, polyglot::field<2, rest>>;
-  using frame = polyglot::frame<polyglot::field<10, cell>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, cell>, polyglot::field<2, cell>>;
+  using frame = polyglot::frame<polyglot::field<10, row>>;
 
   polyglot::parser parser{frame{{}}, [](const auto&) { FAIL("an invalid enclosure must not deliver a frame"); }};
 
-  // The row terminator ends the content, so the enclosure can no longer close.
-  CHECK(parser.process(ascii_bytes("\"ab\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  // The enclosure hides the row terminator, so its closing marker may still arrive.
+  CHECK(parser.process(ascii_bytes("\"ab\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
   // A closing marker must meet a separator or the container end.
   CHECK(parser.process(ascii_bytes("\"ab\"c,d\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
 }
 
-TEST_CASE("parser quoted fixed slots include both markers")
-{
-  using slot = polyglot::tuple<size::fixed<5>, split::quoted<split::fixed<5>, double_quote>, polyglot::field<1, polyglot::bytes<size::fixed<3>>>>;
-  using frame = polyglot::frame<polyglot::field<10, slot>>;
-
-  std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
-  {
-    ++calls;
-    CHECK(ascii_text(*data.get<10>().get<1>()).compare("abc") == 0);
-  }};
-
-  CHECK(parser.process(ascii_bytes("\"abc\"")) == 5);
-  CHECK(calls == 1);
-
-  // Without the markers the child cannot fill the five-byte slot.
-  CHECK(parser.process(ascii_bytes("abcde")) == std::unexpected(polyglot::err::id::field_invalid_size));
-  CHECK(calls == 1);
-}
-
-TEST_CASE("parser quoted implicit children continue after the closing marker")
-{
-  using pair = polyglot::tuple<size::dynamic<1, u8>, split::quoted<split::implicit, double_quote>, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, polyglot::bytes<size::fixed<2>>>>;
-  using frame = polyglot::frame<polyglot::field<10, pair>>;
-
-  std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
-  {
-    ++calls;
-    CHECK(ascii_text(*data.get<10>().get<1>()).compare("ab") == 0);
-    CHECK(ascii_text(*data.get<10>().get<2>()).compare("cd") == 0);
-  }};
-
-  // Enclosure markers count toward the container's own content size.
-  const std::array<std::uint8_t, 7> input{6, '"', 'a', 'b', '"', 'c', 'd'};
-  CHECK(parser.process(input) == input.size());
-  CHECK(calls == 1);
-
-  const std::array<std::uint8_t, 5> plain{4, 'a', 'b', 'c', 'd'};
-  CHECK(parser.process(plain) == plain.size());
-  CHECK(calls == 2);
-}
-
 TEST_CASE("parser quoted selects the longest opening marker")
 {
-  using short_type = split::quote<split::sequence<'#'>, split::sequence<'#'>>;
-  using long_type = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>>;
-  using cell = polyglot::tuple<size::terminated<'\n'>, split::quoted<split::delimited<','>, short_type, long_type>, polyglot::field<1, rest>, polyglot::field<2, rest>>;
-  using frame = polyglot::frame<polyglot::field<10, cell>>;
+  using short_type = size::quote<size::sequence<'#'>, size::sequence<'#'>>;
+  using long_type = size::quote<size::sequence<'#', '#'>, size::sequence<'#', '#'>>;
+  using hashed = polyglot::bytes<size::quotable<short_type, long_type>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, hashed>, polyglot::field<2, hashed>>;
+  using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::size_t calls = 0;
   polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
@@ -194,8 +157,8 @@ TEST_CASE("parser quoted selects the longest opening marker")
 
 TEST_CASE("parser quoted recognizes multi-byte markers escapes and separators")
 {
-  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
-  using items_type = polyglot::list<rest, 0, 4, size::dynamic<1, u8>, split::quoted<split::delimited<0x0D, 0x0A>, binary>>;
+  using binary = size::quote<size::sequence<0xAA, 0x55>, size::sequence<0xAA, 0x55>, size::sequence<0x7D, 0x7E>>;
+  using items_type = polyglot::list<polyglot::bytes<size::quotable<binary>>, 0, 4, size::dynamic<1, u8>, split::delimited<0x0D, 0x0A>>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   // Enclosed: separator, escaped marker, one byte. Then one plain and one omitted position.
@@ -220,8 +183,8 @@ TEST_CASE("parser quoted recognizes multi-byte markers escapes and separators")
 TEST_CASE("parser quoted escape consumes its complete marker")
 {
   // The marker repeats one byte, so a partly consumed escape would leave a false closing marker.
-  using repeated = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>, split::sequence<'\\'>>;
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, repeated>>;
+  using repeated = size::quote<size::sequence<'#', '#'>, size::sequence<'#', '#'>, size::sequence<'\\'>>;
+  using items_type = polyglot::list<polyglot::bytes<size::quotable<repeated>>, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -237,7 +200,7 @@ TEST_CASE("parser quoted escape consumes its complete marker")
 
 TEST_CASE("parser quoted keeps an enclosed empty position present")
 {
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, csv>;
+  using items_type = polyglot::list<cell, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -254,16 +217,16 @@ TEST_CASE("parser quoted keeps an enclosed empty position present")
   CHECK(parser.process(ascii_bytes("\"\",\n")) == 4);
   CHECK(calls == 1);
 
-  // Unlike an omitted position, a present one must satisfy its own size policy.
-  using pairs_type = polyglot::frame<polyglot::field<10, polyglot::list<polyglot::bytes<size::fixed<2>>, 0, 4, size::terminated<'\n'>, csv>>>;
-  polyglot::parser pairs{pairs_type{{}}, [](const auto&) {}};
-  CHECK(pairs.process(ascii_bytes("ab,\n")) == 4);
-  CHECK(pairs.process(ascii_bytes("ab,\"\"\n")) == std::unexpected(polyglot::err::id::field_invalid_size));
+  // Unlike an omitted position, a present one must satisfy its codec.
+  using numbers_type = polyglot::frame<polyglot::field<10, polyglot::list<polyglot::value<std::uint8_t, size::quotable<double_quote>, u8>, 0, 4, size::terminated<'\n'>, comma>>>;
+  polyglot::parser numbers{numbers_type{{}}, [](const auto&) {}};
+  CHECK(numbers.process(ascii_bytes("a,\n")) == 3);
+  CHECK(numbers.process(ascii_bytes("a,\"\"\n")) == std::unexpected(polyglot::err::id::codec_invalid_size));
 }
 
 TEST_CASE("parser quoted tells an enclosed empty text from an omitted one")
 {
-  using row = polyglot::list<text, 0, 4, size::terminated<'\n'>, csv>;
+  using row = polyglot::list<text, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::size_t calls = 0;
@@ -291,19 +254,9 @@ TEST_CASE("parser quoted tells an enclosed empty text from an omitted one")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser quoted fixed slot must end with its closing marker")
-{
-  using slot = polyglot::tuple<size::fixed<5>, split::quoted<split::fixed<5>, double_quote>, polyglot::field<1, rest>>;
-  using frame = polyglot::frame<polyglot::field<10, slot>>;
-
-  polyglot::parser parser{frame{{}}, [](const auto&) {}};
-  CHECK(parser.process(ascii_bytes("\"abc\"")) == 5);
-  CHECK(parser.process(ascii_bytes("\"ab\"c")) == std::unexpected(polyglot::err::id::field_invalid_size));
-}
-
 TEST_CASE("parser quoted fixed slots bound their enclosures")
 {
-  using slots = polyglot::tuple<size::dynamic<1, u8>, split::quoted<split::fixed<4>, double_quote>, polyglot::field<1, rest>, polyglot::field<2, rest>>;
+  using slots = polyglot::tuple<size::dynamic<1, u8>, split::fixed<4>, polyglot::field<1, cell>, polyglot::field<2, cell>>;
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
@@ -328,7 +281,7 @@ TEST_CASE("parser quoted fixed slots bound their enclosures")
 
 TEST_CASE("parser quoted treats a marker inside an unquoted element as content")
 {
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, csv>;
+  using items_type = polyglot::list<cell, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -345,8 +298,8 @@ TEST_CASE("parser quoted treats a marker inside an unquoted element as content")
 
 TEST_CASE("parser quoted accepts an escape equal to its marker")
 {
-  using doubled = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'"'>>;
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, doubled>>;
+  using doubled = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'"'>>;
+  using items_type = polyglot::list<polyglot::bytes<size::quotable<doubled>>, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -362,8 +315,8 @@ TEST_CASE("parser quoted accepts an escape equal to its marker")
 
 TEST_CASE("parser quoted ignores other quotes inside an enclosure")
 {
-  using single_quote = split::quote<split::sequence<'\''>, split::sequence<'\''>>;
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, double_quote, single_quote>>;
+  using single_quote = size::quote<size::sequence<'\''>, size::sequence<'\''>>;
+  using items_type = polyglot::list<polyglot::bytes<size::quotable<double_quote, single_quote>>, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -380,7 +333,7 @@ TEST_CASE("parser quoted ignores other quotes inside an enclosure")
 
 TEST_CASE("parser quoted closes an enclosure after a doubled escape")
 {
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, csv>;
+  using items_type = polyglot::list<cell, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -394,14 +347,14 @@ TEST_CASE("parser quoted closes an enclosure after a doubled escape")
   CHECK(parser.process(ascii_bytes("\"a\\\\\",b\n")) == 8);
   CHECK(calls == 1);
 
-  // The third escape is not doubled, so it escapes the marker and nothing closes the enclosure.
-  CHECK(parser.process(ascii_bytes("\"a\\\\\\\",b\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  // The third escape is not doubled, so it escapes the marker and nothing closes the enclosure yet.
+  CHECK(parser.process(ascii_bytes("\"a\\\\\\\",b\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
   CHECK(calls == 1);
 }
 
 TEST_CASE("parser quoted reads a doubled escape before an escaped marker")
 {
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, csv>;
+  using items_type = polyglot::list<cell, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -417,8 +370,8 @@ TEST_CASE("parser quoted reads a doubled escape before an escaped marker")
 
 TEST_CASE("parser quoted consumes a complete doubled multi-byte escape")
 {
-  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
-  using items_type = polyglot::list<rest, 0, 4, size::dynamic<1, u8>, split::quoted<split::delimited<','>, binary>>;
+  using binary = size::quote<size::sequence<0xAA, 0x55>, size::sequence<0xAA, 0x55>, size::sequence<0x7D, 0x7E>>;
+  using items_type = polyglot::list<polyglot::bytes<size::quotable<binary>>, 0, 4, size::dynamic<1, u8>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   // The escape is doubled right before the closing marker.
@@ -441,8 +394,8 @@ TEST_CASE("parser quoted consumes a complete doubled multi-byte escape")
 
 TEST_CASE("parser quoted closes an enclosure with its own closing marker")
 {
-  using brackets = split::quote<split::sequence<'['>, split::sequence<']'>, split::sequence<'\\'>>;
-  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, brackets, double_quote>>;
+  using brackets = size::quote<size::sequence<'['>, size::sequence<']'>, size::sequence<'\\'>>;
+  using items_type = polyglot::list<polyglot::bytes<size::quotable<brackets, double_quote>>, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::string_view first;
@@ -466,15 +419,15 @@ TEST_CASE("parser quoted closes an enclosure with its own closing marker")
   CHECK(parser.process(ascii_bytes("[a[b\\]c],\"d]\"\n")) == 14);
   CHECK(calls == 2);
 
-  CHECK(parser.process(ascii_bytes("[a[,b\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(parser.process(ascii_bytes("[a[,b\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
   CHECK(parser.process(ascii_bytes("[a[b]c],d\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
   CHECK(calls == 2);
 }
 
 TEST_CASE("parser quoted removes markers of different widths")
 {
-  using uneven = split::quote<split::sequence<'<', '<'>, split::sequence<'>'>>;
-  using slots = polyglot::list<rest, 0, 2, size::terminated<'\n'>, split::quoted<split::fixed<6>, uneven>>;
+  using uneven = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
+  using slots = polyglot::list<polyglot::bytes<size::quotable<uneven>>, 0, 2, size::terminated<'\n'>, split::fixed<6>>;
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
@@ -491,7 +444,7 @@ TEST_CASE("parser quoted removes markers of different widths")
 
 TEST_CASE("parser quoted counts markers in the size prefix")
 {
-  using items_type = polyglot::list<rest, 0, 4, size::dynamic<1, u8>, csv>;
+  using items_type = polyglot::list<cell, 0, 4, size::dynamic<1, u8>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -507,11 +460,11 @@ TEST_CASE("parser quoted counts markers in the size prefix")
 
 TEST_CASE("parser quoted delivers a text without markers and escapes")
 {
-  using doubled = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'"'>>;
-  using hashes = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>, split::sequence<'\\'>>;
-  using long_escape = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>, split::sequence<'<', '>'>>;
-  using brackets = split::quote<split::sequence<'['>, split::sequence<']'>, split::sequence<'\\'>>;
-  using uneven = split::quote<split::sequence<'<', '<'>, split::sequence<'>'>>;
+  using doubled = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'"'>>;
+  using hashes = size::quote<size::sequence<'#', '#'>, size::sequence<'#', '#'>, size::sequence<'\\'>>;
+  using long_escape = size::quote<size::sequence<'#', '#'>, size::sequence<'#', '#'>, size::sequence<'<', '>'>>;
+  using brackets = size::quote<size::sequence<'['>, size::sequence<']'>, size::sequence<'\\'>>;
+  using uneven = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
 
   CHECK(read_element<double_quote>(R"("my \"home\"")").compare(R"(my "home")") == 0);
   CHECK(read_element<double_quote>(R"("C:\\\"x\"\\")").compare(R"(C:\"x"\)") == 0);
@@ -533,7 +486,7 @@ TEST_CASE("parser quoted delivers a plain text as it is")
 
 TEST_CASE("parser quoted reads escapes by the quote that encloses the text")
 {
-  using single_quote = split::quote<split::sequence<'\''>, split::sequence<'\''>, split::sequence<'!'>>;
+  using single_quote = size::quote<size::sequence<'\''>, size::sequence<'\''>, size::sequence<'!'>>;
 
   CHECK(read_element<double_quote, single_quote>(R"("it's\" !'")").compare(R"(it's" !')") == 0);
   CHECK(read_element<double_quote, single_quote>(R"('it!'s\" !!')").compare(R"(it's\" !)") == 0);
@@ -541,7 +494,7 @@ TEST_CASE("parser quoted reads escapes by the quote that encloses the text")
 
 TEST_CASE("parser quoted delivers a text only when it fits")
 {
-  using items_type = polyglot::list<text, 0, 4, size::terminated<'\n'>, csv>;
+  using items_type = polyglot::list<text, 0, 4, size::terminated<'\n'>, comma>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
@@ -564,8 +517,7 @@ TEST_CASE("parser quoted delivers a text only when it fits")
 
 TEST_CASE("parser quoted removes the padding inside an enclosure")
 {
-  using padded = polyglot::value<std::string_view, size::fixed<4>, polyglot::codec::ascii::text>;
-  using slots = polyglot::list<padded, 0, 2, size::terminated<'\n'>, split::quoted<split::fixed<6>, double_quote>>;
+  using slots = polyglot::list<text, 0, 2, size::terminated<'\n'>, split::fixed<6>>;
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
@@ -587,10 +539,10 @@ TEST_CASE("parser quoted removes the padding inside an enclosure")
 
 TEST_CASE("parser quoted reads only a text through a buffer")
 {
-  using number = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
-  using terminated = polyglot::value<std::string_view, size::terminated<';'>, polyglot::codec::ascii::text>;
-  using plain_type = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, text>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, text>, polyglot::field<2, number>, polyglot::field<3, rest>, polyglot::field<4, terminated>>;
+  using number = polyglot::value<std::uint16_t, size::quotable<double_quote>, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using required = text_of<size::quoted<double_quote>>;
+  using plain_type = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, plain_text>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, text>, polyglot::field<2, number>, polyglot::field<3, cell>, polyglot::field<4, required>>;
   using frame = polyglot::frame<polyglot::field<10, row>, polyglot::field<11, plain_type>>;
 
   std::size_t calls = 0;
@@ -617,17 +569,17 @@ TEST_CASE("parser quoted reads only a text through a buffer")
     static_assert(has_buffer_get<decltype(plain), 1> && !has_get<decltype(plain), 1>);
     static_assert(!has_buffer_get<polyglot::frame_data<frame>, 10> && has_get<polyglot::frame_data<frame>, 10>);
   }};
-  CHECK(parser.process(ascii_bytes("\"a\",\"42\",\"b\",\"c\\\";\"\n\"d\"\n")) == 24);
+  CHECK(parser.process(ascii_bytes("\"a\",\"42\",\"b\",\"c\\\"\"\n\"d\"\n")) == 23);
   CHECK(calls == 1);
 }
 
 TEST_CASE("parser quoted removes the escapes of an enclosure around a list")
 {
-  using single_quote = split::quote<split::sequence<'\''>, split::sequence<'\''>, split::sequence<'!'>>;
-  using plain_type = polyglot::list<text, 0, 4, size::to_region_end, split::delimited<','>>;
-  using quoted_type = polyglot::list<text, 0, 4, size::to_region_end, split::quoted<split::delimited<','>, single_quote>>;
-  using record_type = polyglot::list<polyglot::tuple<size::to_region_end, split::delimited<'='>, polyglot::field<1, text>>, 0, 4, size::to_region_end, split::delimited<','>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, plain_type>, polyglot::field<2, quoted_type>, polyglot::field<3, record_type>, polyglot::field<4, plain_type>>;
+  using single_quote = size::quote<size::sequence<'\''>, size::sequence<'\''>, size::sequence<'!'>>;
+  using plain_type = polyglot::list<plain_text, 0, 4, size::quotable<double_quote>, comma>;
+  using quoted_type = polyglot::list<text_of<size::quotable<single_quote>>, 0, 4, size::quotable<double_quote>, comma>;
+  using record_type = polyglot::list<polyglot::tuple<size::to_region_end, split::delimited<'='>, polyglot::field<1, plain_text>>, 0, 4, size::quotable<double_quote>, comma>;
+  using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, plain_type>, polyglot::field<2, quoted_type>, polyglot::field<3, record_type>, polyglot::field<4, plain_type>>;
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::size_t calls = 0;
@@ -664,8 +616,8 @@ TEST_CASE("parser quoted removes the escapes of an enclosure around a list")
 
 TEST_CASE("parser quoted forgets the enclosure of an earlier frame")
 {
-  using inner_type = polyglot::list<text, 0, 4, size::to_region_end, split::delimited<';'>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, text>, polyglot::field<2, inner_type>>;
+  using inner_type = polyglot::list<plain_text, 0, 4, size::quotable<double_quote>, split::delimited<';'>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, text>, polyglot::field<2, inner_type>>;
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::string_view expected;
@@ -688,8 +640,8 @@ TEST_CASE("parser quoted forgets the enclosure of an earlier frame")
 
 TEST_CASE("parser quoted does not open an enclosure across a slot")
 {
-  using wide = split::quote<split::sequence<'#', '#', '#'>, split::sequence<'"'>, split::sequence<'#'>>;
-  using slots = polyglot::list<text, 0, 4, size::terminated<'\n'>, split::quoted<split::fixed<2>, wide>>;
+  using wide = size::quote<size::sequence<'#', '#', '#'>, size::sequence<'"'>, size::sequence<'#'>>;
+  using slots = polyglot::list<text_of<size::quotable<wide>>, 0, 4, size::terminated<'\n'>, split::fixed<2>>;
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;

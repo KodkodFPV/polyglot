@@ -58,15 +58,12 @@ using invalid = polyglot::contents<polyglot::content<match::equals<1, 1>>, polyg
 #elif defined(POLYGLOT_CASE_CONTENTS_ALWAYS_FIRST)
 using invalid = polyglot::contents<polyglot::content<match::always>, polyglot::content<match::equals<1, 1>>>;
 
-// Split policies
+// Quotes
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER)
 using invalid = size::quoted<quote, quote>;
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_ESCAPE)
 using other_escape = size::quote<size::sequence<0xAAu, '\0'>, size::sequence<0xAAu, '\0'>, size::sequence<0x7D>>;
 using invalid = size::quotable<quote, other_escape>;
-#elif defined(POLYGLOT_CASE_QUOTE_SEPARATOR_MARKER)
-using other = split::quote<split::sequence<0xAA>, split::sequence<0xAA>>;
-using invalid = split::quoted<split::delimited<0xAAu, '\0'>, other, quote>;
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_CLOSE)
 using other_close = size::quote<size::sequence<0xAA, 0x00>, size::sequence<0xBB>>;
 using invalid = size::quoted<quote, other_close>;

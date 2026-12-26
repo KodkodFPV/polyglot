@@ -41,7 +41,7 @@ namespace polyglot::detail
 
     clear(element);
 
-    if constexpr (splits_in_place<Element> && (traits::is_size_policy_terminated<policy_type> || traits::is_size_policy_open_ended<policy_type>))
+    if constexpr (splits_content<Element> && (traits::is_size_policy_terminated<policy_type> || traits::is_size_policy_open_ended<policy_type>))
       return process_open(region, element, element);
     else
       return process_extent(find_extent(region, element), element);

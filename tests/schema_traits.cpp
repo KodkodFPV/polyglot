@@ -95,8 +95,8 @@ using optional_number = polyglot::value<std::uint8_t, size::quotable<quote>, u8>
 static_assert(traits::fits<number>(4) && !traits::fits<number>(1) && !traits::fits<number>(3));
 static_assert(traits::fits<optional_number>(4) && traits::fits<optional_number>(1) && !traits::fits<optional_number>(3));
 static_assert(traits::content_width<size::quoted<quote>>(5) == 2 && traits::content_width<size::quotable<quote>>(5) == traits::unbounded);
-static_assert(traits::measure_element<polyglot::split::implicit, number>().minimum == 4 && !traits::measure_element<polyglot::split::implicit, number>().exact);
-static_assert(traits::measure_element<polyglot::split::implicit, optional_number>().minimum == 1);
+static_assert(traits::measure_element<number>().minimum == 4 && !traits::measure_element<number>().exact);
+static_assert(traits::measure_element<optional_number>().minimum == 1);
 
 // A quotable field takes its end like to_region_end; a quoted one finds it itself.
 using quotable_field = polyglot::field<1, polyglot::bytes<size::quotable<quote>>>;

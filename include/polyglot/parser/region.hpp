@@ -80,14 +80,6 @@ namespace polyglot::detail
     return region{bytes, bytes.size()};
   }
 
-  constexpr bool matches(std::span<const std::uint8_t> bytes, std::size_t offset, std::span<const std::uint8_t> sequence)
-  {
-    if (sequence.empty() || offset > bytes.size() || bytes.size() - offset < sequence.size())
-      return false;
-
-    return std::ranges::equal(bytes.subspan(offset, sequence.size()), sequence);
-  }
-
   // Do both sequences stand one after the other at the cursor? As long as more input decides that, the frame is not ready.
   constexpr std::expected<bool, err::id> stands(const region& region, std::size_t cursor, std::span<const std::uint8_t> first, std::span<const std::uint8_t> second = {})
   {
@@ -108,13 +100,13 @@ namespace polyglot::detail
     return true;
   }
 
-  // The region together with its reserved bytes. The sequences that may end it stand there.
-  constexpr region whole_region(const region& region)
+  // The region extended by the reserved bytes that stand before the sequence of an ending.
+  constexpr region extended_region(const region& region, std::size_t reserved)
   {
-    auto whole = region;
-    whole.end = region.end == region::unbounded ? region::unbounded : region.end + region.reserved;
+    auto extended = region;
+    extended.end = region.end == region::unbounded ? region::unbounded : region.end + reserved;
 
-    return whole;
+    return extended;
   }
 
   // Can the content end at the start of this region?
@@ -123,12 +115,11 @@ namespace polyglot::detail
     if (rest.end == 0)
       return true;
 
-    const auto whole = whole_region(rest);
-
     std::expected<bool, err::id> result = false;
     for (const auto* ending = rest.endings; ending; ending = ending->outer)
     {
-      const auto found = stands(whole, rest.reserved - ending->reserved, ending->sequence);
+      const auto reserved = rest.reserved - ending->reserved;
+      const auto found = stands(extended_region(rest, reserved), reserved, ending->sequence);
       if (found && *found)
         return true;
 
@@ -142,21 +133,19 @@ namespace polyglot::detail
   // Returns the size of an element that reaches to the first sequence that may end it, or to the known end.
   constexpr std::expected<std::size_t, err::id> find_end(const region& region)
   {
-    const auto whole = whole_region(region);
-    const auto bytes = whole.available();
-
     std::size_t end = region.end;
     std::size_t undecided = region::unbounded; // The first end that more input could still show.
 
     for (const auto* ending = region.endings; ending; ending = ending->outer)
     {
       const auto reserved = region.reserved - ending->reserved;
+      const auto extended = extended_region(region, reserved);
 
       // The search stops at the first occurrence, or at the first incomplete one.
       std::size_t cursor = 0;
-      auto found = stands(whole, cursor, ending->sequence);
-      while (found && !*found && cursor < bytes.size())
-        found = stands(whole, ++cursor, ending->sequence);
+      auto found = stands(extended, cursor, ending->sequence);
+      while (found && !*found && cursor < extended.available().size())
+        found = stands(extended, ++cursor, ending->sequence);
 
       if (!found)
         undecided = std::min(undecided, cursor - std::min(cursor, reserved));

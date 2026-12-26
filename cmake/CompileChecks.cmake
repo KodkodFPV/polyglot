@@ -105,7 +105,6 @@ endforeach()
 foreach(case IN ITEMS quote_duplicate_marker quote_duplicate_marker_escape quote_duplicate_marker_close)
   polyglot_compile_failure(schema_local ${case} "quote: opening markers must be unique")
 endforeach()
-polyglot_compile_failure(schema_local quote_separator_marker "quoted: separator must differ from every opening marker")
 polyglot_compile_failure(schema_local quote_empty_open "quote: opening marker must not be empty")
 polyglot_compile_failure(schema_local quote_empty_close "quote: closing marker must not be empty")
 foreach(case IN ITEMS quote_doubled_escape_marker quote_doubled_escape_prefix)
@@ -113,8 +112,8 @@ foreach(case IN ITEMS quote_doubled_escape_marker quote_doubled_escape_prefix)
 endforeach()
 
 # Recursive structure, rejected while traversing nested elements.
-foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_suffix quoted_variable_suffix quoted_unbounded_base
-                      unbounded_tuple unbounded_list implicit_list_remainder quoted_list_remainder)
+foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_suffix
+                      unbounded_tuple unbounded_list implicit_list_remainder)
   polyglot_compile_failure(schema_recursive ${case} "to_region_end: requires an independent end and a fixed wire suffix")
 endforeach()
 foreach(case IN ITEMS quotable_variable_suffix quotable_list_remainder)
@@ -123,7 +122,7 @@ endforeach()
 foreach(case IN ITEMS marker_separator marker_separator_prefix marker_list_terminator marker_tuple_terminator)
   polyglot_compile_failure(schema_recursive ${case} "quote: separator or terminator must not start with an opening marker")
 endforeach()
-foreach(case IN ITEMS fixed_slot_child quoted_slot_markers quoted_slot_codec quotable_slot_codec quoted_fixed_slot_child quoted_slot_too_small quoted_slot_partial_list slot_prefix_too_large
+foreach(case IN ITEMS fixed_slot_child quoted_slot_markers quoted_slot_codec quotable_slot_codec quoted_slot_partial_list slot_prefix_too_large
                       slot_terminator_too_large slot_content_size slot_nested_slots slot_codec_width slot_enum_width)
   polyglot_compile_failure(schema_recursive ${case} "Split fixed: child wire size must fit a complete slot")
 endforeach()
@@ -138,11 +137,11 @@ endforeach()
 foreach(case IN ITEMS dynamic_prefix_limit dynamic_text_prefix_limit)
   polyglot_compile_failure(schema_recursive ${case} "dynamic: prefix must be able to state the smallest content size")
 endforeach()
-foreach(case IN ITEMS terminator_same terminator_contains terminator_through_quoted terminator_all_ancestors
+foreach(case IN ITEMS terminator_same terminator_contains terminator_through_container terminator_all_ancestors
                       terminator_outer_separator scanned_stop scanned_delimiter scanned_fixed_suffix)
   polyglot_compile_failure(schema_recursive ${case} "terminated: terminator conflicts with a sequence scanned around it")
 endforeach()
-foreach(case IN ITEMS separator_same separator_through_quoted separator_terminator separator_scanned terminator_separator terminator_quoted_separator)
+foreach(case IN ITEMS separator_same separator_through_container separator_terminator separator_scanned terminator_separator)
   polyglot_compile_failure(schema_recursive ${case} "delimited: separator conflicts with a sequence scanned around it")
 endforeach()
 foreach(case IN ITEMS case_terminator case_terminator_fixed case_separator case_scanned_stop)

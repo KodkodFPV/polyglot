@@ -62,10 +62,10 @@ namespace polyglot::traits
 
       // An open-ended field takes its end from the covering length, then from the marker. The fields before that end
       // must have a known size, which is never the case for an npos end.
-      if (const auto following = join(within, measure_fields<split::implicit, Fields...>(Index + 1, length_end)); following.exact)
+      if (const auto following = join(within, measure_fields<Fields...>(Index + 1, length_end)); following.exact)
         return {length, following.minimum};
 
-      if (const auto following = join(within, measure_fields<split::implicit, Fields...>(Index + 1, marker)); following.exact)
+      if (const auto following = join(within, measure_fields<Fields...>(Index + 1, marker)); following.exact)
         return {marker, following.minimum};
 
       return {};
@@ -85,5 +85,5 @@ namespace polyglot::traits
   inline constexpr boundary message_boundary{};
 
   template<std::size_t Index, typename Policy, typename... Members, typename... Fields>
-  inline constexpr boundary message_boundary<Index, content<Policy, Members...>, frame<Fields...>> = detail::find_boundary<typename std::tuple_element_t<Index, std::tuple<Members...>>::size_policy_type, position_contents<frame<Fields...>>, Fields...>(measure_fields<split::implicit, Members...>(Index + 1, sizeof...(Members)));
+  inline constexpr boundary message_boundary<Index, content<Policy, Members...>, frame<Fields...>> = detail::find_boundary<typename std::tuple_element_t<Index, std::tuple<Members...>>::size_policy_type, position_contents<frame<Fields...>>, Fields...>(measure_fields<Members...>(Index + 1, sizeof...(Members)));
 }

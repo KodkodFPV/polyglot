@@ -11,7 +11,7 @@ using byte = bytes<size::fixed<1>>;
 using rest = bytes<size::to_region_end>;
 using dynamic = bytes<size::dynamic<1, u8>>;
 using line = bytes<size::terminated<'\n'>>;
-using quote = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xAA, 0x00>>;
+using quote = size::quote<size::sequence<0xAA, 0x00>, size::sequence<0xAA, 0x00>>;
 
 // Nested to_region_end boundaries
 #if defined(POLYGLOT_CASE_NESTED_VARIABLE_SUFFIX)
@@ -25,10 +25,6 @@ using element = tuple<size::fixed<8>, split::implicit, field<1, rest>, field<2, 
 using element = tuple<size::fixed<8>, split::implicit, field<1, bytes<size::quotable<quote>>>, field<2, dynamic>>;
 #elif defined(POLYGLOT_CASE_QUOTABLE_LIST_REMAINDER)
 using element = list<bytes<size::quotable<quote>>, 1, 2, size::fixed<8>, split::implicit>;
-#elif defined(POLYGLOT_CASE_QUOTED_VARIABLE_SUFFIX)
-using element = tuple<size::fixed<8>, split::quoted<split::implicit, quote>, field<1, rest>, field<2, byte>>;
-#elif defined(POLYGLOT_CASE_QUOTED_UNBOUNDED_BASE)
-using element = tuple<size::to_region_end, split::quoted<split::implicit, quote>, field<1, rest>>;
 #elif defined(POLYGLOT_CASE_UNBOUNDED_TUPLE)
 using element = tuple<size::to_region_end, split::implicit, field<1, byte>>;
 #elif defined(POLYGLOT_CASE_UNBOUNDED_LIST)
@@ -37,8 +33,6 @@ using element = list<byte, 1, 4, size::to_region_end, split::implicit>;
 // Implicit repetition
 #elif defined(POLYGLOT_CASE_IMPLICIT_LIST_REMAINDER)
 using element = list<rest, 1, 2, size::fixed<8>, split::implicit>;
-#elif defined(POLYGLOT_CASE_QUOTED_LIST_REMAINDER)
-using element = list<rest, 2, 2, size::fixed<8>, split::quoted<split::implicit, quote>>;
 
 // Opening markers
 #elif defined(POLYGLOT_CASE_MARKER_SEPARATOR)
@@ -53,13 +47,9 @@ using element = tuple<size::terminated<0xAA, 0x00>, split::delimited<','>, field
 // Exact slot consumption
 #elif defined(POLYGLOT_CASE_FIXED_SLOT_CHILD)
 using element = tuple<size::fixed<8>, split::fixed<8>, field<1, bytes<size::fixed<3>>>>;
-#elif defined(POLYGLOT_CASE_QUOTED_FIXED_SLOT_CHILD)
-using element = list<bytes<size::fixed<2>>, 1, 1, size::fixed<5>, split::quoted<split::fixed<5>, quote>>;
-#elif defined(POLYGLOT_CASE_QUOTED_SLOT_TOO_SMALL)
-using element = tuple<size::fixed<2>, split::quoted<split::fixed<2>, quote>, field<1, byte>>;
 #elif defined(POLYGLOT_CASE_QUOTED_SLOT_PARTIAL_LIST)
-using inner = list<bytes<size::fixed<2>>, 1, 4, size::to_region_end, split::fixed<2>>;
-using element = tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, inner>>;
+using inner = list<bytes<size::fixed<2>>, 1, 4, size::quoted<quote>, split::fixed<2>>;
+using element = tuple<size::fixed<7>, split::fixed<7>, field<1, inner>>;
 #elif defined(POLYGLOT_CASE_QUOTED_SLOT_MARKERS)
 using element = tuple<size::fixed<3>, split::fixed<3>, field<1, bytes<size::quoted<quote>>>>;
 #elif defined(POLYGLOT_CASE_QUOTED_SLOT_CODEC)
@@ -127,9 +117,9 @@ using element = tuple<size::dynamic<2, codec::ascii::decimal<std::uint16_t>>, sp
 #elif defined(POLYGLOT_CASE_SEPARATOR_SAME)
 using inner = list<rest, 0, 4, size::to_region_end, split::delimited<','>>;
 using element = tuple<size::terminated<'\n'>, split::delimited<','>, field<1, inner>>;
-#elif defined(POLYGLOT_CASE_SEPARATOR_THROUGH_QUOTED)
+#elif defined(POLYGLOT_CASE_SEPARATOR_THROUGH_CONTAINER)
 using inner = list<rest, 0, 4, size::to_region_end, split::delimited<','>>;
-using middle = tuple<size::to_region_end, split::quoted<split::delimited<';'>, quote>, field<1, inner>>;
+using middle = tuple<size::to_region_end, split::delimited<';'>, field<1, inner>>;
 using element = list<middle, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
 #elif defined(POLYGLOT_CASE_SEPARATOR_TERMINATOR)
 using element = tuple<size::terminated<'\n'>, split::delimited<'\r', '\n'>, field<1, rest>, field<2, rest>>;
@@ -143,16 +133,14 @@ using element = list<line, 0, 4, size::dynamic<1, u8>, split::delimited<'\n'>>;
 using element = tuple<size::terminated<0xAA, 0x00>, split::implicit, field<1, bytes<size::terminated<0xAAu, '\0'>>>>;
 #elif defined(POLYGLOT_CASE_TERMINATOR_CONTAINS)
 using element = list<bytes<size::terminated<0xBB, 0xAA, 0x00, 0xCC>>, 1, 1, size::terminated<0xAA, 0x00>, split::implicit>;
-#elif defined(POLYGLOT_CASE_TERMINATOR_THROUGH_QUOTED)
-using inner = tuple<size::to_region_end, split::quoted<split::delimited<','>, quote>, field<1, bytes<size::terminated<0xAA, 0x00>>>>;
+#elif defined(POLYGLOT_CASE_TERMINATOR_THROUGH_CONTAINER)
+using inner = tuple<size::to_region_end, split::delimited<','>, field<1, bytes<size::terminated<0xAA, 0x00>>>>;
 using element = tuple<size::terminated<0xAA, 0x00>, split::implicit, field<1, inner>>;
 #elif defined(POLYGLOT_CASE_TERMINATOR_ALL_ANCESTORS)
 using inner = list<bytes<size::terminated<0xAA>>, 1, 1, size::terminated<0xBB>, split::implicit>;
 using element = tuple<size::terminated<0xAA>, split::implicit, field<1, inner>>;
 #elif defined(POLYGLOT_CASE_TERMINATOR_SEPARATOR)
 using element = list<rest, 0, 2, size::terminated<0xAA, 0x00>, split::delimited<0xAAu, '\0'>>;
-#elif defined(POLYGLOT_CASE_TERMINATOR_QUOTED_SEPARATOR)
-using element = tuple<size::terminated<','>, split::quoted<split::delimited<','>, quote>, field<1, rest>, field<2, rest>>;
 
 // Terminators inside a marker-scanned region
 #elif defined(POLYGLOT_CASE_SCANNED_STOP)

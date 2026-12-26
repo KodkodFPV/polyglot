@@ -248,7 +248,7 @@ TEST_CASE("parser matched enumeration must use its complete position")
   using frame = polyglot::frame<polyglot::field<1, row>>;
   std::optional<int> received;
   polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data) { received = data.get<1>().get<7>(); }};
-  CHECK(parser.process(ascii_bytes("OK1,2\n")) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(parser.process(ascii_bytes("OK1,2\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
   CHECK_FALSE(received.has_value());
   CHECK(parser.process(ascii_bytes("OK,2\n")) == 5);
   CHECK(received == 1);

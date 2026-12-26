@@ -44,24 +44,19 @@ namespace local_schema_contract
   static_assert(empty_allowed::max_num == 1);
   static_assert(std::tuple_size_v<single::storage_type> == 1);
 
-  using short_type = split::quote<split::sequence<0xAA>, split::sequence<0xAA>>;
-  using long_type = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xAA, 0x00>>;
-  using other = split::quote<split::sequence<0xAB, 0x00>, split::sequence<0xAB, 0x00>, split::sequence<0x7D, 0x7E>>;
-  using same_escape = split::quote<split::sequence<0x22>, split::sequence<0x22>, split::sequence<0x22>>;
+  using short_type = size::quote<size::sequence<0xAA>, size::sequence<0xAA>>;
+  using long_type = size::quote<size::sequence<0xAA, 0x00>, size::sequence<0xAA, 0x00>>;
+  using other = size::quote<size::sequence<0xAB, 0x00>, size::sequence<0xAB, 0x00>, size::sequence<0x7D, 0x7E>>;
+  using same_escape = size::quote<size::sequence<0x22>, size::sequence<0x22>, size::sequence<0x22>>;
 
   // An opening marker may start with the doubled escape, because no escape is read there.
-  using escaped_open = split::quote<split::sequence<'#', '#'>, split::sequence<'!'>, split::sequence<'#'>>;
+  using escaped_open = size::quote<size::sequence<'#', '#'>, size::sequence<'!'>, size::sequence<'#'>>;
   static_assert(sizeof(size::quoted<escaped_open>) > 0);
 
   // A closing marker is only rejected when the whole doubled escape starts it.
-  using escape_prefix = split::quote<split::sequence<'#', '"'>, split::sequence<'#', '"'>, split::sequence<'#'>>;
+  using escape_prefix = size::quote<size::sequence<'#', '"'>, size::sequence<'#', '"'>, size::sequence<'#'>>;
   static_assert(sizeof(size::quoted<escape_prefix>) > 0);
 
-  static_assert(sizeof(split::quoted<split::implicit, short_type, long_type, other>) > 0);
-  static_assert(sizeof(split::quoted<split::fixed<8>, short_type, long_type, other>) > 0);
-  static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x01>, short_type, long_type, other>) > 0);
-  static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x00, 0x01>, short_type, long_type>) > 0);
-  static_assert(sizeof(split::quoted<split::delimited<0x22, 0x00>, same_escape>) > 0);
   static_assert(sizeof(size::quoted<short_type, long_type, other>) > 0 && sizeof(size::quotable<same_escape>) > 0);
 }
 
@@ -80,10 +75,10 @@ namespace composition_examples
   using packet = polyglot::frame<records>;
 
   using rest = polyglot::bytes<size::to_region_end>;
-  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
-  using csv = split::quoted<split::delimited<','>, double_quote>;
-  using items = polyglot::list<rest, 0, 8, size::to_region_end, split::delimited<','>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, rest>, polyglot::field<2, items>, polyglot::field<3, rest>>;
+  using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
+  using cell = polyglot::bytes<size::quotable<double_quote>>;
+  using items = polyglot::list<rest, 0, 8, size::quotable<double_quote>, split::delimited<','>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, cell>, polyglot::field<2, items>, polyglot::field<3, cell>>;
   using message = polyglot::frame<polyglot::start<'@'>, polyglot::field<10, row>>;
 
   static_assert((polyglot::check::validate_structure(std::type_identity<packet>{}), true));

@@ -51,9 +51,9 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 
 ## 9. Delimited containers and removal of `split::quoted`
 
-- [ ] 9.1 Red: move the tests of `split::quoted` to `size::quoted` and `size::quotable` by the table in `design.md`, change the tests of `delimited` to the scenarios of "Delimited split", "Omitted positions", and "Matched size", and add those of "Enclosed empty positions", "Quoted containers", "Quotable size", and "Enclosures and outer boundaries", and the remaining ones of group 8
-- [ ] 9.2 Green: use one order for all positions in `parse_position()` for `delimited`, and lift the separator check for containers that may be enclosed; verify that the tests of 9.1 pass, and that every valid frame in the moved tests keeps its result, except where the specs change it
-- [ ] 9.3 Remove `split::quoted`, `split::quote`, their traits, and `parse_position()` for them; verify that the library and the tests no longer name them and that all tests pass
+- [x] 9.1 Red: move the tests of `split::quoted` to `size::quoted` and `size::quotable` by the table in `design.md`, change the tests of `delimited` to the scenarios of "Delimited split", "Omitted positions", and "Matched size", and add those of "Enclosed empty positions", "Quoted containers", "Quotable size", and "Enclosures and outer boundaries", and the remaining ones of group 8
+- [x] 9.2 Green: use one order for all positions in `parse_position()` for `delimited`, and lift the separator check for containers that may be enclosed; verify that the tests of 9.1 pass, and that every valid frame in the moved tests keeps its result, except where the specs change it
+- [x] 9.3 Remove `split::quoted`, `split::quote`, their traits, and `parse_position()` for them; verify that the library and the tests no longer name them and that all tests pass
 
 ## 10. Schema checks
 

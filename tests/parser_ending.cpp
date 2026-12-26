@@ -39,8 +39,11 @@ namespace
   template<typename Element, typename Policy, std::size_t MinNum = 0>
   using items = polyglot::list<Element, MinNum, 4, Policy, split::implicit>;
 
-  template<typename Policy, typename First, typename Second>
-  using pair = polyglot::tuple<Policy, split::implicit, polyglot::field<1, First>, polyglot::field<2, Second>>;
+  template<typename Policy, typename First, typename Second, typename Split = split::implicit>
+  using pair = polyglot::tuple<Policy, Split, polyglot::field<1, First>, polyglot::field<2, Second>>;
+
+  template<typename Element, typename Policy, auto... Separator>
+  using separated = polyglot::list<Element, 0, 4, Policy, split::delimited<Separator...>>;
 
   template<typename Frame>
   Frame make_frame()
@@ -63,9 +66,8 @@ namespace
       return describe(data.template get<1>()) + '|' + describe(data.template get<2>()) + '|';
     else
     {
-      REQUIRE(data.has_value());
-
-      return std::string{ascii_text(*data)};
+      // An omitted position is no empty one.
+      return data.has_value() ? std::string{ascii_text(*data)} : "-";
     }
   }
 
@@ -273,4 +275,98 @@ TEST_CASE("parser ending waits for the bytes that decide")
   using line = single<items<fixed<1>, size::terminated<'\r', '\n'>>>;
   CHECK(parse<line>("a\r\r\n") == "a|\r|");
   CHECK(parse<line>("\ra\r\n") == "\r|a|");
+}
+
+TEST_CASE("parser ending separates pairs around an enclosure")
+{
+  using entry = pair<size::to_region_end, rest, quotable, split::delimited<'='>>;
+  using entries = single<separated<entry, size::terminated<'\n'>, ';'>>;
+
+  CHECK(parse<entries>("a=\"x;y\";b=1\n") == "a|x;y||b|1||");
+  CHECK(parse<entries>("a=\"x\ny=z\";=;b=\n") == "a|x\ny=z||-|-||b|-||");
+  CHECK(parse<entries>("a=1;;b=2\n") == "a|1||-|-||b|2||");
+
+  // The separator of the list ends the pair, which then has only one position.
+  CHECK(reject<entries>("a;b=1\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<entries>("a=1=2\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<entries>("a=\"x\"y;b=1\n") == std::unexpected(polyglot::err::id::field_invalid_separator));
+}
+
+TEST_CASE("parser ending keeps outer sequences inside a known end")
+{
+  using inner = separated<rest, size::dynamic<1, u8>, ';'>;
+  using line = single<pair<size::terminated<'\n'>, inner, rest, split::delimited<','>>>;
+
+  CHECK(parse<line>("\x05""a,b;c,d\n") == "a,b|c||d|");
+  CHECK(parse<line>("\x03""\n;\n,d\n") == "\n|\n||d|");
+  CHECK(reject<line>("\x01""ab,d\n") == std::unexpected(polyglot::err::id::field_invalid_separator));
+}
+
+TEST_CASE("parser ending requires the terminator of a delimited container")
+{
+  using inner = separated<rest, size::terminated<';'>, ','>;
+  using slot = single<polyglot::list<inner, 0, 4, size::fixed<5>, split::fixed<5>>>;
+
+  CHECK(parse<slot>("ab,c;") == "ab|c||");
+  CHECK(reject<slot>("ab,cd") == std::unexpected(polyglot::err::id::field_invalid_terminator));
+}
+
+TEST_CASE("parser ending prefers the longer end over a separator")
+{
+  using line = single<separated<rest, size::terminated<'\r', '\n'>, '\r'>>;
+
+  CHECK(parse<line>("a\r\n") == "a|");
+  CHECK(parse<line>("a\rb\r\r\n") == "a|b|-|");
+}
+
+TEST_CASE("parser ending separates the elements before reserved bytes")
+{
+  // The byte before the stop looks like a separator, but the end of the list wins.
+  using frame = polyglot::frame<polyglot::field<1, separated<rest, size::to_region_end, ','>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
+  CHECK(parse<frame>("a,bx\n") == "a|b|");
+  CHECK(parse<frame>("a,b,\n") == "a|b|");
+  CHECK(parse<frame>("a,,,\n") == "a|-|-|");
+  CHECK(parse<frame>(",\n").empty());
+
+  // The separator stands before the reserved member of its own element, the terminator behind the one of the row.
+  using entry = pair<size::to_region_end, rest, fixed<1>>;
+  using line = single<pair<size::terminated<'\n'>, separated<entry, size::to_region_end, ','>, fixed<2>>>;
+  CHECK(parse<line>("abc,dexy\n") == "ab|c||d|e|||xy|");
+  CHECK(parse<line>("abc,,de,y\n") == "ab|c||-|-||d|e|||,y|");
+
+  // A separator that reaches into the reserved bytes is none.
+  using arrows = single<pair<size::dynamic<1, u8>, separated<rest, size::to_region_end, '-', '>'>, fixed<1>>>;
+  CHECK(parse<arrows>("\x04""ab->") == "ab-||>|");
+  CHECK(parse<arrows>("\x05""a->b>") == "a|b||>|");
+}
+
+TEST_CASE("parser ending opens an enclosure before it looks for an end")
+{
+  // The marker starts with the separator and with the terminator, and still opens the enclosure.
+  using hashes = size::quote<size::sequence<'#', '#'>, size::sequence<'!'>>;
+  using hashed = polyglot::bytes<size::quotable<hashes>>;
+  CHECK(parse<single<separated<hashed, size::terminated<'\n'>, '#'>>>("##a#b!#c\n") == "a#b|c|");
+  CHECK(parse<single<items<polyglot::bytes<size::quoted<hashes>>, size::terminated<'#', '\n'>>>>("##a!##b!#\n") == "a|b|");
+}
+
+TEST_CASE("parser ending hides separators and terminators inside an enclosure")
+{
+  using line = single<separated<quotable, size::terminated<'\n'>, ','>>;
+  CHECK(parse<line>("\"a\nb\",c\n") == "a\nb|c|");
+  CHECK(parse<line>("\"\",\n") == "|-|");
+  CHECK(reject<line>("\"ab,c\n") == std::unexpected(polyglot::err::id::frame_not_ready));
+
+  // An element without its enclosure is an error, an omitted one is not.
+  using required = single<separated<quoted, size::terminated<'\n'>, ','>>;
+  CHECK(parse<required>("\"a\",,\"b\"\n") == "a|-|b|");
+  CHECK(reject<required>("a,\"b\"\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<required>("\"ab\"c,d\n") == std::unexpected(polyglot::err::id::field_invalid_separator));
+
+  // The same separator inside the enclosure of a list, and enclosures at two levels.
+  using single_quote = size::quote<size::sequence<'\''>, size::sequence<'\''>>;
+  using inner = separated<polyglot::bytes<size::quotable<single_quote>>, size::quotable<double_quote>, ','>;
+  using row = single<pair<size::terminated<'\n'>, inner, rest, split::delimited<','>>>;
+  CHECK(parse<row>("\"1,2\n,3\",34\n") == "1|2\n|3||34|");
+  CHECK(parse<row>("\"'a,b',c\",d\n") == "a,b|c||d|");
+  CHECK(parse<row>("1,2\n") == "1||2|");
 }

@@ -205,25 +205,25 @@ namespace delimited_split
 
 namespace enclosure
 {
-  using quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
-  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
-  using bare = split::quote<split::sequence<'\''>, split::sequence<'\''>>;
+  using quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
+  using binary = size::quote<size::sequence<0xAA, 0x55>, size::sequence<0xAA, 0x55>, size::sequence<0x7D, 0x7E>>;
+  using bare = size::quote<size::sequence<'\''>, size::sequence<'\''>>;
 
-  // Both fixed-slot width branches: unquoted K == N and enclosed K + 2 * M == N.
-  static_assert(valid_element<tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, bytes<size::fixed<5>>>>>());
-  static_assert(valid_element<tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, bytes<size::fixed<3>>>>>());
+  // A slot may leave the element its width with or without the markers, and each marker counts with its own width.
+  using uneven = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
+  template<std::size_t N, typename Policy>
+  using number = tuple<size::fixed<N>, split::fixed<N>, field<1, value<std::uint8_t, Policy, u8>>>;
+  static_assert(valid_element<number<1, size::quotable<quote>>>() && valid_element<number<3, size::quotable<quote>>>());
+  static_assert(valid_element<number<4, size::quoted<uneven>>>() && valid_element<number<5, size::quoted<uneven, binary>>>());
 
-  // Each marker of a pair counts with its own width.
-  using uneven = split::quote<split::sequence<'<', '<'>, split::sequence<'>'>>;
-  static_assert(valid_element<tuple<size::fixed<6>, split::quoted<split::fixed<6>, uneven>, field<1, bytes<size::fixed<3>>>>>());
-  static_assert(valid_element<tuple<size::fixed<9>, split::quoted<split::fixed<9>, binary>, field<1, bytes<size::fixed<5>>>>>());
-  static_assert(valid_element<tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, rest>>>());
-  // Quoted delimited and implicit bases.
-  static_assert(valid_element<tuple<size::terminated<'\n'>, split::quoted<split::delimited<','>, quote, bare>, field<1, rest>, field<2, rest>>>());
-  static_assert(valid_element<tuple<size::fixed<6>, split::quoted<split::implicit, quote>, field<1, byte>, field<2, rest>>>());
-  static_assert(valid_element<list<byte, 1, 2, size::dynamic<1, u8>, split::quoted<split::fixed<1>, quote>>>());
-  // Distinct markers of different lengths at one level.
-  static_assert(valid_element<tuple<size::dynamic<1, u8>, split::quoted<split::delimited<','>, quote, binary, bare>, field<1, rest>>>());
+  // Different quotes in one element, and different size policies in one container.
+  static_assert(valid_element<tuple<size::terminated<'\n'>, split::delimited<','>, field<1, bytes<size::quotable<quote, binary, bare>>>, field<2, bytes<size::quoted<quote>>>, field<3, rest>>>());
+  static_assert(valid_element<tuple<size::fixed<6>, split::implicit, field<1, bytes<size::quoted<quote>>>, field<2, bytes<size::quotable<quote>>>, field<3, byte>>>());
+
+  // An enclosure hides the sequences around it from the content of a container and from the cases of an enumeration.
+  using items = list<rest, 0, 4, size::quotable<quote>, split::delimited<','>>;
+  using name = enumeration<int, size::quotable<quote>, case_str<1, "A">, case_str<2, "A,B">>;
+  static_assert(valid_element<tuple<size::terminated<'\n'>, split::delimited<','>, field<1, items>, field<2, name>>>());
 }
 
 namespace known_widths
@@ -252,13 +252,10 @@ namespace known_widths
 
 namespace nested_separators
 {
-  using quote = split::quote<split::sequence<'"'>, split::sequence<'"'>>;
   using items = list<rest, 0, 4, size::to_region_end, split::delimited<','>>;
 
   // Different separators nest freely.
   static_assert(valid_element<list<items, 0, 4, size::terminated<'\n'>, split::delimited<';'>>>());
-  // An enclosure can hide the inner separators from its own container.
-  static_assert(valid_element<list<items, 0, 4, size::terminated<'\n'>, split::quoted<split::delimited<','>, quote>>>());
   // A single position never needs its separator.
   static_assert(valid_element<list<list<rest, 0, 1, size::to_region_end, split::delimited<','>>, 0, 4, size::terminated<'\n'>, split::delimited<','>>>());
   static_assert(valid_element<list<rest, 0, 1, size::terminated<','>, split::delimited<','>>>());
