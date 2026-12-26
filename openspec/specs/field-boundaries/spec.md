@@ -61,12 +61,17 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 - **THEN** the declaration is rejected at compile time
 
 ### Requirement: Terminated size
-`size::terminated<Bytes...>` SHALL end content at the first complete occurrence of its sequence, even where a nested element or enclosure would read those bytes differently. The field consumes the terminator, which MUST NOT be empty.
+`size::terminated<Bytes...>` SHALL end a `bytes`, `value`, or `enumeration` at the first complete occurrence of its sequence. A `tuple` or `list` ends where the sequence stands at a place where the container tests for its end, so an occurrence inside an element that ends by another rule is content. The terminator is consumed and MUST NOT be empty.
 
 #### Scenario: First occurrence
 - **GIVEN** `bytes<size::terminated<','>>` followed by a `delimiter<','>`
 - **WHEN** the parser receives `A,,B,`
 - **THEN** the field holds `A`, the second comma is the delimiter, and the frame occupies three bytes
+
+#### Scenario: Occurrence inside an element
+- **GIVEN** a tuple of a two-byte member and a `to_region_end` member, terminated by a newline
+- **WHEN** the parser receives `a\nbc\n`
+- **THEN** the members hold `a\n` and `bc`
 
 #### Scenario: [compile-check] Empty terminator
 - **WHEN** a schema uses `size::terminated<>`
@@ -110,7 +115,7 @@ Any number of siblings SHALL be allowed to use `to_region_end` under `split::fix
 - **THEN** the members hold `12`, `34`, and `56`
 
 ### Requirement: to_region_end in implicit tuples
-Under `split::implicit`, a `to_region_end` member SHALL be followed only by members with statically known wire widths. The parent reserves that suffix first. Only `size::fixed` gives a known width, and no width is known under `quoted<implicit>`, because an optional enclosure may add markers.
+Under `split::implicit`, a `to_region_end` member SHALL be followed only by members with statically known wire widths. The parent reserves that suffix first. Only `size::fixed` gives a known width. The same holds for a `quotable` member.
 
 #### Scenario: Reserved suffix
 - **GIVEN** a prefixed tuple with a `to_region_end` member followed by a one-byte member
@@ -127,7 +132,7 @@ Under `split::implicit`, a `to_region_end` member SHALL be followed only by memb
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Suffix under an enclosure
-- **WHEN** a `quoted<implicit>` tuple has a `to_region_end` member followed by a one-byte member
+- **WHEN** the member after `to_region_end` has a `quoted` size
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: to_region_end in implicit lists
@@ -185,7 +190,7 @@ Without a usable `length`, a top-level `to_region_end` field SHALL take its end 
 - **THEN** the schema is valid: the first field uses the length and the second uses the marker
 
 ### Requirement: Marker search
-A marker that supplies an end SHALL be taken at its first complete occurrence, without backtracking to a later one. When a `length` supplies the end, the marker MUST be checked at its resulting position instead of being searched for.
+A marker that supplies an end SHALL end a `bytes`, `value`, or `enumeration` at its first complete occurrence, without backtracking to a later one. In a container it is one of the sequences that may end its elements. When a `length` supplies the end, the marker MUST be checked at its resulting position instead of being searched for.
 
 #### Scenario: Marker byte inside the payload
 - **GIVEN** a `to_region_end` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
@@ -197,35 +202,10 @@ A marker that supplies an end SHALL be taken at its first complete occurrence, w
 - **WHEN** the parser receives `04 41 00 42 00 00`
 - **THEN** the list occupies four bytes, and the last byte is the stop
 
-### Requirement: Nested terminators
-A terminator SHALL NOT contain the complete terminator of an enclosing container, whatever policies lie between them, because the outer scan examines every byte. Sequences conflict only when all bytes of the contained sequence match; a shared prefix is allowed.
-
-#### Scenario: Same terminator
-- **WHEN** a container terminated by `AA 00` holds an element terminated by `AA 00`
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: Outer terminator inside a longer one
-- **WHEN** a container terminated by `AA 00` holds an element terminated by `BB AA 00 CC`
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: [compile-check] Shared prefix
-- **WHEN** a container terminated by `AA BB` holds an element terminated by `AA 00`
-- **THEN** the schema is valid
-
-#### Scenario: [compile-check] Shorter nested terminator
-- **WHEN** a container terminated by `AA 00` holds an element terminated by `AA`
-- **THEN** the schema is valid
-
-### Requirement: Terminators and scanned markers
-A terminator SHALL NOT contain a `stop` or `delimiter` that is searched for to find the end of its region. A marker checked at an already known position imposes no such restriction.
-
-#### Scenario: Scanned stop
-- **WHEN** a `to_region_end` tuple before `stop<0xAA, 0x00>` holds an element terminated by `BB AA 00`
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: [compile-check] Stop at a known position
-- **WHEN** a `length` bounds a tuple before `stop<0xAA, 0x00>` that holds an element terminated by `AA 00`
-- **THEN** the schema is valid
+#### Scenario: Marker byte inside a record
+- **GIVEN** a `to_region_end` list of three-byte records and `stop<0>`
+- **WHEN** the parser receives `01 00 02 00`
+- **THEN** the list has one record, and the last byte is the stop
 
 ### Requirement: Sequences in payload data
 Apart from `enumeration` cases, payload bytes SHALL NOT be checked at compile time against terminators, separators, or markers. The schema author must choose sequences that occur only where intended, including matches across the join of a value and its terminator.
@@ -236,38 +216,41 @@ Apart from `enumeration` cases, payload bytes SHALL NOT be checked at compile ti
 - **THEN** the field is empty, because the first terminator starts at offset zero
 
 ### Requirement: Separator conflicts
-The separator of a container with more than one position SHALL NOT contain the container's own terminator, an enclosing container's terminator, or a scanned marker. A terminator or separator nested in a `delimited` container MUST NOT contain that container's separator.
+The separator of a container with more than one position SHALL NOT start with a sequence that may end the container, because that end would always win. If fields of `r` bytes are reserved between the container and that sequence, it MUST NOT occur at any offset from 0 through `r` of the separator. A container whose end is known, or that may be enclosed, is free of this rule.
+
+#### Scenario: Separator equal to the terminator
+- **WHEN** a tuple terminated by `\n` separates two members with `\n`
+- **THEN** the schema is rejected at compile time
 
 #### Scenario: Separator contains the own terminator
-- **WHEN** a tuple terminated by `\n` separates two members with `\r\n`
+- **GIVEN** a tuple terminated by `\n` that separates two members with `\r\n`
+- **WHEN** the parser receives `a\r\nb\n`
+- **THEN** the members hold `a` and `b`
+
+#### Scenario: Reserved field before the marker
+- **WHEN** a `to_region_end` list separated by `\r\n` precedes a one-byte field and `stop<'\n'>`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Same separator at two levels
-- **WHEN** a comma-delimited tuple holds a comma-delimited list
+- **WHEN** a comma-delimited tuple holds a comma-delimited list with the size `to_region_end`
 - **THEN** the schema is rejected at compile time
 
+#### Scenario: Same separator in an enclosure
+- **GIVEN** the same tuple, whose list is quotable
+- **WHEN** the list is enclosed in the content `12,"1,2,3",34`
+- **THEN** the list holds `1`, `2`, and `3`
+
 #### Scenario: Element terminator equals the separator
-- **WHEN** a list separated by `\n` repeats elements terminated by `\n`
-- **THEN** the schema is rejected at compile time
+- **GIVEN** a list separated by `;` whose elements are terminated by `;`
+- **WHEN** the content is `a;;b;`
+- **THEN** the elements are `a` and `b`
 
 #### Scenario: [compile-check] Single position
 - **WHEN** a list with `MaxNum` 1 has the same separator and terminator
 - **THEN** the schema is valid, because the separator never occurs
 
-### Requirement: Separators behind an enclosure
-`split::quoted` SHALL lift the restriction on nested separators and terminators for its own container, because an enclosure hides the element. Restrictions from containers further out MUST remain.
-
-#### Scenario: Same separator inside an enclosure
-- **GIVEN** a quoted comma-delimited row that holds a comma-delimited list
-- **WHEN** the parser receives `@12,"1,2,3",34\n`
-- **THEN** the list holds `1`, `2`, and `3`
-
-#### Scenario: Separator of an outer container
-- **WHEN** a comma-delimited list holds a quoted tuple that holds a comma-delimited list
-- **THEN** the schema is rejected at compile time
-
 ### Requirement: Known widths
-An element SHALL be able to fill the width that its parents fix: a slot, a fixed-size container, or what fixed siblings leave of it. Nested content, codec widths, and enum cases count.
+An element SHALL be able to fill the width that its parents fix: a slot, a fixed-size container, or what fixed siblings leave of it. Nested content, codec widths, and enum cases count. A `quoted` element fits if its interior fits the width without the markers of one of its quotes. A `quotable` one may also fit the whole width.
 
 #### Scenario: Child narrower than its slot
 - **WHEN** an eight-byte slot holds `bytes<size::fixed<3>>`
@@ -283,6 +266,10 @@ An element SHALL be able to fill the width that its parents fix: a slot, a fixed
 
 #### Scenario: No enum case of the slot width
 - **WHEN** a two-byte slot holds a `to_region_end` enum with cases of one and three bytes
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Quoted child that fits neither form
+- **WHEN** a five-byte slot holds a quotable value whose codec accepts one byte, and both markers have one byte
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Known widths and omission
@@ -347,8 +334,9 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Terminator in a message contains a scanned marker
-- **WHEN** a message before `stop<0xAA, 0x00>` is a `to_region_end` tuple with an element terminated by `BB AA 00`, and no `length` covers it
-- **THEN** the schema is rejected at compile time
+- **GIVEN** a message before `stop<0xAA, 0x00>` that is a `to_region_end` tuple with one element terminated by `BB AA 00`, and no `length` covers it
+- **WHEN** the parser receives the message `41 BB AA 00` followed by `AA 00`
+- **THEN** the element holds `41`
 
 ### Requirement: Header fields before contents
 `contents` SHALL NOT count as a field of known wire width, even if all its messages have the same width. A `to_region_end` field before `contents` therefore needs a `length` whose range ends before `contents`.
@@ -373,7 +361,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 #### Scenario: Matched field that leaves slot bytes
 - **GIVEN** a comma-delimited tuple with a newline terminator that holds an `enumeration` with the case `OK` under `size::matched` and a second member
 - **WHEN** the parser receives `OK1,2\n`
-- **THEN** parsing returns `field_invalid_size`
+- **THEN** parsing returns `field_invalid_separator`
 
 #### Scenario: Matched field after an open-ended one
 - **WHEN** a `to_region_end` field precedes an `enumeration` with the cases `A` and `B` under `size::matched` and a `stop`

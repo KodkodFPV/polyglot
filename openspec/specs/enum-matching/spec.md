@@ -170,15 +170,32 @@ Under `size::matched`, an empty case SHALL match, without occupying any bytes, w
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Cases and surrounding sequences
-Under every size policy, the declared bytes of a case SHALL NOT contain a terminator or separator of an enclosing container, or a marker that is searched for to find the end of its region, because the region would end before the case does. A separator that an enclosure of its own container can hide imposes no such restriction. Zero padding is not checked, and neither is a sequence that starts inside a case and ends after it.
+Under `size::to_region_end`, a case SHALL NOT contain a sequence that may end the `enumeration`. A case, also of a first member further in, MUST NOT make a position look omitted or ended: under `delimited` or in a list, it must not start with the separator, nor hold an end where that end is tested. Cases behind a prefix or an opening marker are free of this. Zero padding and sequences that start inside a case and end after it are not checked.
 
 #### Scenario: Terminator of the container
-- **WHEN** a tuple terminated by `\r\n` holds an `enumeration` with the case `OK\r\n` under `size::matched` or `size::fixed<4>`
+- **WHEN** a tuple terminated by `\r\n` holds an `enumeration` with the case `OK\r\n` under `size::to_region_end`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Separator of the container
-- **WHEN** a comma-delimited tuple holds an `enumeration` with the case `A,B`
+- **WHEN** a comma-delimited tuple holds an `enumeration` with the case `A,B` under `size::to_region_end`
 - **THEN** the schema is rejected at compile time
+
+#### Scenario: Case that starts with the separator
+- **WHEN** a comma-delimited tuple holds an `enumeration` with the case `,A` under `size::matched` or `size::fixed<2>`
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Case that starts with the end of a list
+- **WHEN** a `to_region_end` list of `enumeration` elements with the case `\nA` under `size::matched` precedes `stop<'\n'>`
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Case of a first member
+- **WHEN** an implicit list terminated by `\n` holds fixed tuples whose first member is an `enumeration` with the case `\nA` under `size::matched`
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Separator inside a matched case
+- **GIVEN** a comma-delimited tuple of an `enumeration` with the cases `A` and `A,B` under `size::matched`, and a second member
+- **WHEN** the content is `A,B,1` and then `A,1`
+- **THEN** the field holds the second case and then the first
 
 #### Scenario: Scanned stop
 - **WHEN** an `enumeration` with the case `OK\r\n` under `size::to_region_end` precedes `stop<'\r', '\n'>`
@@ -193,6 +210,6 @@ Under every size policy, the declared bytes of a case SHALL NOT contain a termin
 - **THEN** the schema is valid
 
 #### Scenario: Separator inside an enclosure
-- **GIVEN** a quoted comma-delimited tuple that holds an `enumeration` with the case `A,B`
-- **WHEN** the parser receives the case enclosed in quotes
-- **THEN** the field holds that case
+- **GIVEN** a comma-delimited tuple that holds a quotable `enumeration` with the cases `A` and `A,B`
+- **WHEN** the member is `"A,B"` and then `A`
+- **THEN** the field holds the second case and then the first

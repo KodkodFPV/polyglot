@@ -6,7 +6,6 @@
 #include <type_traits>
 #include <utility>
 #include <algorithm>
-#include <ranges>
 #include <array>
 #include <span>
 #include <optional>
@@ -16,6 +15,7 @@
 #include <tuple>
 
 #include "error.hpp"
+#include "frame_data.hpp"
 
 #include "schema/fields/containers.hpp"
 #include "schema/fields/contents.hpp"
@@ -23,13 +23,14 @@
 #include "schema/fields/framing.hpp"
 #include "schema/check/structure.hpp"
 #include "schema/traits/position.hpp"
-#include "schema/traits/field.hpp"
 #include "schema/traits/boundary.hpp"
-#include "schema/frame_data.hpp"
 
+#include "parser/container.hpp"
+#include "parser/element.hpp"
 #include "parser/match.hpp"
-#include "parser/region.hpp"
-#include "parser/process.hpp"
+#include "parser/reader.hpp"
+#include "parser/size.hpp"
+#include "parser/storage.hpp"
 
 
 namespace polyglot
@@ -50,14 +51,16 @@ namespace polyglot
   public:
     using byte_view = std::span<const std::uint8_t>;
 
-    explicit parser(Frame frame, Callback callback)
-      : m_frame{std::move(frame)}
-      , m_data{m_frame}
+    explicit parser(Frame, Callback callback)
+      : m_data{m_storage}
       , m_callback{std::move(callback)}
-      , m_offsets{}
     {
       check::validate_structure(std::type_identity<Frame>{});
-      check_callback();
+
+      if constexpr (traits::position_contents<Frame> != traits::npos)
+        static_assert(detail::accepts_contents<Callback, Frame, std::tuple_element_t<traits::position_contents<Frame>, fields_type>>, "parser: callback must accept every message: void(const polyglot::frame_data<Frame, Content>&)");
+      else
+        static_assert(std::is_invocable_r_v<void, Callback&, const frame_data<Frame>&>, "parser: expected callback signature: void(const polyglot::frame_data<Frame>&)");
     }
 
     parser(const parser&) = delete;
@@ -69,220 +72,134 @@ namespace polyglot
     // One call parses the frame from its first byte; repeating an accumulated prefix repeats the same progress.
     std::expected<std::size_t, err::id> process(byte_view data)
     {
+      offsets_type offsets{}; // Where every field starts, and where the last one ends.
       std::optional<err::id> error;
 
       auto parse = [&]<std::size_t Index>() -> bool
       {
-        auto consumed = process_position<Index>(data);
-        if (!consumed)
-        {
-          error = consumed.error();
-          return false;
-        }
+        auto& result = std::get<Index>(m_storage.members);
 
-        m_offsets[Index + 1] = m_offsets[Index] + *consumed;
-
-        if constexpr (completes_length<Index>())
-        {
-          if (error = validate_length(); error)
+        // The header selects one message, and only that message is parsed.
+        if constexpr (Index == traits::position_contents<Frame>)
+          if (!detail::select(result, m_storage))
+          {
+            error = err::id::content_unknown;
             return false;
+          }
+
+        auto input = make_reader<Index>(data, offsets);
+        if (!input)
+          error = input.error();
+        else if constexpr (Index == traits::position_contents<Frame>)
+          error = std::visit([&](auto& message) { return detail::parse_content(*input, message); }, result.active);
+        else
+        {
+          // Clears the nested elements as well, so an omitted one does not keep an earlier result.
+          detail::clear(result);
+          error = detail::parse_element(*input, typename std::tuple_element_t<Index, fields_type>::size_policy_type{}, result);
         }
 
-        return true;
+        if (!error)
+        {
+          offsets[Index + 1] = offsets[Index] + input->position();
+          error = validate<Index>(data, offsets);
+        }
+
+        return !error;
       };
 
-      const bool parsed = [&]<std::size_t... I>(std::index_sequence<I...>) { return (parse.template operator()<I>() && ...); }(std::make_index_sequence<field_count>{});
-      if (!parsed)
+      [&]<std::size_t... I>(std::index_sequence<I...>) { static_cast<void>((parse.template operator()<I>() && ...)); }(std::make_index_sequence<field_count>{});
+      if (error)
         return std::unexpected(*error);
-
-      if constexpr (traits::position_checksum<Frame> != traits::npos)
-      {
-        if (error = validate_checksum(data); error)
-          return std::unexpected(*error);
-      }
 
       deliver();
 
-      return m_offsets[field_count];
+      return offsets[field_count];
     }
 
   private:
-    using fields_type = decltype(std::declval<Frame>().fields);
+    using fields_type = typename Frame::fields_type;
 
     static constexpr std::size_t field_count = std::tuple_size_v<fields_type>;
 
-    static consteval void check_callback()
-    {
-      if constexpr (traits::position_contents<Frame> != traits::npos)
-        static_assert(detail::accepts_contents<Callback, Frame, std::tuple_element_t<traits::position_contents<Frame>, fields_type>>, "parser: callback must accept every message: void(const polyglot::frame_data<Frame, Content>&)");
-      else
-        static_assert(std::is_invocable_r_v<void, Callback&, const frame_data<Frame>&>, "parser: expected callback signature: void(const polyglot::frame_data<Frame>&)");
-    }
+    using offsets_type = std::array<std::size_t, field_count + 1>;
 
-    // Is the declared range complete, with its length decoded, once the field at Index is parsed?
+  private:
+    detail::storage<Frame> m_storage;
+    frame_data<Frame>      m_data;
+    Callback               m_callback;
+
+  private:
+    // Reads the bytes that the field at Index may use. The schema selects what ends them: the field itself, a length, or a marker.
     template<std::size_t Index>
-    static consteval bool completes_length()
+    std::expected<detail::reader, err::id> make_reader(byte_view data, const offsets_type& offsets) const
     {
-      constexpr auto position = traits::position_length<Frame>;
+      constexpr auto boundary = traits::field_boundary<Index, Frame>;
 
-      if constexpr (position == traits::npos)
-        return false;
-      else
-        return Index == std::max(position, std::tuple_element_t<position, fields_type>::to);
-    }
+      const auto input = data.subspan(offsets[Index]);
 
-  private:
-    Frame             m_frame;
-    frame_data<Frame> m_data;
-    Callback          m_callback;
-
-    std::array<std::size_t, field_count + 1> m_offsets;
-
-  private:
-    // The bytes the field at this offset may use. The schema selects the length or marker that ends them, if any.
-    template<traits::boundary Boundary>
-    std::expected<detail::region, err::id> find_region(byte_view data, std::size_t offset) const
-    {
-      const auto arrived = data.subspan(offset);
-
-      if constexpr (Boundary.end_field == traits::npos)
-        return detail::region{arrived};
+      if constexpr (boundary.end_field == traits::npos)
+        return detail::reader{input};
       else
       {
-        const auto& source = std::get<Boundary.end_field>(m_frame.fields);
+        using end_type = std::tuple_element_t<boundary.end_field, fields_type>;
 
-        std::size_t end = 0;
-
-        if constexpr (Boundary.end_field == traits::position_length<Frame>)
+        if constexpr (boundary.end_field == traits::position_length<Frame>)
         {
-          // The fields already parsed inside the declared range took a part of it, and its end must be a possible offset.
-          const auto used = offset - m_offsets[source.from];
-          if (used > *source.value || *source.value > std::numeric_limits<std::size_t>::max() - m_offsets[source.from])
+          const auto size = *std::get<boundary.end_field>(m_storage.members).value;
+          const auto used = offsets[Index] - offsets[end_type::from];
+
+          // The fields already parsed inside the declared range take a part of it, and its end must be a possible offset.
+          if (used > size || size > std::numeric_limits<std::size_t>::max() - offsets[end_type::from])
             return std::unexpected(err::id::field_invalid_length);
 
-          end = *source.value - used;
+          return detail::reader{input, size - used, err::id::field_invalid_length}.before(boundary.reserved);
         }
         else
         {
-          // A marker ends the region at its first complete occurrence.
-          const auto found = std::ranges::search(arrived, source.sequence);
-          if (found.empty())
-            return std::unexpected(err::id::frame_not_ready);
+          static constexpr detail::ending marker{end_type::sequence};
 
-          end = static_cast<std::size_t>(found.begin() - arrived.begin());
+          return detail::reader{input, detail::reader::unbounded, err::id::field_invalid_length}.until(marker).and_then([](const detail::reader& region) { return region.before(boundary.reserved); });
         }
-
-        if (end < Boundary.reserved)
-          return std::unexpected(err::id::field_invalid_length);
-
-        // A field that crosses this end contradicts the declared or scanned frame extent.
-        const auto size = end - Boundary.reserved;
-
-        return detail::region{arrived.first(std::min(size, arrived.size())), size, err::id::field_invalid_length};
       }
     }
 
-    template<traits::boundary Boundary, typename Field>
-    std::expected<std::size_t, err::id> process_field(byte_view data, std::size_t offset, Field& field)
-    {
-      auto found = find_region<Boundary>(data, offset);
-      if (!found)
-        return std::unexpected(found.error());
-
-      return detail::process(*found, field);
-    }
-
+    // Checks the length as soon as its range is complete, and the checksum after the last field.
     template<std::size_t Index>
-    std::expected<std::size_t, err::id> process_position(byte_view data)
+    std::optional<err::id> validate(byte_view data, const offsets_type& offsets) const
     {
-      auto& field = std::get<Index>(m_frame.fields);
-
-      if constexpr (Index == traits::position_contents<Frame>)
-        return process_contents(data, field);
-      else
-        return process_field<traits::field_boundary<Index, Frame>>(data, m_offsets[Index], field);
-    }
-
-    // The header selects one message, and only that message is parsed.
-    template<typename... Messages>
-    std::expected<std::size_t, err::id> process_contents(byte_view data, contents<Messages...>& contents)
-    {
-      std::expected<std::size_t, err::id> result = std::unexpected(err::id::content_unknown);
-
-      auto select = [&]<typename Message>() -> bool
+      if constexpr (constexpr auto position = traits::position_length<Frame>; position != traits::npos)
       {
-        if (!detail::selects(typename Message::match_policy_type{}, m_frame))
-          return false;
+        using length_type = std::tuple_element_t<position, fields_type>;
 
-        result = process_message(data, contents.active.template emplace<Message>());
+        if constexpr (Index == std::max(position, length_type::to))
+          if (offsets[length_type::to + 1] - offsets[length_type::from] != *std::get<position>(m_storage.members).value)
+            return err::id::field_invalid_length;
+      }
 
-        return true;
-      };
-
-      (void)(select.template operator()<Messages>() || ...);
-
-      return result;
-    }
-
-    template<typename Message>
-    std::expected<std::size_t, err::id> process_message(byte_view data, Message& message)
-    {
-      std::expected<std::size_t, err::id> consumed = 0;
-
-      auto parse = [&]<std::size_t Index>() -> bool
+      if constexpr (constexpr auto position = traits::position_checksum<Frame>; position != traits::npos && Index + 1 == field_count)
       {
-        auto field = process_field<traits::message_boundary<Index, Message, Frame>>(data, m_offsets[traits::position_contents<Frame>] + *consumed, std::get<Index>(message.fields));
+        using checksum_type = std::tuple_element_t<position, fields_type>;
 
-        if (field)
-          *consumed += *field;
-        else
-          consumed = std::unexpected(field.error());
+        if (checksum_type::calculate(data.subspan(offsets[checksum_type::from], offsets[checksum_type::to + 1] - offsets[checksum_type::from])) != *std::get<position>(m_storage.members).value)
+          return err::id::checksum_invalid;
+      }
 
-        return field.has_value();
-      };
-
-      [&]<std::size_t... I>(std::index_sequence<I...>) { (void)(parse.template operator()<I>() && ...); }(std::make_index_sequence<std::tuple_size_v<decltype(message.fields)>>{});
-
-      return consumed;
+      return std::nullopt;
     }
 
     void deliver()
     {
       if constexpr (traits::position_contents<Frame> != traits::npos)
       {
-        std::visit([&]<typename Message>(const Message& message)
+        std::visit([&]<typename Message>(const detail::storage<Message>& message)
         {
-          const frame_data<Frame, Message> data{m_frame, message};
+          const frame_data<Frame, Message> data{m_storage, message};
           std::invoke(m_callback, data);
-        }, std::get<traits::position_contents<Frame>>(m_frame.fields).active);
+        }, std::get<traits::position_contents<Frame>>(m_storage.members).active);
       }
       else
         std::invoke(m_callback, std::as_const(m_data));
-    }
-
-    std::optional<err::id> validate_length() const
-    {
-      using length_type = std::tuple_element_t<traits::position_length<Frame>, fields_type>;
-
-      const auto& length = std::get<traits::position_length<Frame>>(m_frame.fields);
-
-      if (m_offsets[length_type::to + 1] - m_offsets[length_type::from] != *length.value)
-        return err::id::field_invalid_length;
-
-      return std::nullopt;
-    }
-
-    std::optional<err::id> validate_checksum(byte_view data) const
-    {
-      const auto& checksum = traits::get_checksum(m_frame);
-
-      const auto from = m_offsets[checksum.from];
-      const auto to = m_offsets[checksum.to + 1];
-
-      if (checksum.calculate(data.subspan(from, to - from)) != *checksum.value)
-        return err::id::checksum_invalid;
-
-      return std::nullopt;
     }
   };
 }

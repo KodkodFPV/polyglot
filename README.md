@@ -2,7 +2,7 @@
 
 Polyglot is a C++23, header-only library for describing and parsing text and binary frames. A schema lists the fields of a frame in wire order, and the parser finds their boundaries, decodes their values, and passes each valid frame to a callback.
 
-It never allocates and never copies the input. The application owns the transport and the buffers, and decides what the payload means.
+It never allocates. It copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
 
 > **Status:** Parsing is implemented and covered by tests. Writing frames is not available yet.
 
@@ -60,7 +60,7 @@ int main()
     assert(payload && payload->size() == 2);
   };
 
-  polyglot::parser parser{frame{header{}, payload_length{}, payload{}, tail{}}, on_frame};
+  polyglot::parser parser{frame{}, on_frame};
 
   // The frame is not complete yet.
   auto partial = parser.process(std::span{input}.first(3));
@@ -115,7 +115,7 @@ using mode = polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, u8
 using status = polyglot::field<2, polyglot::enumeration<reply, size::terminated<'\n'>, polyglot::case_str<reply::ok, "OK">, polyglot::case_str<reply::error, "ERR">>>;
 ```
 
-The codecs in [include/polyglot/codec](include/polyglot/codec/) cover little- and big-endian integers and floats, and ASCII numbers and text.
+The codecs in [include/polyglot/codec](include/polyglot/codec/) cover little- and big-endian integers and floats, and ASCII numbers and text. A codec has no state: its settings are template parameters, as in `decimal<T, Width>`.
 
 ### Size policies
 
@@ -129,7 +129,7 @@ Every element states how its end is found. These policies all describe the value
 | `size::to_region_end`   | `41 42`           | Where the surrounding region ends. |
 | `size::matched`         | `41 42`           | After the longest matching case.   |
 
-Only an `enumeration` accepts `size::matched`, because the other elements have no cases.
+Only an `enumeration` accepts `size::matched`, because the other elements have no cases. Two more policies, `size::quoted` and `size::quotable`, are described under [Quotes](#quotes).
 
 For a field directly in a frame, `to_region_end` takes its end from a `length` that covers it, or from the marker that follows. The amount of received input is never a boundary.
 
@@ -137,12 +137,13 @@ For a field directly in a frame, `to_region_end` takes its end from a `length` t
 
 `tuple<Size, Split, Fields...>` holds different fields. `list<Element, Min, Max, Size, Split>` repeats one element. Both can be nested. The split policy says how the content is divided:
 
-| Policy                            | How elements are separated                                      |
-| :-------------------------------- | :-------------------------------------------------------------- |
-| `split::implicit`                 | They follow one another, and each finds its own end.            |
-| `split::fixed<N>`                 | Each occupies a slot of `N` bytes.                              |
-| `split::delimited<Bytes...>`      | A separator stands between them.                                |
-| `split::quoted<Split, Quotes...>` | As in `Split`, but an element may be enclosed, as in `"1,2,3"`. |
+| Policy                       | How elements are separated            |
+| :--------------------------- | :------------------------------------ |
+| `split::implicit`            | They follow one another directly.     |
+| `split::fixed<N>`            | Each occupies a slot of `N` bytes.    |
+| `split::delimited<Bytes...>` | A separator stands between them.      |
+
+Every element finds its own end. Only a `to_region_end` element stops at the next separator, or at the end of a container around it. In all other elements, these bytes are content: a list that ends with `00` can hold prefixed elements that contain `00`.
 
 This frame is a length-prefixed list of up to eight three-byte records:
 
@@ -162,6 +163,49 @@ using packet = polyglot::frame<records>;
 
 The prefix counts bytes, not records: `06` means two records.
 
+### Quotes
+
+A `size::quote` has an opening marker, a closing marker, and optionally an escape. Two size policies use it:
+
+| Policy                      | What it accepts                                                        |
+| :-------------------------- | :--------------------------------------------------------------------- |
+| `size::quoted<Quotes...>`   | Only an element in quotes.                                             |
+| `size::quotable<Quotes...>` | An element in quotes, or one without them that ends as `to_region_end`. |
+
+This row has a name in quotes and a number that may have them:
+
+```cpp
+#include <string_view>
+
+#include <polyglot/codec/ascii_decimal.hpp>
+#include <polyglot/codec/ascii_text.hpp>
+
+using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
+
+enum class place_id { row, name, code };
+
+using place_name = polyglot::field<place_id::name, polyglot::value<std::string_view, size::quoted<double_quote>, polyglot::codec::ascii::text>>;
+using place_code = polyglot::field<place_id::code, polyglot::value<std::uint16_t, size::quotable<double_quote>, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+using place_row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, place_name, place_code>;
+using place_frame = polyglot::frame<polyglot::field<place_id::row, place_row>>;
+```
+
+| Line              | Name      | Code                          |
+| :---------------- | :-------- | :---------------------------- |
+| `"my home",42\n`  | `my home` | 42                            |
+| `"a,b","42"\n`    | `a,b`     | 42                            |
+| `my home,42\n`    |           | Error: `field_invalid_quote`  |
+
+Inside quotes, separators and terminators are content. Codecs get the bytes without the markers, so any element can have quotes.
+
+On a `tuple` or `list`, the quotes stand around the whole content. This list reads `"1,2,3"`:
+
+```cpp
+using number_list = polyglot::list<polyglot::bytes<size::to_region_end>, 0, 8, size::quoted<double_quote>, split::delimited<','>>;
+```
+
+If a closing marker gets lost, the parser takes the following lines as content and returns `frame_not_ready` until another marker arrives. The application limits this wait, for example by the size of its buffer.
+
 ## Read the data
 
 `get<Id>()` reads a field. For `bytes`, `value`, and `enumeration` it returns a `const std::optional<T>&`, which is empty when a delimited position was omitted. For a container it returns a view that is read the same way:
@@ -176,7 +220,22 @@ auto on_packet = [](const polyglot::frame_data<packet>& data)
 };
 ```
 
-`frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback.
+A text, which is a `value` of type `std::string_view`, may contain escapes. Read it into a buffer, which receives the text without them:
+
+```cpp
+auto on_place = [](const polyglot::frame_data<place_frame>& data)
+{
+  std::array<char, 32> buffer;
+
+  // "say \"hi\"" becomes: say "hi"
+  if (const auto name = data.get<place_id::row>().get<place_id::name>(buffer))
+    use_name(*name);
+};
+```
+
+The result is a `std::expected<std::string_view, polyglot::err::id>`. Its error is `field_omitted` for an omitted position, and `codec_value_out_of_range` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
+
+`frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback. A text in your own buffer stays valid.
 
 ## Handle different messages
 
@@ -219,7 +278,7 @@ struct on_message
   void operator()(const polyglot::frame_data<message_frame, unknown>& data) const { log_unknown(*data.get<message_id::command>()); }
 };
 
-polyglot::parser message_parser{message_frame{{}, {}, {}}, on_message{}};
+polyglot::parser message_parser{message_frame{}, on_message{}};
 ```
 
 Do not use this `frame_data` after the next `process()` call, which may replace the message that it refers to.

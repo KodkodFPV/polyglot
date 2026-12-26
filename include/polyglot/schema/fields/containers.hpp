@@ -3,8 +3,6 @@
 #include <cstddef>
 #include <type_traits>
 #include <concepts>
-#include <array>
-#include <tuple>
 
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
@@ -61,6 +59,10 @@ namespace polyglot
       typename T::element_type;
       requires std::same_as<T, field<T::id, typename T::element_type>>;
     };
+
+    // A list or a tuple, or a field with one.
+    template<typename T>
+    concept is_divided = requires { typename T::split_policy_type; };
   }
 
   // List container
@@ -69,15 +71,9 @@ namespace polyglot
   {
     using split_policy_type = SplitPolicy;
     using element_type      = Element;
-    using storage_type      = std::array<Element, MaxNum>;
 
     static constexpr std::size_t min_num = MinNum;
     static constexpr std::size_t max_num = MaxNum;
-
-    [[no_unique_address]] SplitPolicy split_policy{};
-
-    storage_type elements{};
-    std::size_t  count = 0;
 
     static_assert(MaxNum > 0, "list: MaxNum must be greater than zero");
     static_assert(MinNum <= MaxNum, "list: MinNum must not exceed MaxNum");
@@ -126,11 +122,6 @@ namespace polyglot
   struct tuple : size_policy<SizePolicy>
   {
     using split_policy_type = SplitPolicy;
-    using storage_type      = std::tuple<Fields...>;
-
-    [[no_unique_address]] SplitPolicy split_policy{};
-
-    storage_type elements{};
 
     static_assert(detail::has_unique_ids<Fields...>(), "tuple: field IDs must be unique");
     static_assert(sizeof...(Fields) > 0, "tuple: must contain at least one field");

@@ -1,14 +1,11 @@
 #pragma once
 
 #include <cstdint>
-#include <cstddef>
-#include <limits>
 #include <utility>
 #include <algorithm>
 #include <ranges>
 #include <span>
 #include <optional>
-#include <expected>
 #include <tuple>
 
 #include <polyglot/error.hpp>
@@ -18,133 +15,38 @@
 
 #include <polyglot/schema/traits/size_policy.hpp>
 
-#include "region.hpp"
+#include "reader.hpp"
+#include "storage.hpp"
+#include "framing.hpp"
 
 
 namespace polyglot::detail
 {
-  // The value bytes of one element together with the wire extent that carried them.
-  struct extent
-  {
-    using byte_view = std::span<const std::uint8_t>;
-
-    byte_view   bytes{};
-    std::size_t consumed = 0;
-  };
-
-  using extent_result = std::expected<extent, err::id>;
-
-  // Size policies
-  template<std::size_t N>
-  extent_result find_extent(region region, const size_policy<size::fixed<N>>&)
-  {
-    auto bytes = region.take(N);
-    if (!bytes)
-      return std::unexpected(bytes.error());
-
-    return extent{*bytes, N};
-  }
-
-  template<std::size_t N, typename Codec>
-  extent_result find_extent(region region, const size_policy<size::dynamic<N, Codec>>& element)
-  {
-    auto prefix = region.take(N);
-    if (!prefix)
-      return std::unexpected(prefix.error());
-
-    auto decoded = element.policy_size.codec.decode(*prefix);
-    if (!decoded || !std::in_range<std::size_t>(*decoded))
-      return std::unexpected(err::id::field_invalid_length);
-
-    const auto value_size = static_cast<std::size_t>(*decoded);
-    if (value_size > std::numeric_limits<std::size_t>::max() - N)
-      return std::unexpected(err::id::field_invalid_length);
-
-    auto bytes = region.take(N + value_size);
-    if (!bytes)
-      return std::unexpected(bytes.error());
-
-    return extent{bytes->subspan(N), N + value_size};
-  }
-
-  template<auto... Bytes>
-  extent_result find_extent(region region, const size_policy<size::terminated<Bytes...>>& element)
-  {
-    constexpr std::size_t terminator = size::terminated<Bytes...>::terminator_size;
-
-    if (terminator > region.end)
-      return std::unexpected(region.overflow);
-
-    const auto found = std::ranges::search(region.available, element.policy_size.terminator_sequence);
-    if (found.empty())
-      return std::unexpected(region.available.size() < region.end ? err::id::frame_not_ready : err::id::field_invalid_terminator);
-
-    const auto value_size = static_cast<std::size_t>(found.begin() - region.available.begin());
-
-    return extent{region.available.first(value_size), value_size + terminator};
-  }
-
-  inline extent_result find_extent(region region, const size_policy<size::to_region_end>&)
-  {
-    auto bytes = region.take(region.end);
-    if (!bytes)
-      return std::unexpected(bytes.error());
-
-    return extent{*bytes, region.end};
-  }
-
-  template<typename T, typename... Cases>
-  extent_result find_extent(region region, const enumeration<T, size::matched, Cases...>& element)
-  {
-    std::optional<std::size_t> longest;
-
-    for (const auto& entry : element.entries)
-    {
-      const auto size = entry.sequence.size();
-      const auto arrived = std::min(size, region.available.size());
-
-      if (size > region.end || !std::ranges::equal(region.available.first(arrived), entry.sequence.first(arrived)))
-        continue;
-
-      // The case agrees with every received byte and needs more of them, so it is longer than any complete one.
-      if (arrived < size)
-        return std::unexpected(err::id::frame_not_ready);
-
-      longest = std::max(longest.value_or(0), size);
-    }
-
-    if (!longest)
-      return std::unexpected(err::id::field_invalid_enum);
-
-    return extent{region.available.first(*longest), *longest};
-  }
-  // =============
-
   // Elements
   template<typename Policy>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, polyglot::bytes<Policy>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<polyglot::bytes<Policy>>& result)
   {
-    element.value = bytes;
+    result.value = bytes;
 
     return std::nullopt;
   }
 
   template<typename T, typename Policy, typename Codec>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, value<T, Policy, Codec>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<value<T, Policy, Codec>>& result)
   {
-    auto decoded = element.codec.decode(bytes);
+    auto decoded = Codec{}.decode(bytes);
     if (!decoded)
       return decoded.error();
 
-    element.value = std::move(*decoded);
+    result.value = std::move(*decoded);
 
     return std::nullopt;
   }
 
   template<typename T, typename Policy, typename... Cases>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, enumeration<T, Policy, Cases...>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<enumeration<T, Policy, Cases...>>& result)
   {
-    for (const auto& entry : element.entries)
+    for (const auto& entry : enumeration<T, Policy, Cases...>::entries)
     {
       if constexpr (traits::is_size_policy_fixed<Policy>)
       {
@@ -157,29 +59,69 @@ namespace polyglot::detail
       else if (!std::ranges::equal(bytes, entry.sequence))
         continue;
 
-      element.value = entry.value;
+      result.value = entry.value;
 
       return std::nullopt;
     }
 
     return err::id::field_invalid_enum;
   }
+
+  // The content of an element that is not divided. Its end is found first, and the bytes before it are interpreted at once.
+  template<typename Element>
+    requires (!concepts::is_divided<Element>)
+  std::optional<err::id> parse_content(reader& content, storage<Element>& result)
+  {
+    const auto bytes = content.take_rest();
+    if (!bytes)
+      return bytes.error();
+
+    // A missing terminator is reported before the errors of the value.
+    if constexpr (traits::is_size_policy_terminated<typename Element::size_policy_type>)
+      if (content.is_finished())
+        return err::id::field_invalid_terminator;
+
+    return decode(*bytes, result);
+  }
   // ========
 
   // Clearing an omitted or unreached position must not leave an earlier result visible.
   template<typename Element>
-  constexpr void clear(Element& element)
+  constexpr void clear(storage<Element>& result)
   {
-    if constexpr (requires { element.value; })
-      element.value.reset();
-    else if constexpr (requires { element.count; })
+    if constexpr (requires { result.value; })
     {
-      element.count = 0;
+      result.value.reset();
 
-      for (auto& child : element.elements)
+      if constexpr (is_text<storage<Element>>)
+        result.quote = nullptr;
+    }
+    else if constexpr (requires { result.count; })
+    {
+      result.count = 0;
+
+      for (auto& child : result.elements)
         clear(child);
     }
-    else if constexpr (requires { element.elements; })
-      std::apply([](auto&... fields) { (clear(fields), ...); }, element.elements);
+    else if constexpr (requires { result.members; })
+      std::apply([](auto&... members) { (clear(members), ...); }, result.members);
+  }
+
+  // Gives the quote to every text of a parsed result. A text inside an inner enclosure already has its own.
+  template<typename Element>
+  constexpr void set_quote(storage<Element>& result, const size::active_quote& quote)
+  {
+    if constexpr (is_text<storage<Element>>)
+    {
+      if (!result.quote)
+        result.quote = &quote;
+    }
+    else if constexpr (requires { result.count; })
+    {
+      for (auto& child : std::span{result.elements}.first(result.count))
+        set_quote(child, quote);
+    }
+    else if constexpr (requires { result.members; })
+      std::apply([&](auto&... members) { (set_quote(members, quote), ...); }, result.members);
   }
 }

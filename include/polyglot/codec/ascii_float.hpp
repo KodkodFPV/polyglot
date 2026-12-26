@@ -3,27 +3,31 @@
 #include <cstdint>
 #include <cstddef>
 #include <type_traits>
+#include <cmath>
 #include <algorithm>
 #include <charconv>
 #include <span>
-#include <optional>
 #include <expected>
+#include <system_error>
 
 #include <polyglot/error.hpp>
+#include <polyglot/codec/ascii_zeros.hpp>
 
 
 namespace polyglot::codec::ascii
 {
-  template<typename T, std::chars_format Format = std::chars_format::general, int Precision = 6>
+  // Width is the smallest number of bytes to write: a shorter number gets zeros after its sign, but `inf` and `nan` do not.
+  template<typename T, std::chars_format Format = std::chars_format::general, int Precision = 6, std::size_t Width = 1>
   struct floating_point
   {
     static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>, "Codec ascii::floating_point: type must be float or double");
     static_assert(Format == std::chars_format::general || Format == std::chars_format::fixed || Format == std::chars_format::scientific, "Codec ascii::floating_point: format must be general, fixed, or scientific");
     static_assert(Precision >= 0, "Codec ascii::floating_point: precision must be nonnegative");
+    static_assert(Width > 0, "Codec ascii::floating_point: width must be positive");
 
     using value_type = T;
 
-    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
+    static constexpr bool accepts_size(std::size_t size) noexcept { return size >= Width; }
 
     std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
@@ -48,20 +52,19 @@ namespace polyglot::codec::ascii
       return value;
     }
 
-    std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
-      if (bytes.empty())
-        return err::id::codec_invalid_size;
-
       char* first = reinterpret_cast<char*>(bytes.data());
       char* last = reinterpret_cast<char*>(first + bytes.size());
       const auto result = std::to_chars(first, last, value, Format, Precision);
       if (result.ec != std::errc{})
-        return err::id::codec_value_out_of_range;
+        return std::unexpected(err::id::codec_value_out_of_range);
 
-      std::fill(result.ptr, first + bytes.size(), '\0');
+      const std::size_t size = static_cast<std::size_t>(result.ptr - first);
+      if (!std::isfinite(value))
+        return size;
 
-      return std::nullopt;
+      return detail::fill_zeros<Width>(bytes, size);
     }
   };
 }

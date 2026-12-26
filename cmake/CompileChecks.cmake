@@ -12,19 +12,31 @@ set_target_properties(polyglot_header_checks PROPERTIES UNITY_BUILD OFF)
 target_link_libraries(polyglot_header_checks PRIVATE polyglot)
 add_dependencies(polyglot_tests polyglot_header_checks)
 
+# Each invalid program is one direct call of the compiler, which only checks it and writes no files.
+# The tests therefore need no build tree of their own and can run in parallel.
+separate_arguments(compile_fail_command NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+list(PREPEND compile_fail_command "${CMAKE_CXX_COMPILER}")
+list(APPEND compile_fail_command ${CMAKE_CXX23_EXTENSION_COMPILE_OPTION} "-I${PROJECT_SOURCE_DIR}/include")
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  list(APPEND compile_fail_command /nologo /Zs)
+else()
+  list(APPEND compile_fail_command -fsyntax-only)
+endif()
+
+# Visual Studio passes the directories of the standard headers only to its own builds.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+  cmake_host_system_information(RESULT windows_kits QUERY WINDOWS_REGISTRY "HKLM/SOFTWARE/Microsoft/Windows Kits/Installed Roots" VALUE KitsRoot10 VIEW 32_64)
+  cmake_path(CONVERT "${windows_kits}" TO_CMAKE_PATH_LIST windows_kits)
+  cmake_path(APPEND windows_kits Include "${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}" ucrt)
+  string(REGEX REPLACE "/bin/[^/]+/[^/]+/[^/]+$" "/include" msvc_include "${CMAKE_CXX_COMPILER}")
+  list(APPEND compile_fail_command "-I${msvc_include}" "-I${windows_kits}")
+endif()
+
 function(polyglot_compile_failure source name diagnostic)
-  add_library(compile_fail_${name} OBJECT EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/compile_fail/${source}.cpp")
-  target_link_libraries(compile_fail_${name} PRIVATE polyglot)
   string(TOUPPER "${name}" macro)
-  target_compile_definitions(compile_fail_${name} PRIVATE POLYGLOT_CASE_${macro})
-  add_test(NAME "compile_fail.${name}" COMMAND "${CMAKE_COMMAND}"
-    "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
-    "-DCONFIG=$<CONFIG>"
-    "-DCASE_NAME=${name}"
-    "-DEXPECTED_DIAGNOSTIC=${diagnostic}"
-    -P "${PROJECT_SOURCE_DIR}/cmake/ExpectCompileFailure.cmake")
-  # Build tools may share bookkeeping files within one build tree.
-  set_tests_properties("compile_fail.${name}" PROPERTIES LABELS compile_fail TIMEOUT 120 RESOURCE_LOCK compile_fail_build)
+  add_test(NAME "compile_fail.${name}" COMMAND ${compile_fail_command} "-DPOLYGLOT_CASE_${macro}" "${PROJECT_SOURCE_DIR}/tests/compile_fail/${source}.cpp")
+  # An error with the diagnostic proves that the compiler rejected the program, and why.
+  set_tests_properties("compile_fail.${name}" PROPERTIES LABELS compile_fail TIMEOUT 120 PASS_REGULAR_EXPRESSION "error[^\n]*(${diagnostic})")
 endfunction()
 
 # Root frame structure, rejected by check::validate_structure.
@@ -52,6 +64,9 @@ foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_e
                       to_region_end_length_after to_region_end_length_outside to_region_end_length_variable_suffix)
   polyglot_compile_failure(schema ${case} "to_region_end: requires an independent end and a fixed wire suffix")
 endforeach()
+foreach(case IN ITEMS quotable_unbounded quotable_quoted_suffix)
+  polyglot_compile_failure(schema ${case} "quotable: requires an independent end and a fixed wire suffix")
+endforeach()
 polyglot_compile_failure(schema duplicate_contents "frame: at most one contents is allowed")
 foreach(case IN ITEMS contents_empty_frame matched_empty_frame matched_empty_message matched_empty_message_field)
   polyglot_compile_failure(schema ${case} "frame: must occupy at least one byte")
@@ -70,14 +85,14 @@ endforeach()
 foreach(case IN ITEMS match_value_range match_enum_case)
   polyglot_compile_failure(schema ${case} "equals: field can never hold this value")
 endforeach()
-foreach(case IN ITEMS message_unbounded header_unbounded)
+foreach(case IN ITEMS message_unbounded message_variable_suffix message_variable_tail header_unbounded)
   polyglot_compile_failure(schema ${case} "to_region_end: requires an independent end and a fixed wire suffix")
 endforeach()
 foreach(case IN ITEMS message_length_limit message_length_sum)
   polyglot_compile_failure(schema ${case} "field length: codec must be able to state the smallest range size")
 endforeach()
-foreach(case IN ITEMS message_scanned_stop message_scanned_later message_scanned_suffix)
-  polyglot_compile_failure(schema ${case} "terminated: terminator conflicts with a sequence scanned around it")
+foreach(case IN ITEMS message_separator_marker message_separator_reserved)
+  polyglot_compile_failure(schema ${case} "delimited: separator must not hold a sequence where it may end the container")
 endforeach()
 
 # Local declarations, rejected by the element, policy, container, or framing field itself.
@@ -99,17 +114,31 @@ polyglot_compile_failure(schema_local match_repeated_field "all: conditions must
 foreach(case IN ITEMS contents_repeated_key contents_general_first contents_always_first)
   polyglot_compile_failure(schema_local ${case} "contents: a message is unreachable behind an earlier one")
 endforeach()
-polyglot_compile_failure(schema_local quote_duplicate_marker "quoted: marker sequences must be unique")
-polyglot_compile_failure(schema_local quote_duplicate_marker_escape "quoted: marker sequences must be unique")
-polyglot_compile_failure(schema_local quote_separator_marker "quoted: separator must differ from every opening marker")
-polyglot_compile_failure(schema_local quote_empty_marker "quote: marker must not be empty")
+foreach(case IN ITEMS quote_duplicate_marker quote_duplicate_marker_escape quote_duplicate_marker_close)
+  polyglot_compile_failure(schema_local ${case} "quote: opening markers must be unique")
+endforeach()
+polyglot_compile_failure(schema_local quote_empty_open "quote: opening marker must not be empty")
+polyglot_compile_failure(schema_local quote_empty_close "quote: closing marker must not be empty")
+foreach(case IN ITEMS quote_doubled_escape_marker quote_doubled_escape_prefix)
+  polyglot_compile_failure(schema_local ${case} "quote: closing marker must not start with its doubled escape")
+endforeach()
 
 # Recursive structure, rejected while traversing nested elements.
-foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_variable_suffix quoted_unbounded_base
-                      unbounded_tuple unbounded_list implicit_list_remainder quoted_list_remainder)
+foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_suffix
+                      unbounded_tuple unbounded_list implicit_list_remainder)
   polyglot_compile_failure(schema_recursive ${case} "to_region_end: requires an independent end and a fixed wire suffix")
 endforeach()
-foreach(case IN ITEMS fixed_slot_child quoted_fixed_slot_child quoted_slot_too_small quoted_slot_partial_list slot_prefix_too_large
+foreach(case IN ITEMS quotable_variable_suffix quotable_list_remainder)
+  polyglot_compile_failure(schema_recursive ${case} "quotable: requires an independent end and a fixed wire suffix")
+endforeach()
+foreach(case IN ITEMS marker_separator marker_separator_prefix marker_list_terminator marker_inherited_terminator marker_tuple_terminator
+                      marker_first_member)
+  polyglot_compile_failure(schema_recursive ${case} "quote: separator or terminator must not start with an opening marker")
+endforeach()
+foreach(case IN ITEMS marker_behind_separator marker_second_member)
+  polyglot_compile_failure(schema_recursive ${case} "quote: terminator must not start with a separator and an opening marker")
+endforeach()
+foreach(case IN ITEMS fixed_slot_child quoted_slot_markers quoted_slot_codec quotable_slot_codec quoted_slot_partial_list slot_prefix_too_large
                       slot_terminator_too_large slot_content_size slot_nested_slots slot_codec_width slot_enum_width)
   polyglot_compile_failure(schema_recursive ${case} "Split fixed: child wire size must fit a complete slot")
 endforeach()
@@ -124,15 +153,16 @@ endforeach()
 foreach(case IN ITEMS dynamic_prefix_limit dynamic_text_prefix_limit)
   polyglot_compile_failure(schema_recursive ${case} "dynamic: prefix must be able to state the smallest content size")
 endforeach()
-foreach(case IN ITEMS terminator_same terminator_contains terminator_through_quoted terminator_all_ancestors
-                      terminator_outer_separator scanned_stop scanned_delimiter scanned_fixed_suffix)
-  polyglot_compile_failure(schema_recursive ${case} "terminated: terminator conflicts with a sequence scanned around it")
+foreach(case IN ITEMS separator_same separator_through_container separator_terminator separator_terminator_prefix separator_marker
+                      separator_reserved_marker separator_reserved_levels)
+  polyglot_compile_failure(schema_recursive ${case} "delimited: separator must not hold a sequence where it may end the container")
 endforeach()
-foreach(case IN ITEMS separator_same separator_through_quoted separator_terminator separator_scanned terminator_separator terminator_quoted_separator)
-  polyglot_compile_failure(schema_recursive ${case} "delimited: separator conflicts with a sequence scanned around it")
+foreach(case IN ITEMS case_terminator case_separator case_outer_separator case_stop)
+  polyglot_compile_failure(schema_recursive ${case} "enumeration: case must not contain a sequence that may end it")
 endforeach()
-foreach(case IN ITEMS case_terminator case_terminator_fixed case_separator case_scanned_stop)
-  polyglot_compile_failure(schema_recursive ${case} "enumeration: case conflicts with a sequence scanned around it")
+foreach(case IN ITEMS case_starts_matched case_starts_fixed case_starts_terminated case_starts_list case_starts_slot case_starts_marker
+                      case_starts_first_member case_starts_nested_list)
+  polyglot_compile_failure(schema_recursive ${case} "enumeration: case must not look like an omitted position or the end of a container")
 endforeach()
 polyglot_compile_failure(schema_recursive nested_field_ids "tuple: field IDs must be unique")
 
@@ -142,3 +172,7 @@ polyglot_compile_failure(api callback_misses_message "parser: callback must acce
 polyglot_compile_failure(api missing_bytes_policy "too few template arguments|wrong number of template arguments")
 polyglot_compile_failure(api negative_float_precision "Codec ascii::floating_point: precision must be nonnegative")
 polyglot_compile_failure(api hex_float_format "Codec ascii::floating_point: format must be general")
+foreach(codec IN ITEMS decimal hexadecimal binary)
+  polyglot_compile_failure(api zero_width_${codec} "Codec ascii::${codec}: width must be positive")
+endforeach()
+polyglot_compile_failure(api zero_width_float "Codec ascii::floating_point: width must be positive")

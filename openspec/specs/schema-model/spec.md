@@ -30,6 +30,13 @@ Defines how a frame is described at compile time: its fields, elements, local na
 - **WHEN** a frame contains a `content` without `contents` around it
 - **THEN** the schema is rejected at compile time
 
+### Requirement: Schema without data
+A schema SHALL be described by its type alone. An object of a frame, a field, an element, a message, or `contents` MUST NOT hold data, neither settings nor parsed values.
+
+#### Scenario: [compile-check] Empty schema types
+- **WHEN** a frame with every framing field, a `bytes`, a `value`, an `enumeration`, a `tuple`, a `list`, and `contents` is examined
+- **THEN** the frame and each of its members are empty types
+
 ### Requirement: Field naming
 `field<Id, Element>` SHALL give an element a local name. It MUST NOT add wire bytes or parsing behavior of its own.
 
@@ -114,7 +121,7 @@ IDs SHALL be unique among the immediate `field` members of one `frame`, `tuple`,
 - **THEN** the list has no elements
 
 ### Requirement: Caller-owned storage
-Parsing SHALL NOT use the heap or copy payload bytes. Containers MUST own fixed storage for all their descendants.
+Parsing SHALL NOT use the heap or copy payload bytes. The parser MUST own fixed storage for the values of all fields and their descendants, with room for `MaxNum` elements in every list.
 
 #### Scenario: Bytes refer to the input
 - **WHEN** a frame with `bytes` fields of every size policy is parsed
@@ -122,7 +129,7 @@ Parsing SHALL NOT use the heap or copy payload bytes. Containers MUST own fixed 
 
 #### Scenario: [compile-check] List storage
 - **WHEN** a list has `MaxNum` 4
-- **THEN** its storage is an array of four elements
+- **THEN** its storage is an array of four results
 
 ### Requirement: Compile-time structure validation
 An invalid schema SHALL be rejected at compile time, by its declarations or by `check::validate_structure`. The parser relies on that and MUST check only facts that arrive on the wire.
@@ -173,8 +180,8 @@ An invalid schema SHALL be rejected at compile time, by its declarations or by `
 - **THEN** the declaration is rejected
 
 ### Requirement: Message storage
-`contents` SHALL own storage for one message at a time, large enough for any listed message, and MUST NOT use the heap.
+The parser SHALL own storage for one message of `contents` at a time, large enough for any listed message, and MUST NOT use the heap.
 
 #### Scenario: [compile-check] Shared storage
 - **WHEN** `contents` lists two messages, each with a list of 64 elements
-- **THEN** it is smaller than the two messages together
+- **THEN** its storage is smaller than that of the two messages together

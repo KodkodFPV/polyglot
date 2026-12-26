@@ -16,6 +16,7 @@ namespace polyglot::err
     field_invalid_separator,
     field_invalid_quote,
     field_invalid_enum,
+    field_omitted,
     container_invalid_count,
     codec_invalid_size,
     codec_invalid_character,

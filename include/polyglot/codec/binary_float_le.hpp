@@ -6,7 +6,6 @@
 #include <limits>
 #include <type_traits>
 #include <span>
-#include <optional>
 #include <expected>
 
 #include <polyglot/error.hpp>
@@ -24,6 +23,7 @@ namespace polyglot::codec::bin
 
     using value_type = T;
     using bits_type = std::conditional_t<std::is_same_v<T, float>, std::uint32_t, std::uint64_t>;
+    static constexpr std::size_t encoded_size = sizeof(T);
 
     static constexpr bool accepts_size(std::size_t size) noexcept
     {
@@ -42,16 +42,16 @@ namespace polyglot::codec::bin
       return std::bit_cast<T>(bits);
     }
 
-    constexpr std::optional<err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return err::id::codec_invalid_size;
+        return std::unexpected(err::id::codec_invalid_size);
 
       const auto bits = std::bit_cast<bits_type>(value);
       for (std::size_t i = 0; i < bytes.size(); ++i)
         bytes[i] = static_cast<std::uint8_t>(bits >> (i * 8));
 
-      return std::nullopt;
+      return bytes.size();
     }
   };
 }

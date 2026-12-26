@@ -64,8 +64,8 @@ namespace polyglot::traits
   template<typename T>
   inline constexpr bool is_checksum = false;
 
-  template<typename Element, std::size_t Size, std::size_t From, std::size_t To, typename Codec, auto Calculate>
-  inline constexpr bool is_checksum<checksum<Element, Size, From, To, Codec, Calculate>> = true;
+  template<typename Value, std::size_t Size, std::size_t From, std::size_t To, typename Codec, auto Calculate>
+  inline constexpr bool is_checksum<checksum<Value, Size, From, To, Codec, Calculate>> = true;
 
   template<typename T>
   inline constexpr bool is_framing = is_start<T> || is_stop<T> || is_delimiter<T> || is_length<T> || is_checksum<T>;

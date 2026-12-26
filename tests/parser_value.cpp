@@ -12,7 +12,6 @@
 #include <array>
 #include <string_view>
 #include <span>
-#include <optional>
 #include <expected>
 
 namespace size = polyglot::size;
@@ -40,12 +39,12 @@ struct reject_ff
     return bytes[0];
   }
 
-  std::optional<polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
+  std::expected<std::size_t, polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || value == 0xFF)
-      return polyglot::err::id::codec_invalid_size;
+      return std::unexpected(polyglot::err::id::codec_invalid_size);
     bytes[0] = value;
-    return std::nullopt;
+    return 1;
   }
 };
 
@@ -62,11 +61,11 @@ struct empty_value
     return 42;
   }
 
-  std::optional<polyglot::err::id> encode(int value, std::span<std::uint8_t> bytes) const noexcept
+  std::expected<std::size_t, polyglot::err::id> encode(int value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (value != 42 || !bytes.empty())
-      return polyglot::err::id::codec_invalid_size;
-    return std::nullopt;
+      return std::unexpected(polyglot::err::id::codec_invalid_size);
+    return 0;
   }
 };
 
@@ -74,7 +73,7 @@ TEST_CASE("parser accepts empty value representations with variable size policie
 {
   using frame = polyglot::frame<polyglot::field<2, polyglot::value<int, size::dynamic<1, u8>, empty_value>>, polyglot::field<3, polyglot::value<int, size::terminated<';'>, empty_value>>, polyglot::field<4, polyglot::value<int, size::to_region_end, empty_value>>, polyglot::stop<'!'>>;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data) {
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) {
     ++calls;
     CHECK(data.get<2>().value() == 42);
     CHECK(data.get<3>().value() == 42);
@@ -92,7 +91,7 @@ TEST_CASE("parser decodes only value bytes and recovers after codec errors")
   using frame = polyglot::frame<polyglot::field<field_id::first, polyglot::value<std::uint8_t, size::fixed<1>, reject_ff>>, polyglot::field<field_id::fourth, polyglot::bytes<size::fixed<1>>>, polyglot::field<field_id::second, polyglot::value<std::uint8_t, size::dynamic<1, u8>, reject_ff>>, polyglot::field<field_id::third, polyglot::value<std::uint8_t, size::terminated<','>, reject_ff>>>;
   const std::array<std::uint8_t, 6> valid{0x10, 0x41, 1, 0x20, 0x30, ','};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<field_id::first>().value() == 0x10);
@@ -130,7 +129,7 @@ TEST_CASE("parser resolves a to_region_end value from length and excludes its fi
   using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::value<std::int16_t, size::to_region_end, decimal>>, polyglot::stop<'!'>>;
   std::int16_t value = 0;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     value = data.get<1>().value();
@@ -150,28 +149,28 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   SECTION("dynamic size is zero")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::dynamic<1, u8>, u8>>>;
-    polyglot::parser parser{frame{{}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> input{0};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   SECTION("terminated value exceeds codec width")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::terminated<','>, u8>>>;
-    polyglot::parser parser{frame{{}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, ','};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   SECTION("to_region_end value exceeds codec width")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::to_region_end, u8>>, polyglot::stop<'!'>>;
-    polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, '!'};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   CHECK(calls == 0);
 }
 
-TEST_CASE("parser exposes ASCII text values without copying")
+TEST_CASE("parser copies an ASCII text to the buffer of the application")
 {
   using text = polyglot::codec::ascii::text;
   static_assert(std::is_same_v<text::value_type, std::string_view>);
@@ -179,13 +178,17 @@ TEST_CASE("parser exposes ASCII text values without copying")
   using frame = polyglot::frame<polyglot::field<9, polyglot::value<std::string_view, size::fixed<4>, text>>>;
   const std::array<std::uint8_t, 4> valid{'O', 'K', 0, 0};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
-    static_assert(std::is_same_v<decltype(data.get<9>().value()), const std::string_view&>);
-    CHECK(data.get<9>().value().compare("OK") == 0);
-    CHECK(data.get<9>().value().data() == reinterpret_cast<const char*>(valid.data()));
-    REQUIRE(data.get<9>().has_value());
+
+    // The padding takes no room.
+    std::array<char, 2> buffer{};
+    const auto value = data.get<9>(buffer);
+    REQUIRE(value.has_value());
+    CHECK(value->compare("OK") == 0);
+    CHECK(value->data() == buffer.data());
+    CHECK(data.get<9>(std::span{buffer}.first(1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   }};
 
   CHECK(parser.process(valid) == valid.size());

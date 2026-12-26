@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines how the content of a `tuple` or `list` is divided into positions, how enclosures protect element bytes, and how omitted positions and counts are treated.
+Defines how the content of a `tuple` or `list` is divided into positions, how the end of a container is found, and how omitted positions and counts are treated.
 
 ## Requirements
 
 ### Requirement: Order of container parsing
-The size policy SHALL establish a container's bytes, the split policy SHALL partition them, and only then are the positions counted. A count MUST NOT establish a byte boundary, even when `MinNum == MaxNum`.
+The size policy SHALL decide where a container ends, and the split policy how its positions are divided. A count MUST NOT establish a byte boundary, even when `MinNum == MaxNum`.
 
 #### Scenario: Prefix counts bytes
 - **GIVEN** a list of three-byte records with a one-byte size prefix
@@ -54,7 +54,7 @@ The size policy SHALL establish a container's bytes, the split policy SHALL part
 - **THEN** the schema is valid
 
 ### Requirement: Delimited split
-`split::delimited<Bytes...>` SHALL separate positions with a nonempty byte sequence. Separators are found before the child is parsed, from left to right and without overlap. A child's prefix or terminator MUST NOT hide a separator.
+`split::delimited<Bytes...>` SHALL separate positions with a nonempty byte sequence. Every element finds its own end first, and then a separator or the end of the container MUST follow. A `to_region_end` element, also a last member, stops at the next separator. In an element that ends by another rule, a separator is content.
 
 #### Scenario: Separated members
 - **GIVEN** a comma-delimited tuple with three members and a newline terminator
@@ -66,140 +66,20 @@ The size policy SHALL establish a container's bytes, the split policy SHALL part
 - **WHEN** the content is `a-b->c`
 - **THEN** the elements are `a-b` and `c`
 
-#### Scenario: Prefixed child in a slot
-- **GIVEN** a comma-delimited list of elements with a one-byte prefix
-- **WHEN** a slot contains `01 41 42`
-- **THEN** parsing returns `field_invalid_size`, because one byte remains unused
-
 #### Scenario: Separator inside prefixed content
-- **GIVEN** the same list
+- **GIVEN** a comma-delimited list of elements with a one-byte prefix
 - **WHEN** the content is `03 41 2C 42`
-- **THEN** the comma splits the content, and parsing returns `field_invalid_size`
+- **THEN** the list has one element that holds `41 2C 42`
 
-### Requirement: Optional enclosures
-`split::quoted<SplitPolicy, Quotes...>` SHALL let each element of a base split be enclosed in a marker pair. `quote<Marker, Escape>` uses one byte sequence to open and close, and an empty escape disables escaping. Markers are arbitrary byte sequences.
-
-#### Scenario: Separator inside an enclosure
-- **GIVEN** a comma-delimited row with double-quote enclosures
-- **WHEN** the parser receives `@12,"1,2,3",34\n`
-- **THEN** the second position is `1,2,3`
-
-#### Scenario: Enclosed and plain elements
-- **GIVEN** a quoted implicit tuple of two two-byte members
-- **WHEN** the content is `"ab"cd` or `abcd`
-- **THEN** the members hold `ab` and `cd` in both cases
-
-#### Scenario: Binary markers
-- **GIVEN** the marker `AA 55`, the escape `7D 7E`, and the separator `0D 0A`
-- **WHEN** an element is `AA 55 0D 0A 7D 7E AA 55 01 AA 55`
-- **THEN** its interior is `0D 0A 7D 7E AA 55 01`
-
-### Requirement: Enclosure declarations
-A `quoted` split SHALL declare at least one quote. Its markers MUST be nonempty, distinct from each other, and different from the separator.
-
-#### Scenario: Empty marker
-- **WHEN** a quote has an empty marker
-- **THEN** the declaration is rejected at compile time
-
-#### Scenario: Repeated marker
-- **WHEN** two quotes use the same marker with different escapes
-- **THEN** the declaration is rejected at compile time
-
-#### Scenario: Marker equal to the separator
-- **WHEN** a marker equals the separator of the base split
-- **THEN** the declaration is rejected at compile time
-
-### Requirement: Opening an enclosure
-At the start of an element, the longest matching marker SHALL open an enclosure. A marker later in an unquoted element is ordinary content.
-
-#### Scenario: Longest marker
-- **GIVEN** the markers `#` and `##`
-- **WHEN** the content is `##a,b##,c`
-- **THEN** the first position is `a,b` and the second is `c`
-
-#### Scenario: Marker inside an unquoted element
-- **GIVEN** a comma-delimited list with double-quote enclosures
-- **WHEN** the content is `a"b,c`
-- **THEN** the elements are `a"b` and `c`
-
-### Requirement: Closing an enclosure
-Inside an enclosure, a complete `Escape + Marker` of the active quote SHALL be content that is consumed as a whole. Otherwise a complete marker of the active quote closes the enclosure, and any other byte is content. Other quotes have no meaning there.
-
-#### Scenario: Escaped marker
-- **GIVEN** the marker `##` and the escape `\`
-- **WHEN** the content is `##a\####`
-- **THEN** the element is `a\##`
-
-#### Scenario: Escape equal to the marker
-- **GIVEN** a quote whose marker and escape are both `"`
-- **WHEN** the content is `"a""b"`
-- **THEN** the element is `a""b`
-
-#### Scenario: Another quote inside an enclosure
-- **GIVEN** the markers `"` and `'`
-- **WHEN** the content is `"a',b",c`
-- **THEN** the elements are `a',b` and `c`
-
-### Requirement: No escape for the escape
-The escape sequence itself SHALL have no escape. An escape directly before a marker always escapes that marker.
-
-#### Scenario: Doubled escape before a marker
-- **GIVEN** the marker `"` and the escape `\`
-- **WHEN** the content is `"a\\"`
-- **THEN** the marker is escaped, and parsing returns `field_invalid_quote`
-
-### Requirement: Enclosure interior
-Only the outer markers SHALL be removed before the child is parsed, and the child MUST consume the whole interior. Escape bytes stay in the content. Markers count toward the container's content size.
-
-#### Scenario: Markers in the size prefix
-- **GIVEN** a quoted list of `to_region_end` elements with a one-byte prefix
-- **WHEN** the parser receives `05 22 61 62 63 22`
-- **THEN** the element holds `61 62 63`
-
-### Requirement: Enclosures in implicit content
-Under `quoted<implicit>`, the next child SHALL start right after the closing marker.
-
-#### Scenario: Enclosed first member
-- **GIVEN** a quoted implicit tuple of two two-byte members with a one-byte size prefix
-- **WHEN** the parser receives `06 22 61 62 22 63 64`
-- **THEN** the members hold `ab` and `cd`
-
-### Requirement: Enclosures in delimited content
-Under `quoted<delimited>`, a separator or the container end SHALL follow the closing marker.
-
-#### Scenario: Bytes after the closing marker
-- **WHEN** the content is `"ab"c,d`
+#### Scenario: Prefixed child in a slot
+- **GIVEN** the same list
+- **WHEN** the content is `01 41 42`
 - **THEN** parsing returns `field_invalid_separator`
 
-### Requirement: Enclosures in fixed slots
-Under `quoted<fixed<N>>`, the slot's `N` bytes SHALL include both markers, and the closing marker MUST end the slot. A `fixed<K>` child must fit at least one form: `K == N` unquoted, or `K + 2 * M == N` with a marker of length `M`.
-
-#### Scenario: Enclosed child
-- **GIVEN** a five-byte slot that holds `bytes<size::fixed<3>>`
-- **WHEN** the slot is `"abc"`
-- **THEN** the child holds `abc`
-
-#### Scenario: Closing marker before the slot end
-- **GIVEN** a five-byte slot that holds `to_region_end` bytes
-- **WHEN** the slot is `"ab"c`
+#### Scenario: Content shorter than an element
+- **GIVEN** a comma-delimited list of two-byte elements with a one-byte size prefix
+- **WHEN** the content is `ab,c`
 - **THEN** parsing returns `field_invalid_size`
-
-#### Scenario: Closing marker outside the slot
-- **GIVEN** four-byte slots
-- **WHEN** the content is `"abcdef"`
-- **THEN** parsing returns `field_invalid_quote`
-
-#### Scenario: Child that fits neither form
-- **WHEN** a five-byte slot with a two-byte marker holds `bytes<size::fixed<2>>`
-- **THEN** the schema is rejected at compile time
-
-### Requirement: Enclosures and outer boundaries
-An enclosure SHALL NOT hide bytes from an outer boundary.
-
-#### Scenario: Terminator inside quotes
-- **GIVEN** a quoted row terminated by a newline
-- **WHEN** the parser receives `"ab\n`
-- **THEN** the newline ends the row, and parsing returns `field_invalid_quote`
 
 ### Requirement: Delimited positions
 Empty `delimited` content SHALL have zero positions. Nonempty content has one more position than its unprotected separators.
@@ -225,7 +105,7 @@ Empty `delimited` content SHALL have zero positions. Nonempty content has one mo
 - **THEN** parsing returns `container_invalid_count`
 
 ### Requirement: Omitted positions
-An unquoted empty slot SHALL be omitted. It counts as a position, its element is cleared recursively, and none of the element's own rules apply. Neighboring positions MUST NOT shift.
+A position that starts with the separator, or with the end of nonempty content, SHALL be omitted. It counts as a position, its element is cleared recursively, and none of the element's own rules apply, also if it requires an enclosure. Neighboring positions MUST NOT shift.
 
 #### Scenario: Omitted middle member
 - **GIVEN** a comma-delimited tuple with three members
@@ -237,18 +117,23 @@ An unquoted empty slot SHALL be omitted. It counts as a position, its element is
 - **WHEN** an earlier frame filled the list and the new content is `a,`
 - **THEN** the frame is valid, and the list is empty
 
+#### Scenario: Omitted quoted member
+- **GIVEN** a comma-delimited tuple of three quoted members
+- **WHEN** the content is `"a",,"b"`
+- **THEN** the second member has no value
+
 ### Requirement: Enclosed empty positions
-An enclosed empty slot SHALL be present, and its element is parsed normally. An empty interior satisfies `to_region_end` but not `fixed<N>`.
+A position with an empty enclosure SHALL be present, and its element is parsed normally. Its codec or its cases decide whether they accept an empty interior.
 
 #### Scenario: Present empty element
-- **GIVEN** a quoted comma-delimited list of `to_region_end` bytes
+- **GIVEN** a comma-delimited list of quotable `bytes`
 - **WHEN** the content is `"",`
 - **THEN** the first position holds an empty span, and the second is omitted
 
 #### Scenario: Fixed element
-- **GIVEN** a quoted comma-delimited list of two-byte elements
-- **WHEN** the content is `ab,""`
-- **THEN** parsing returns `field_invalid_size`
+- **GIVEN** a comma-delimited list of quotable values with a one-byte integer codec
+- **WHEN** the content is `a,""`
+- **THEN** parsing returns `codec_invalid_size`
 
 ### Requirement: Position count
 A tuple SHALL have exactly its declared number of positions; missing trailing members are not filled in. A list SHALL satisfy `MinNum <= count <= MaxNum`, including omitted positions. A violation returns `container_invalid_count`.
@@ -267,3 +152,72 @@ A tuple SHALL have exactly its declared number of positions; missing trailing me
 - **GIVEN** a comma-delimited list with `MaxNum` 4
 - **WHEN** the content is `a,b,c,d,e`
 - **THEN** parsing returns `container_invalid_count`
+
+### Requirement: Ends inside a container
+A container SHALL tell its elements which sequences may end them, and each element finds its own end. A `terminated` container passes its terminator. A `to_region_end` container, or a `quotable` one without an enclosure, passes the sequences that may end the container itself. A `fixed`, `dynamic`, or enclosed container has a known end and passes nothing from outside. Under `delimited`, the separator is added. A `to_region_end` element ends at the first of these sequences.
+
+#### Scenario: Separator of an outer container inside an enclosure
+- **GIVEN** a list separated by `;` and terminated by a newline, whose elements are `to_region_end` tuples of a name and a quotable value, separated by `=`
+- **WHEN** the parser receives `a="x;y";b=1` and a newline
+- **THEN** the pairs are `a` with `x;y`, and `b` with `1`
+
+#### Scenario: Terminator inside a prefixed element
+- **GIVEN** a list terminated by `00` whose elements have a one-byte prefix
+- **WHEN** the parser receives `02 41 00 01 42 00`
+- **THEN** the elements hold `41 00` and `42`
+
+#### Scenario: Outer sequence inside a known end
+- **GIVEN** a comma-delimited row that holds a prefixed list of `bytes` separated by `;`
+- **WHEN** the content of the list is `a,b;c`
+- **THEN** the elements of the list are `a,b` and `c`
+
+### Requirement: End of a container
+A container SHALL test for its own end before its separator, so of two equal sequences the outer one wins. A list tests for its end before each position. A tuple under `implicit` or `fixed` tests only after its last member, and any other byte there returns `field_invalid_size`. After an element under `delimited`, any other byte returns `field_invalid_separator`. If the region ends where a terminator is due, parsing returns `field_invalid_terminator`.
+
+#### Scenario: Terminator inside a record
+- **GIVEN** a list of three-byte records terminated by `00`
+- **WHEN** the parser receives `01 00 02 03 04 05 00`
+- **THEN** the records are `01 00 02` and `03 04 05`
+
+#### Scenario: Record that starts with the terminator
+- **GIVEN** the same list
+- **WHEN** the parser receives `00 01 02 00`
+- **THEN** the first byte ends the list, which is empty
+
+#### Scenario: Same terminator at two levels
+- **GIVEN** a list terminated by `00` whose elements are terminated by `00`
+- **WHEN** the parser receives `41 00 42 43 00 00`
+- **THEN** the elements hold `41` and `42 43`
+
+#### Scenario: Missing inner separator
+- **GIVEN** a list separated by `;` of `to_region_end` tuples with two members separated by `=`
+- **WHEN** the content is `a;b=1`
+- **THEN** the `;` ends the first tuple, and parsing returns `container_invalid_count`
+
+#### Scenario: Bytes after the last member
+- **GIVEN** an implicit tuple of two one-byte members, terminated by a newline
+- **WHEN** the parser receives `abc` and a newline
+- **THEN** parsing returns `field_invalid_size`
+
+#### Scenario: Terminator missing in a known region
+- **GIVEN** a five-byte slot that holds a comma-delimited list terminated by `;`
+- **WHEN** the slot is `ab,cd`
+- **THEN** parsing returns `field_invalid_terminator`
+
+### Requirement: End behind reserved bytes
+If fields of `r` bytes are reserved between a container and a sequence that may end it, the container SHALL end where that sequence stands `r` bytes ahead, whatever these bytes would mean as content. Only an opening marker takes precedence, where the next element starts or directly behind the separator before it. A `length` that supplies the end avoids this test.
+
+#### Scenario: Marker byte inside a record before a reserved field
+- **GIVEN** a `to_region_end` list of three-byte records, a one-byte field, and `stop<0>`
+- **WHEN** the parser receives `01 00 02 55 00`
+- **THEN** the list is empty, the field holds `01`, and two bytes are consumed
+
+#### Scenario: Enclosure that starts later
+- **GIVEN** a `to_region_end` comma-delimited list of quotable elements, a four-byte field, and `stop<'\n'>`
+- **WHEN** the parser receives `a,"x\ny"1234\n`
+- **THEN** the list is empty, the field holds `a,"x`, and five bytes are consumed
+
+#### Scenario: Length instead of a search
+- **GIVEN** the same frame behind a `length` over the list and the field
+- **WHEN** the parser receives `0B` and the same bytes
+- **THEN** the elements are `a` and `x\ny`, and the field holds `1234`

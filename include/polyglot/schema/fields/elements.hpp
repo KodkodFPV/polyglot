@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <span>
-#include <optional>
 
 #include <polyglot/schema/policy/size.hpp>
 
@@ -26,12 +25,7 @@ namespace polyglot
 
   // Raw bytes field
   template<concepts::size_policy Policy>
-  struct bytes : size_policy<Policy>
-  {
-    using storage_type = std::span<const std::uint8_t>;
-
-    std::optional<storage_type> value;
-  };
+  struct bytes : size_policy<Policy> {};
   // ===============
 
   // Decoded value field
@@ -47,14 +41,12 @@ namespace polyglot
     }();
   }
 
-  template<typename Element, concepts::size_policy Policy, concepts::codec_value<Element> Codec>
+  template<typename Value, concepts::size_policy Policy, concepts::codec_value<Value> Codec>
     requires concepts::codec_fits<Codec, Policy>
   struct value : size_policy<Policy>
   {
-    using element_type = Element;
-
-    Codec                  codec{};
-    std::optional<Element> value;
+    using value_type = Value;
+    using codec_type = Codec;
   };
   // ===================
 
@@ -154,34 +146,28 @@ namespace polyglot
 
   namespace concepts
   {
-    template<typename Case, typename Element>
-    concept case_of = std::same_as<Element, std::remove_cv_t<decltype(Case::value)>> && requires
+    template<typename Case, typename Value>
+    concept case_of = std::same_as<Value, std::remove_cv_t<decltype(Case::value)>> && requires
     {
       std::span<const std::uint8_t>{Case::sequence};
     };
   }
 
-  template<auto Element, auto... Bytes>
+  template<auto Value, auto... Bytes>
     requires concepts::byte_sequence<Bytes...>
   struct case_byte
   {
-    using element_type = decltype(Element);
-    using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
-
-    static constexpr auto         value = Element;
-    static constexpr storage_type sequence{Bytes...};
+    static constexpr auto value = Value;
+    static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
   };
 
-  template<auto Element, detail::literal Text>
+  template<auto Value, detail::literal Text>
   struct case_str
   {
-    using element_type = decltype(Element);
-    using storage_type = std::array<std::uint8_t, sizeof(Text.data) - 1>;
-
-    static constexpr auto         value = Element;
-    static constexpr storage_type sequence = []
+    static constexpr auto value = Value;
+    static constexpr auto sequence = []
     {
-      storage_type result{};
+      std::array<std::uint8_t, sizeof(Text.data) - 1> result{};
 
       std::copy_n(Text.data, result.size(), result.begin());
 
@@ -189,23 +175,19 @@ namespace polyglot
     }();
   };
 
-  template<typename Element, typename Policy, concepts::case_of<Element>... Cases>
+  template<typename Value, typename Policy, concepts::case_of<Value>... Cases>
     requires (concepts::size_policy<Policy> || traits::is_size_policy_matched<Policy>) && (sizeof...(Cases) > 0)
   struct enumeration : size_policy<Policy>
   {
-    using element_type = Element;
+    using value_type = Value;
 
     struct entry
     {
-      using storage_type = std::span<const std::uint8_t>;
-
-      Element value;
-      storage_type sequence;
+      Value value;
+      std::span<const std::uint8_t> sequence;
     };
 
     static constexpr std::array<entry, sizeof...(Cases)> entries{entry{Cases::value, Cases::sequence}...};
-
-    std::optional<Element> value;
 
     static_assert(detail::has_unique_values(entries), "enumeration: case values must be unique");
     static_assert(detail::has_unique_sequences<Policy>(entries), "enumeration: wire sequences must be unique");

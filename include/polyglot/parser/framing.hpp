@@ -12,47 +12,49 @@
 
 #include <polyglot/schema/fields/framing.hpp>
 
+#include "storage.hpp"
+
 
 namespace polyglot::detail
 {
   template<auto... Bytes>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, start<Bytes...>& field)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<start<Bytes...>>&)
   {
-    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::id::field_invalid_start};
+    return std::ranges::equal(bytes, start<Bytes...>::sequence) ? std::nullopt : std::optional{err::id::field_invalid_start};
   }
 
   template<auto... Bytes>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, stop<Bytes...>& field)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<stop<Bytes...>>&)
   {
-    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::id::field_invalid_stop};
+    return std::ranges::equal(bytes, stop<Bytes...>::sequence) ? std::nullopt : std::optional{err::id::field_invalid_stop};
   }
 
   template<auto... Bytes>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, delimiter<Bytes...>& field)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<delimiter<Bytes...>>&)
   {
-    return std::ranges::equal(bytes, field.sequence) ? std::nullopt : std::optional{err::id::field_invalid_delimiter};
+    return std::ranges::equal(bytes, delimiter<Bytes...>::sequence) ? std::nullopt : std::optional{err::id::field_invalid_delimiter};
   }
 
   template<std::size_t From, std::size_t To, std::size_t N, typename Codec>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, length<From, To, N, Codec>& field)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<length<From, To, N, Codec>>& result)
   {
-    auto decoded = field.codec.decode(bytes);
+    auto decoded = Codec{}.decode(bytes);
     if (!decoded || !std::in_range<std::size_t>(*decoded))
       return err::id::field_invalid_length;
 
-    field.value = static_cast<std::size_t>(*decoded);
+    result.value = static_cast<std::size_t>(*decoded);
 
     return std::nullopt;
   }
 
-  template<typename Element, std::size_t Size, std::size_t From, std::size_t To, typename Codec, auto Calculate>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> bytes, checksum<Element, Size, From, To, Codec, Calculate>& field)
+  template<typename Value, std::size_t Size, std::size_t From, std::size_t To, typename Codec, auto Calculate>
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<checksum<Value, Size, From, To, Codec, Calculate>>& result)
   {
-    auto decoded = field.codec.decode(bytes);
+    auto decoded = Codec{}.decode(bytes);
     if (!decoded)
       return err::id::checksum_invalid;
 
-    field.value = *decoded;
+    result.value = *decoded;
 
     return std::nullopt;
   }

@@ -12,7 +12,7 @@
 #include <polyglot/codec/ascii_float.hpp>
 #include <polyglot/codec/ascii_text.hpp>
 #include <polyglot/version.hpp>
-#include <polyglot/schema/frame_data.hpp>
+#include <polyglot/frame_data.hpp>
 #include <polyglot/schema/check/structure.hpp>
 #include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/policy/match.hpp>
@@ -22,12 +22,12 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <charconv>
 #include <array>
 #include <string_view>
 #include <span>
 #include <optional>
 #include <expected>
-#include <tuple>
 
 namespace size = polyglot::size;
 using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
@@ -37,22 +37,23 @@ namespace local_schema_contract
   namespace split = polyglot::split;
   using byte = polyglot::bytes<size::fixed<1>>;
   using empty_allowed = polyglot::list<byte, 0, 1, size::fixed<1>, split::implicit>;
-  using single = polyglot::tuple<size::fixed<1>, split::implicit, polyglot::field<1, byte>>;
 
-  static_assert(empty_allowed{}.count == 0);
   static_assert(empty_allowed::max_num == 1);
-  static_assert(std::tuple_size_v<single::storage_type> == 1);
 
-  using short_type = split::quote<split::sequence<0xAA>>;
-  using long_type = split::quote<split::sequence<0xAA, 0x00>>;
-  using other = split::quote<split::sequence<0xAB, 0x00>, split::sequence<0x7D, 0x7E>>;
-  using same_escape = split::quote<split::sequence<0x22>, split::sequence<0x22>>;
+  using short_type = size::quote<size::sequence<0xAA>, size::sequence<0xAA>>;
+  using long_type = size::quote<size::sequence<0xAA, 0x00>, size::sequence<0xAA, 0x00>>;
+  using other = size::quote<size::sequence<0xAB, 0x00>, size::sequence<0xAB, 0x00>, size::sequence<0x7D, 0x7E>>;
+  using same_escape = size::quote<size::sequence<0x22>, size::sequence<0x22>, size::sequence<0x22>>;
 
-  static_assert(sizeof(split::quoted<split::implicit, short_type, long_type, other>) > 0);
-  static_assert(sizeof(split::quoted<split::fixed<8>, short_type, long_type, other>) > 0);
-  static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x01>, short_type, long_type, other>) > 0);
-  static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x00, 0x01>, short_type, long_type>) > 0);
-  static_assert(sizeof(split::quoted<split::delimited<0x22, 0x00>, same_escape>) > 0);
+  // An opening marker may start with the doubled escape, because no escape is read there.
+  using escaped_open = size::quote<size::sequence<'#', '#'>, size::sequence<'!'>, size::sequence<'#'>>;
+  static_assert(sizeof(size::quoted<escaped_open>) > 0);
+
+  // A closing marker is only rejected when the whole doubled escape starts it.
+  using escape_prefix = size::quote<size::sequence<'#', '"'>, size::sequence<'#', '"'>, size::sequence<'#'>>;
+  static_assert(sizeof(size::quoted<escape_prefix>) > 0);
+
+  static_assert(sizeof(size::quoted<short_type, long_type, other>) > 0 && sizeof(size::quotable<same_escape>) > 0);
 }
 
 namespace composition_examples
@@ -70,14 +71,31 @@ namespace composition_examples
   using packet = polyglot::frame<records>;
 
   using rest = polyglot::bytes<size::to_region_end>;
-  using double_quote = split::quote<split::sequence<'"'>, split::sequence<'\\'>>;
-  using csv = split::quoted<split::delimited<','>, double_quote>;
-  using items = polyglot::list<rest, 0, 8, size::to_region_end, split::delimited<','>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, csv, polyglot::field<1, rest>, polyglot::field<2, items>, polyglot::field<3, rest>>;
+  using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
+  using cell = polyglot::bytes<size::quotable<double_quote>>;
+  using items = polyglot::list<rest, 0, 8, size::quotable<double_quote>, split::delimited<','>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, cell>, polyglot::field<2, items>, polyglot::field<3, cell>>;
   using message = polyglot::frame<polyglot::start<'@'>, polyglot::field<10, row>>;
 
   static_assert((polyglot::check::validate_structure(std::type_identity<packet>{}), true));
   static_assert((polyglot::check::validate_structure(std::type_identity<message>{}), true));
+
+  using text = polyglot::codec::ascii::text;
+  using name = polyglot::field<1, polyglot::value<std::string_view, size::quoted<double_quote>, text>>;
+  using code = polyglot::field<2, polyglot::value<std::uint16_t, size::quotable<double_quote>, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+  using greeting = polyglot::frame<name, polyglot::stop<'\r', '\n'>>;
+  using place = polyglot::frame<polyglot::field<10, polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, name, code>>>;
+  using numbers = polyglot::frame<polyglot::field<10, polyglot::list<rest, 0, 8, size::quoted<double_quote>, split::delimited<','>>>>;
+
+  using key = polyglot::field<1, polyglot::value<std::string_view, size::to_region_end, text>>;
+  using argument = polyglot::field<2, polyglot::value<std::string_view, size::quotable<double_quote>, text>>;
+  using pair = polyglot::tuple<size::to_region_end, split::delimited<'='>, key, argument>;
+  using pairs = polyglot::frame<polyglot::field<10, polyglot::list<pair, 0, 8, size::terminated<'\n'>, split::delimited<';'>>>>;
+
+  static_assert((polyglot::check::validate_structure(std::type_identity<greeting>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<place>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<numbers>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<pairs>{}), true));
 
   static_assert(polyglot::traits::position_id<root_id::records, packet> == 0);
   static_assert(polyglot::traits::position_id<record_id::signal, record> == 1);
@@ -87,6 +105,51 @@ namespace composition_examples
   // Target access: a local ID, then a runtime repetition index, then a local ID again.
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>()[2].get<record_id::signal>()), const std::optional<std::int16_t>&>);
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>().size()), std::size_t>);
+}
+
+namespace empty_schema
+{
+  namespace split = polyglot::split;
+
+  template<typename... T>
+  inline constexpr bool all_empty = (std::is_empty_v<T> && ...);
+
+  std::uint8_t calculate(std::span<const std::uint8_t>);
+
+  using raw = polyglot::field<1, polyglot::bytes<size::dynamic<1, u8>>>;
+  using number = polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
+  using text = polyglot::field<3, polyglot::value<std::string_view, size::fixed<4>, polyglot::codec::ascii::text>>;
+  using state = polyglot::field<4, polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>>;
+  using pair = polyglot::field<5, polyglot::tuple<size::fixed<2>, split::implicit, number, state>>;
+  using numbers = polyglot::field<6, polyglot::list<number::element_type, 0, 400, size::dynamic<1, u8>, split::implicit>>;
+  using message = polyglot::content<polyglot::match::equals<2, 1>, raw>;
+  using messages = polyglot::contents<message>;
+
+  using start = polyglot::start<2>;
+  using length = polyglot::length<2, 8, 1, u8>;
+  using checksum = polyglot::checksum<std::uint8_t, 1, 0, 8, u8, calculate>;
+  using stop = polyglot::stop<3>;
+  using delimiter = polyglot::delimiter<'\n'>;
+
+  static_assert(all_empty<raw, number, text, state, pair, numbers, message, messages>);
+  static_assert(all_empty<start, length, checksum, stop, delimiter>);
+  static_assert(all_empty<polyglot::frame<start, length, number, text, state, pair, numbers, messages, checksum, stop, delimiter>>);
+}
+
+namespace storage_layout
+{
+  namespace split = polyglot::split;
+  using polyglot::detail::storage;
+
+  using number = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
+  using numbers = polyglot::list<number, 0, 4, size::to_region_end, split::implicit>;
+
+  static_assert(std::is_same_v<decltype(storage<numbers>::elements), std::array<storage<number>, 4>>);
+
+  template<auto Key>
+  using message = polyglot::content<polyglot::match::equals<1, Key>, polyglot::field<2, polyglot::list<number, 0, 64, size::fixed<8>, split::implicit>>>;
+
+  static_assert(sizeof(storage<polyglot::contents<message<1>, message<2>>>) < sizeof(storage<message<1>>) + sizeof(storage<message<2>>));
 }
 
 template<typename T>
@@ -109,9 +172,7 @@ static_assert(number_field::id == 1);
 static_assert(!has_id<number_list> && !has_id<bytes_list> && !has_id<enum_list> && !has_id<record>);
 static_assert(polyglot::field<2, number_list>::id == 2);
 static_assert(number_list::max_num == 4 && bytes_list::max_num == 3 && enum_list::max_num == 2);
-static_assert(std::is_same_v<number_list::storage_type, std::array<number_element, 4>>);
 static_assert(std::is_same_v<number_list::split_policy_type, split_policy>);
-static_assert(std::is_same_v<record::storage_type, std::tuple<number_field, polyglot::field<2, enum_element>>>);
 static_assert(std::is_same_v<number_field::element_type, number_list::element_type>);
 static_assert(polyglot::traits::is_list<number_list>);
 static_assert(!polyglot::traits::is_field<number_element>);
@@ -130,7 +191,7 @@ consteval bool codec_contract()
 {
   using t = typename Codec::value_type;
   static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, polyglot::err::id>>);
-  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::optional<polyglot::err::id>>);
+  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::expected<std::size_t, polyglot::err::id>>);
   return true;
 }
 
@@ -144,6 +205,29 @@ static_assert(codec_contract<polyglot::codec::ascii::binary<std::uint8_t>>());
 static_assert(codec_contract<polyglot::codec::ascii::floating_point<float>>());
 static_assert(codec_contract<polyglot::codec::ascii::text>());
 
+template<typename Codec>
+concept has_encoded_size = requires { Codec::encoded_size; };
+
+static_assert(!has_encoded_size<polyglot::codec::ascii::decimal<int>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::hexadecimal<int>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::binary<std::uint8_t>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::floating_point<float>>);
+static_assert(!has_encoded_size<polyglot::codec::ascii::text>);
+
+template<typename Codec, std::size_t Size>
+concept fits_field = requires { typename polyglot::value<typename Codec::value_type, size::fixed<Size>, Codec>; };
+
+using wide_decimal = polyglot::codec::ascii::decimal<std::uint16_t, 5>;
+using prefixed_hexadecimal = polyglot::codec::ascii::hexadecimal<std::uint8_t, polyglot::codec::ascii::hex::prefix::lower>;
+using narrow_binary = polyglot::codec::ascii::binary<std::uint8_t, polyglot::codec::ascii::bin::prefix::lower, 1>;
+using wide_float = polyglot::codec::ascii::floating_point<float, std::chars_format::fixed, 2, 6>;
+
+static_assert(!fits_field<wide_decimal, 2> && !fits_field<wide_decimal, 4> && fits_field<wide_decimal, 5> && fits_field<wide_decimal, 8>);
+static_assert(!fits_field<prefixed_hexadecimal, 2> && fits_field<prefixed_hexadecimal, 3>);
+static_assert(!fits_field<narrow_binary, 2> && fits_field<narrow_binary, 3>);
+static_assert(!fits_field<polyglot::codec::ascii::binary<std::uint8_t>, 7> && fits_field<polyglot::codec::ascii::binary<std::uint8_t>, 8>);
+static_assert(!fits_field<wide_float, 5> && fits_field<wide_float, 6>);
+
 TEST_CASE("parser deduction and frame_data contracts instantiate together")
 {
   using status = polyglot::field<9, polyglot::enumeration<int, size::fixed<2>, polyglot::case_byte<1, 'A'>, polyglot::case_byte<2, 'A', 'B'>>>;
@@ -151,7 +235,7 @@ TEST_CASE("parser deduction and frame_data contracts instantiate together")
   using data_type = polyglot::frame_data<frame>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const data_type& data) {
+  polyglot::parser parser{frame{}, [&](const data_type& data) {
     ++calls;
     CHECK(data.get<7>()->size() == 1);
     CHECK(data.get<8>().value() == 9);
@@ -175,7 +259,7 @@ TEST_CASE("matched key and contents instantiate together")
   using frame = polyglot::frame<key_type, polyglot::contents<ok, other>, polyglot::stop<'!'>>;
 
   int key = -1;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const auto& data) { key = data.template get<1>().value(); }};
+  polyglot::parser parser{frame{}, [&](const auto& data) { key = data.template get<1>().value(); }};
   CHECK(parser.process(std::array<std::uint8_t, 3>{'O', 'K', '!'}) == 3);
   CHECK(key == 1);
   CHECK(parser.process(std::array<std::uint8_t, 2>{'A', '!'}) == 2);

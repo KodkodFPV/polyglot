@@ -1,11 +1,8 @@
 #pragma once
 
-#include <cstdint>
 #include <cstddef>
 #include <utility>
-#include <algorithm>
-#include <ranges>
-#include <span>
+#include <array>
 #include <optional>
 #include <expected>
 #include <tuple>
@@ -13,171 +10,205 @@
 #include <polyglot/error.hpp>
 
 #include <polyglot/schema/fields/containers.hpp>
-#include <polyglot/schema/fields/elements.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 
+#include <polyglot/schema/policy/split.hpp>
+
+#include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 #include <polyglot/schema/traits/wire_size.hpp>
 
-#include "region.hpp"
-#include "quote.hpp"
+#include "reader.hpp"
+#include "size.hpp"
+#include "storage.hpp"
 
 
 namespace polyglot::detail
 {
   // Split policies
-  // Each parse_position() overload parses the position at the start of the remaining content and returns the bytes it occupies.
-  // process() is declared below and found through region when the templates are instantiated.
-
-  // The element must use every byte of its position.
-  template<typename Element>
-  std::expected<std::size_t, err::id> parse_whole(std::span<const std::uint8_t> bytes, Element& element)
-  {
-    auto consumed = process(complete_region(bytes), element);
-    if (consumed && *consumed != bytes.size())
-      return std::unexpected(err::id::field_invalid_size);
-
-    return consumed;
-  }
+  // Each parse_position() overload parses the position at the start of the content and moves the content behind it.
 
   // Only the element itself can tell where its position ends.
   template<typename Element>
-  std::expected<std::size_t, err::id> parse_position(std::span<const std::uint8_t> rest, const split::implicit&, Element& element)
+  std::optional<err::id> parse_position(reader& content, const split::implicit&, storage<Element>& result)
   {
-    return process(complete_region(rest), element);
+    return parse_element(content, typename Element::size_policy_type{}, result);
   }
 
   template<std::size_t N, typename Element>
-  std::expected<std::size_t, err::id> parse_position(std::span<const std::uint8_t> rest, const split::fixed<N>&, Element& element)
+  std::optional<err::id> parse_position(reader& content, const split::fixed<N>&, storage<Element>& result)
   {
-    if (rest.size() < N)
-      return std::unexpected(err::id::field_invalid_size);
+    const auto bytes = content.take(N);
+    if (!bytes)
+      return bytes.error();
 
-    return parse_whole(rest.first(N), element);
+    reader slot{*bytes, N};
+    if (const auto failed = parse_element(slot, typename Element::size_policy_type{}, result))
+      return failed;
+
+    // The element must use every byte of its slot.
+    if (!slot.is_finished())
+      return err::id::field_invalid_size;
+
+    return std::nullopt;
   }
 
   template<auto... Bytes, typename Element>
-  std::expected<std::size_t, err::id> parse_position(std::span<const std::uint8_t> rest, const split::delimited<Bytes...>& policy, Element& element)
+  std::optional<err::id> parse_position(reader& content, const split::delimited<Bytes...>& policy, storage<Element>& result)
   {
-    const auto found = std::ranges::search(rest, policy.sequence);
-    const auto bytes = rest.first(static_cast<std::size_t>(found.begin() - rest.begin()));
+    const auto separator = content.make_separator(policy.sequence);
+    auto position = content.with(separator);
+
+    // For the element, the separator is an end like the others.
+    const auto found = position.find_place({}, traits::openings<Element>, {});
+    if (!found)
+      return found.error();
 
     // An empty position is omitted: it counts, but its element stays cleared.
-    if (bytes.empty())
-      return 0;
+    if (*found == place::end)
+      return std::nullopt;
 
-    return parse_whole(bytes, element);
+    if (const auto failed = parse_element(position, typename Element::size_policy_type{}, result))
+      return failed;
+
+    content.advance(position.position());
+
+    return std::nullopt;
   }
 
-  template<typename SplitPolicy, typename... Quotes, typename Element>
-  std::expected<std::size_t, err::id> parse_position(std::span<const std::uint8_t> rest, const split::quoted<SplitPolicy, Quotes...>& policy, Element& element)
+  // Each starts() overload tells whether the content has a first position. Under a separator, that position may be omitted.
+  // The markers are those that may open an enclosure in the first position and in the second one.
+  template<typename SplitPolicy>
+  std::expected<bool, err::id> starts(const reader& content, const SplitPolicy&, reader::sequence_view first, reader::sequence_view)
   {
-    constexpr bool fixed = traits::is_split_policy_fixed<SplitPolicy>;
+    return content.find_place({}, first, {}).transform([](place found) { return found != place::end; });
+  }
 
-    // An enclosure cannot leave its fixed slot.
-    if constexpr (fixed)
-    {
-      if (rest.size() < SplitPolicy::size)
-        return std::unexpected(err::id::field_invalid_size);
+  template<auto... Bytes>
+  std::expected<bool, err::id> starts(const reader& content, const split::delimited<Bytes...>& policy, reader::sequence_view first, reader::sequence_view second)
+  {
+    return content.find_place(policy.sequence, first, second).transform([](place found) { return found != place::end; });
+  }
 
-      rest = rest.first(SplitPolicy::size);
-    }
+  // Each follows() overload tells whether another position follows the one that ends here, and moves the content to its start.
+  // The markers are those that may open an enclosure there. Behind the last position, there are none.
+  template<typename SplitPolicy>
+  std::expected<bool, err::id> follows(reader& content, const SplitPolicy&, reader::sequence_view next)
+  {
+    return content.find_place({}, next, {}).transform([](place found) { return found != place::end; });
+  }
 
-    auto enclosed = find_enclosure(rest, policy);
-    if (!enclosed)
-      return std::unexpected(enclosed.error());
+  template<auto... Bytes>
+  std::expected<bool, err::id> follows(reader& content, const split::delimited<Bytes...>& policy, reader::sequence_view next)
+  {
+    const auto found = content.find_place(policy.sequence, {}, next);
+    if (!found)
+      return std::unexpected(found.error());
 
-    const auto [marker, size] = *enclosed;
+    if (*found == place::content)
+      return std::unexpected(err::id::field_invalid_separator);
 
-    if (size == 0)
-      return parse_position(rest, policy.split_policy, element);
+    if (*found == place::separator)
+      content.advance(policy.sequence.size());
 
-    // A closing marker must end a fixed slot, and meet a separator or the end of delimited content.
-    if (fixed && size != rest.size())
-      return std::unexpected(err::id::field_invalid_size);
-
-    if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
-      if (size != rest.size() && !matches(rest, size, SplitPolicy::sequence))
-        return std::unexpected(err::id::field_invalid_separator);
-
-    auto parsed = parse_whole(rest.subspan(marker, size - 2 * marker), element);
-    if (!parsed)
-      return parsed;
-
-    return size;
+    return *found == place::separator;
   }
   // ==============
 
   // Containers
-  template<typename SizePolicy, typename SplitPolicy, typename... Fields>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> rest, tuple<SizePolicy, SplitPolicy, Fields...>& container)
+  // Turns an answer other than the expected one into an error.
+  inline std::optional<err::id> require(const std::expected<bool, err::id>& answer, bool expected, err::id error)
   {
-    constexpr bool delimited = traits::is_split_policy_delimited<traits::unquoted_split_policy_t<SplitPolicy>>;
-    constexpr auto separator = traits::separator_width<SplitPolicy>;
+    if (!answer)
+      return answer.error();
 
-    // Empty delimited content has no positions.
-    if (delimited && rest.empty())
-      return err::id::container_invalid_count;
+    return *answer == expected ? std::nullopt : std::optional{error};
+  }
 
+  // Parses members that stand in a fixed order, until one fails.
+  template<typename SplitPolicy, typename... Fields>
+  std::optional<err::id> parse_members(reader& content, const SplitPolicy& split_policy, std::tuple<storage<Fields>...>& members)
+  {
     auto parse = [&]<std::size_t Index>() -> std::optional<err::id>
     {
-      constexpr auto reserved = traits::reserved_width<SplitPolicy, Index, Fields...>();
-
-      if constexpr (Index > 0)
+      // Only a separator shows that a member is missing.
+      if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
       {
-        if (rest.size() < separator)
-          return err::id::container_invalid_count;
+        constexpr std::array<reader::sequence_view, sizeof...(Fields) + 1> markers{traits::openings<typename Fields::element_type>...};
 
-        rest = rest.subspan(separator);
+        const auto present = Index == 0 ? starts(content, split_policy, markers[0], markers[1]) : follows(content, split_policy, markers[Index]);
+        if (const auto failed = require(present, true, err::id::container_invalid_count))
+          return failed;
       }
 
-      if (rest.size() < reserved)
-        return err::id::field_invalid_size;
+      auto member = content.before(traits::reserved_width<SplitPolicy, Index, Fields...>());
+      if (!member)
+        return member.error();
 
-      auto consumed = parse_position(rest.first(rest.size() - reserved), container.split_policy, std::get<Index>(container.elements));
-      if (!consumed)
-        return consumed.error();
+      if (const auto failed = parse_position(*member, split_policy, std::get<Index>(members)))
+        return failed;
 
-      rest = rest.subspan(*consumed);
+      content.advance(member->position());
 
       return std::nullopt;
     };
 
-    // Members are parsed in order until one fails.
     std::optional<err::id> error;
     [&]<std::size_t... I>(std::index_sequence<I...>) { static_cast<void>(((error = parse.template operator()<I>()) || ...)); }(std::index_sequence_for<Fields...>{});
-    if (error)
-      return error;
 
-    // The members must exhaust the content. Delimited content that remains holds further positions.
-    if (!rest.empty())
-      return delimited ? err::id::container_invalid_count : err::id::field_invalid_size;
+    return error;
+  }
+
+  // Each parse_content() overload parses the content and moves it to its end.
+  // The content of a container ends with the known end of the reader, or where a sequence that may end it stands.
+  template<typename SizePolicy, typename SplitPolicy, typename... Fields>
+  std::optional<err::id> parse_content(reader& content, storage<tuple<SizePolicy, SplitPolicy, Fields...>>& result)
+  {
+    content.set_overflow(err::id::field_invalid_size);
+
+    if (const auto failed = parse_members(content, SplitPolicy{}, result.members))
+      return failed;
+
+    // The members must exhaust the content. Behind a separator, there are further positions.
+    return require(follows(content, SplitPolicy{}, {}), false, traits::is_split_policy_delimited<SplitPolicy> ? err::id::container_invalid_count : err::id::field_invalid_size);
+  }
+
+  template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
+  std::optional<err::id> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
+  {
+    content.set_overflow(err::id::field_invalid_size);
+
+    // Behind the last element of a full list, no enclosure can open.
+    auto markers = [](std::size_t index) { return index < MaxNum ? reader::sequence_view{traits::openings<Element>} : reader::sequence_view{}; };
+
+    auto more = starts(content, SplitPolicy{}, markers(0), markers(1));
+    while (more && *more)
+    {
+      if (result.count == MaxNum)
+        return err::id::container_invalid_count;
+
+      if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
+        return failed;
+
+      ++result.count;
+
+      more = follows(content, SplitPolicy{}, markers(result.count));
+    }
+
+    if (!more)
+      return more.error();
+
+    if (result.count < MinNum)
+      return err::id::container_invalid_count;
 
     return std::nullopt;
   }
 
-  template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
-  std::optional<err::id> parse_content(std::span<const std::uint8_t> rest, list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& container)
+  // The fields of a message stand next to each other, like the members of an implicit tuple. The frame checks what follows them.
+  template<typename MatchPolicy, typename... Fields>
+  std::optional<err::id> parse_content(reader& input, storage<content<MatchPolicy, Fields...>>& result)
   {
-    while (!rest.empty())
-    {
-      if (container.count == MaxNum)
-        return err::id::container_invalid_count;
-
-      if (container.count > 0)
-        rest = rest.subspan(traits::separator_width<SplitPolicy>);
-
-      auto consumed = parse_position(rest, container.split_policy, container.elements[container.count]);
-      if (!consumed)
-        return consumed.error();
-
-      rest = rest.subspan(*consumed);
-      ++container.count;
-    }
-
-    if (container.count < MinNum)
-      return err::id::container_invalid_count;
-
-    return std::nullopt;
+    return parse_members(input, split::implicit{}, result.members);
   }
   // ==========
 }

@@ -19,7 +19,7 @@ void big_endian_integer_round_trip()
   for (T value : {std::numeric_limits<T>::min(), T{0}, T{1}, std::numeric_limits<T>::max()})
   {
     std::array<std::uint8_t, sizeof(T)> bytes{};
-    REQUIRE_FALSE(codec.encode(value, bytes).has_value());
+    REQUIRE(codec.encode(value, bytes) == bytes.size());
     CHECK(codec.decode(bytes) == value);
   }
 }
@@ -37,7 +37,7 @@ TEST_CASE("big endian integers round trip at full width in wire order")
 
   integer_be<std::uint32_t> unsigned32;
   std::array<std::uint8_t, 4> bytes{};
-  REQUIRE_FALSE(unsigned32.encode(0x12345678, bytes).has_value());
+  REQUIRE(unsigned32.encode(0x12345678, bytes) == bytes.size());
   CHECK((bytes == std::array<std::uint8_t, 4>{0x12, 0x34, 0x56, 0x78}));
   CHECK(unsigned32.decode(bytes) == 0x12345678u);
 }
@@ -48,18 +48,18 @@ TEST_CASE("big endian signed integers sign extend and reject narrow overflow")
   const std::array<std::uint8_t, 2> negative{0x80, 0x00};
   CHECK(signed64.decode(negative) == -32768);
   std::array<std::uint8_t, 1> narrow{0xA5};
-  REQUIRE_FALSE(signed64.encode(-128, narrow).has_value());
+  REQUIRE(signed64.encode(-128, narrow) == narrow.size());
   CHECK(narrow[0] == 0x80);
   CHECK(signed64.decode(narrow) == -128);
-  CHECK_FALSE(signed64.encode(127, narrow).has_value());
-  CHECK(signed64.encode(128, narrow) == polyglot::err::id::codec_value_out_of_range);
-  CHECK(signed64.encode(-129, narrow) == polyglot::err::id::codec_value_out_of_range);
+  CHECK(signed64.encode(127, narrow) == narrow.size());
+  CHECK(signed64.encode(128, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(signed64.encode(-129, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   CHECK(narrow[0] == 0x7F);
   CHECK(signed64.decode({}) == std::unexpected(polyglot::err::id::codec_invalid_size));
-  CHECK(signed64.encode(1, std::span<std::uint8_t>{}) == polyglot::err::id::codec_invalid_size);
+  CHECK(signed64.encode(1, std::span<std::uint8_t>{}) == std::unexpected(polyglot::err::id::codec_invalid_size));
   std::array<std::uint8_t, 9> oversized{};
   CHECK(signed64.decode(oversized) == std::unexpected(polyglot::err::id::codec_invalid_size));
-  CHECK(signed64.encode(1, oversized) == polyglot::err::id::codec_invalid_size);
+  CHECK(signed64.encode(1, oversized) == std::unexpected(polyglot::err::id::codec_invalid_size));
 }
 
 TEST_CASE("big endian unsigned integers respect the maximum for every width")
@@ -70,10 +70,10 @@ TEST_CASE("big endian unsigned integers respect the maximum for every width")
     std::array<std::uint8_t, 8> wire{};
     auto slice = std::span{wire}.first(width);
     const auto max = width == 8 ? std::numeric_limits<std::uint64_t>::max() : (std::uint64_t{1} << (width * 8)) - 1;
-    REQUIRE_FALSE(unsigned64.encode(max, slice).has_value());
+    REQUIRE(unsigned64.encode(max, slice) == slice.size());
     CHECK(unsigned64.decode(slice) == max);
     if (width < 8)
-      CHECK(unsigned64.encode(max + 1, slice) == polyglot::err::id::codec_value_out_of_range);
+      CHECK(unsigned64.encode(max + 1, slice) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   }
 }
 

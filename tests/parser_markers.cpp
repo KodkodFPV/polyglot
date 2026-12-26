@@ -13,7 +13,7 @@ namespace size = polyglot::size;
 TEST_CASE("parser marked frame reports marker errors")
 {
   using marked_type = polyglot::frame<polyglot::start<0xAA, 0x55>, polyglot::field<1, polyglot::bytes<size::fixed<1>>>, polyglot::stop<0x03>, polyglot::delimiter<0x0D, 0x0A>>;
-  polyglot::parser marked{marked_type{{}, {}, {}, {}}, [](const auto&) {}};
+  polyglot::parser marked{marked_type{}, [](const auto&) {}};
 
   const std::array<std::uint8_t, 6> valid{0xAA, 0x55, 0x41, 0x03, 0x0D, 0x0A};
   CHECK(marked.process(valid) == valid.size());
