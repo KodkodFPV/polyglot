@@ -121,7 +121,7 @@ A codec for sizes SHALL be allowed to declare `max_value(size)`, the largest val
 - **THEN** the value is empty, and encoding returns 0
 
 #### Scenario: Enclosed empty text
-- **GIVEN** a quoted comma-delimited list of `text`
+- **GIVEN** a comma-delimited list of quotable `text`
 - **WHEN** the content is `"",a`
 - **THEN** the first element is present and empty, and the second is `a`
 
