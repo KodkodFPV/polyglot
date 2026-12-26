@@ -79,7 +79,7 @@ A container no longer cuts its content before it parses it. It passes down the s
 struct ending
 {
   byte_view     sequence{};
-  std::size_t   reserved = 0;         // bytes of known width between the element and the sequence
+  std::size_t   reserved = 0;         // reserved bytes of the region that stand behind the sequence
   const ending* outer    = nullptr;   // ending of the container further out
 };
 ```
@@ -93,7 +93,7 @@ struct ending
 
 `delimited` adds its separator. The marker behind a field of a frame is an ending as well, so frames and containers share one rule. The chain lives on the stack of the call and is not kept.
 
-An ending stands at a position if its sequence follows after `reserved` bytes. An implicit tuple reserves the members after a `to_region_end` one, and the values add up over the levels.
+An implicit tuple reserves the members after a `to_region_end` one. The region of an element counts these bytes over all levels, and an ending stands at a position if its sequence follows them. A separator is added further in than the bytes that are reserved behind it, so it remembers how many of them do not stand before it.
 
 After an element, a container tests its outer endings first, then its separator. With equal sequences, the outer one must win, because the other order would leave the outer container without an end.
 

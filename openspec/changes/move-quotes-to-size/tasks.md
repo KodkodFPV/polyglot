@@ -46,8 +46,8 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 
 ## 8. Ends of fields and implicit containers
 
-- [ ] 8.1 Red: add tests for "Ends inside a container", "End of a container", "Terminated size", "Marker search", and "Complete container content" that use `implicit` and `fixed` containers, and for `quotable` fields before a `stop`, with every split of a frame; leave out schemas that the checks still reject
-- [ ] 8.2 Green: add `ending`, pass the chain through `find_region()`, `find_extent()`, and `parse_position()` for `implicit` and `fixed`, and search for the first ending in `to_region_end`; containers with a `delimited` or `quoted` split keep cutting their content first until group 9; verify that the tests of 8.1 pass
+- [x] 8.1 Red: add tests for "Ends inside a container", "End of a container", "Terminated size", "Marker search", and "Complete container content" that use `implicit` and `fixed` containers, and for `quotable` fields before a `stop`, with every split of a frame; leave out schemas that the checks still reject
+- [x] 8.2 Green: add `ending`, pass the chain through the regions of `process_field()`, `find_extent()`, and `parse_position()` for `implicit` and `fixed`, and search for the first ending in `to_region_end`; containers with a `delimited` or `quoted` split keep cutting their content first until group 9; verify that the tests of 8.1 pass
 
 ## 9. Delimited containers and removal of `split::quoted`
 

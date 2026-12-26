@@ -77,22 +77,27 @@ namespace polyglot::detail
     if (terminator > region.end)
       return std::unexpected(region.overflow);
 
-    const auto found = std::ranges::search(region.available, element.policy_size.terminator_sequence);
+    const auto available = region.available();
+    const auto found = std::ranges::search(available, element.policy_size.terminator_sequence);
     if (found.empty())
-      return std::unexpected(region.available.size() < region.end ? err::id::frame_not_ready : err::id::field_invalid_terminator);
+      return std::unexpected(available.size() < region.end ? err::id::frame_not_ready : err::id::field_invalid_terminator);
 
-    const auto value_size = static_cast<std::size_t>(found.begin() - region.available.begin());
+    const auto value_size = static_cast<std::size_t>(found.begin() - available.begin());
 
-    return extent{region.available.first(value_size), value_size + terminator};
+    return extent{available.first(value_size), value_size + terminator};
   }
 
   inline extent_result find_extent(region region, const size_policy<size::to_region_end>&)
   {
-    auto bytes = region.take(region.end);
+    const auto end = find_end(region);
+    if (!end)
+      return std::unexpected(end.error());
+
+    const auto bytes = region.take(*end);
     if (!bytes)
       return std::unexpected(bytes.error());
 
-    return extent{*bytes, region.end};
+    return extent{*bytes, *end};
   }
 
   // The enclosure that the quote opens at the start of the region.
@@ -102,7 +107,7 @@ namespace polyglot::detail
     if (!size)
       return std::unexpected(size.error());
 
-    return extent{region.available.first(*size - quote.close.size()).subspan(quote.open.size()), *size, &quote};
+    return extent{region.available().first(*size - quote.close.size()).subspan(quote.open.size()), *size, &quote};
   }
 
   template<typename... Quotes>
@@ -134,14 +139,16 @@ namespace polyglot::detail
   template<typename T, typename... Cases>
   extent_result find_extent(region region, const enumeration<T, size::matched, Cases...>& element)
   {
+    const auto available = region.available();
+
     std::optional<std::size_t> longest;
 
     for (const auto& entry : element.entries)
     {
       const auto size = entry.sequence.size();
-      const auto arrived = std::min(size, region.available.size());
+      const auto arrived = std::min(size, available.size());
 
-      if (size > region.end || !std::ranges::equal(region.available.first(arrived), entry.sequence.first(arrived)))
+      if (size > region.end || !std::ranges::equal(available.first(arrived), entry.sequence.first(arrived)))
         continue;
 
       // The case agrees with every received byte and needs more of them, so it is longer than any complete one.
@@ -154,7 +161,7 @@ namespace polyglot::detail
     if (!longest)
       return std::unexpected(err::id::field_invalid_enum);
 
-    return extent{region.available.first(*longest), *longest};
+    return extent{available.first(*longest), *longest};
   }
   // =============
 

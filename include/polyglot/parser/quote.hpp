@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstddef>
 #include <algorithm>
-#include <ranges>
 #include <array>
 #include <string_view>
 #include <span>
@@ -18,25 +17,6 @@
 
 namespace polyglot::detail
 {
-  // Do both sequences stand one after the other at the cursor? As long as more input decides that, the frame is not ready.
-  inline std::expected<bool, err::id> stands(region region, std::size_t cursor, std::span<const std::uint8_t> first, std::span<const std::uint8_t> second = {})
-  {
-    if (first.size() + second.size() > region.end - cursor)
-      return false;
-
-    const auto arrived = region.available.subspan(cursor);
-    const auto head = arrived.first(std::min(first.size(), arrived.size()));
-    const auto tail = arrived.subspan(head.size(), std::min(second.size(), arrived.size() - head.size()));
-
-    if (!std::ranges::equal(head, first.first(head.size())) || !std::ranges::equal(tail, second.first(tail.size())))
-      return false;
-
-    if (head.size() + tail.size() < first.size() + second.size())
-      return std::unexpected(err::id::frame_not_ready);
-
-    return true;
-  }
-
   // Returns the quote with the longest opening marker at the start of an element, or null.
   inline std::expected<const size::active_quote*, err::id> find_quote(region region, std::span<const size::active_quote> quotes)
   {
@@ -100,7 +80,7 @@ namespace polyglot::detail
         return cursor + quote.close.size();
 
       // Nothing is left to read, and the region has no room for the closing marker.
-      if (cursor == region.available.size())
+      if (cursor == region.available().size())
         return std::unexpected(err::id::field_invalid_quote);
 
       ++cursor;

@@ -6,7 +6,6 @@
 #include <type_traits>
 #include <utility>
 #include <algorithm>
-#include <ranges>
 #include <array>
 #include <span>
 #include <optional>
@@ -139,19 +138,17 @@ namespace polyglot
     std::array<std::size_t, field_count + 1> m_offsets;
 
   private:
-    // The bytes the field at this offset may use. The schema selects the length or marker that ends them, if any.
-    template<traits::boundary Boundary>
-    std::expected<detail::region, err::id> find_region(byte_view data, std::size_t offset) const
+    // Parses a field in the region it may use. The schema selects the length or marker that ends it, if any.
+    template<traits::boundary Boundary, typename Field>
+    std::expected<std::size_t, err::id> process_field(byte_view data, std::size_t offset, Field& field)
     {
       const auto arrived = data.subspan(offset);
 
       if constexpr (Boundary.end_field == traits::npos)
-        return detail::region{arrived};
+        return detail::process(detail::region{arrived}, field);
       else
       {
         const auto& source = std::get<Boundary.end_field>(m_frame.fields);
-
-        std::size_t end = 0;
 
         if constexpr (Boundary.end_field == traits::position_length<Frame>)
         {
@@ -160,36 +157,20 @@ namespace polyglot
           if (used > *source.value || *source.value > std::numeric_limits<std::size_t>::max() - m_offsets[source.from])
             return std::unexpected(err::id::field_invalid_length);
 
-          end = *source.value - used;
+          const auto end = *source.value - used;
+          if (end < Boundary.reserved)
+            return std::unexpected(err::id::field_invalid_length);
+
+          return detail::process(detail::region{arrived, end - Boundary.reserved, err::id::field_invalid_length}, field);
         }
         else
         {
-          // A marker ends the region at its first complete occurrence.
-          const auto found = std::ranges::search(arrived, source.sequence);
-          if (found.empty())
-            return std::unexpected(err::id::frame_not_ready);
+          // The marker stands behind the fields that are reserved before it.
+          const detail::ending marker{source.sequence};
 
-          end = static_cast<std::size_t>(found.begin() - arrived.begin());
+          return detail::process(detail::region{arrived, detail::region::unbounded, err::id::field_invalid_length, Boundary.reserved, &marker}, field);
         }
-
-        if (end < Boundary.reserved)
-          return std::unexpected(err::id::field_invalid_length);
-
-        // A field that crosses this end contradicts the declared or scanned frame extent.
-        const auto size = end - Boundary.reserved;
-
-        return detail::region{arrived.first(std::min(size, arrived.size())), size, err::id::field_invalid_length};
       }
-    }
-
-    template<traits::boundary Boundary, typename Field>
-    std::expected<std::size_t, err::id> process_field(byte_view data, std::size_t offset, Field& field)
-    {
-      auto found = find_region<Boundary>(data, offset);
-      if (!found)
-        return std::unexpected(found.error());
-
-      return detail::process(*found, field);
     }
 
     template<std::size_t Index>
