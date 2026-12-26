@@ -165,11 +165,12 @@ namespace messages
   static_assert(valid_structure<length<2, 2, 1, u8>, command, messages_type>());
   static_assert(valid_structure<length<1, 1, 1, u8>, field<12, rest>, command, contents<content<match::always, field<1, byte>>>>());
 
-  // A length fixes the position of the stop, so a terminator inside the message may contain it.
+  // A terminator inside the message may contain the stop, whether or not a length fixes the position of the stop.
   using terminated = field<1, tuple<size::to_region_end, split::implicit, field<1, bytes<size::terminated<0xBB, 0xAA, 0x00>>>>>;
   static_assert(valid_structure<length<1, 1, 1, u8>, contents<content<match::always, terminated>>, stop<0xAA, 0x00>>());
+  static_assert(valid_structure<contents<content<match::always, terminated>>, stop<0xAA, 0x00>>());
 
-  // A field that ends before the scan starts may contain the stop, in the message or in the header.
+  // A field that finds its own end may contain the stop, in the message or in the header.
   using marked = bytes<size::terminated<0xBB, 0xAA, 0x00>>;
   static_assert(valid_structure<contents<content<match::always, field<1, marked>, field<2, rest>>>, stop<0xAA, 0x00>>());
   static_assert(valid_structure<field<12, marked>, contents<content<match::always, field<1, rest>>>, stop<0xAA, 0x00>>());
@@ -260,31 +261,31 @@ namespace nested_separators
   static_assert(valid_element<list<list<rest, 0, 1, size::to_region_end, split::delimited<','>>, 0, 4, size::terminated<'\n'>, split::delimited<','>>>());
   static_assert(valid_element<list<rest, 0, 1, size::terminated<','>, split::delimited<','>>>());
   static_assert(valid_element<tuple<size::terminated<','>, split::delimited<','>, field<1, rest>>>());
+
+  // The end of a container is only tested where its separator starts.
+  static_assert(valid_element<tuple<size::terminated<'\n'>, split::delimited<'\r', '\n'>, field<1, rest>, field<2, rest>>>());
+  static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::delimited<'\r'>, field<1, rest>, field<2, rest>>>());
+  // Behind one reserved byte, the marker may stand at the first two offsets, and here it stands at the third.
+  static_assert(valid_structure<field<1, list<rest, 0, 4, size::to_region_end, split::delimited<'-', '\r', '\n'>>>, field<2, byte>, stop<'\n'>>());
+  // A container with a known end is free of every sequence around it.
+  static_assert(valid_element<tuple<size::terminated<'\n'>, split::delimited<','>, field<1, list<rest, 0, 4, size::dynamic<1, u8>, split::delimited<','>>>, field<2, rest>>>());
+  static_assert(valid_element<list<items, 0, 4, size::terminated<','>, split::fixed<4>>>());
 }
 
 namespace nested_terminators
 {
   using inner = bytes<size::terminated<0xAA, 0x00>>;
 
-  // Different sequences nest freely.
+  // An element finds its own terminator, whatever the containers around it end with.
   static_assert(valid_element<tuple<size::terminated<0xBB>, split::implicit, field<1, inner>>>());
-  // A shared prefix alone is not a conflict.
-  static_assert(valid_element<tuple<size::terminated<0xAA, 0xBB>, split::implicit, field<1, inner>>>());
-  // Containment is one-directional: a shorter descendant terminator is allowed.
-  static_assert(valid_element<tuple<size::terminated<0xAA, 0x00>, split::implicit, field<1, bytes<size::terminated<0xAA>>>>>());
+  static_assert(valid_element<tuple<size::terminated<0xAA, 0x00>, split::implicit, field<1, inner>>>());
+  static_assert(valid_element<tuple<size::terminated<0xAA>, split::implicit, field<1, inner>>>());
+  static_assert(valid_element<list<inner, 0, 4, size::terminated<0xAA, 0x00>, split::implicit>>());
+  static_assert(valid_element<list<inner, 0, 4, size::dynamic<1, u8>, split::delimited<0xAA, 0x00>>>());
+  static_assert(valid_structure<field<1, tuple<size::to_region_end, split::implicit, field<1, inner>>>, stop<0xAA, 0x00>>());
+  static_assert(valid_structure<field<1, list<inner, 1, 1, size::to_region_end, split::implicit>>, delimiter<0xAA, 0x00>>());
   // Siblings may share a terminator.
   static_assert(valid_element<tuple<size::fixed<4>, split::implicit, field<1, inner>, field<2, inner>>>());
-  // A separator that is a prefix of the terminator is not an equal sequence.
-  static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::delimited<'\r'>, field<1, rest>, field<2, rest>>>());
-
-  // A marker checked at a numerically determined position imposes no scan conflict.
-  static_assert(valid_structure<length<1, 1, 1, u8>, field<1, tuple<size::to_region_end, split::implicit, field<1, inner>>>, stop<0xAA, 0x00>>());
-  static_assert(valid_structure<field<1, tuple<size::fixed<4>, split::implicit, field<1, inner>>>, stop<0xAA, 0x00>>());
-  static_assert(valid_structure<field<1, tuple<size::dynamic<1, u8>, split::implicit, field<1, inner>>>, stop<0xAA, 0x00>>());
-  // Fields outside the scanned region keep their terminators.
-  static_assert(valid_structure<field<1, inner>, field<2, rest>, stop<0xAA, 0x00>>());
-  // Stop takes precedence over delimiter as the scanned marker.
-  static_assert(valid_structure<field<1, tuple<size::to_region_end, split::implicit, field<1, inner>>>, stop<'!'>, delimiter<0xAA, 0x00>>());
 }
 
 namespace element_counts
@@ -304,11 +305,22 @@ namespace enum_cases
   static_assert(valid_element<enumeration<int, size::dynamic<1, u8>, case_byte<0>, case_byte<1, 'A'>, case_byte<2, 'A', 0>>>());
   static_assert(valid_element<enumeration<int, size::terminated<';'>, case_byte<0>, case_byte<1, 'A', 0>>>());
   static_assert(valid_structure<field<1, enumeration<int, size::to_region_end, case_byte<0, 'A'>>>, stop<'!'>>());
-  // A case may contain the stop when the scan starts after the enumeration, or when a length already states the position of the stop.
+  // A case may contain the stop when it does not end there, or when a length already states the position of the stop.
   static_assert(valid_structure<field<1, enumeration<int, size::matched, case_str<1, "OK\r\n">>>, field<2, rest>, stop<'\r', '\n'>>());
   static_assert(valid_structure<length<1, 1, 1, u8>, field<1, enumeration<int, size::to_region_end, case_str<1, "OK\r\n">>>, stop<'\r', '\n'>>());
-  // A part of a scanned sequence is not a conflict.
-  static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::implicit, field<1, enumeration<int, size::matched, case_str<1, "OK\r">, case_str<0, "">>>>>());
+  // The same holds for the sequences of a container, except where a position starts.
+  template<typename Policy>
+  using status = enumeration<int, Policy, case_str<1, "OK\r\n">, case_str<2, "A,B">>;
+  static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::delimited<','>, field<1, status<size::matched>>, field<2, status<size::fixed<4>>>, field<3, status<size::terminated<';'>>>>>());
+  static_assert(valid_element<list<status<size::matched>, 0, 4, size::terminated<'\r', '\n'>, split::implicit>>());
+  static_assert(valid_element<list<status<size::to_region_end>, 0, 4, size::terminated<'\r', '\n'>, split::fixed<4>>>());
+  // An implicit tuple does not test for its end where a member starts, and a prefix or an enclosure stands before the case.
+  using comma = enumeration<int, size::matched, case_str<1, ",A">>;
+  static_assert(valid_element<tuple<size::terminated<','>, split::implicit, field<1, comma>, field<2, byte>>>());
+  static_assert(valid_element<list<enumeration<int, size::dynamic<1, u8>, case_str<1, ",A">>, 0, 4, size::terminated<','>, split::implicit>>());
+  static_assert(valid_element<list<enumeration<int, size::quoted<size::quote<size::sequence<'"'>, size::sequence<'"'>>>, case_str<1, ",A">>, 0, 4, size::terminated<'\n'>, split::delimited<','>>>());
+  // A part of a sequence that ends the element is not a conflict.
+  static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::implicit, field<1, enumeration<int, size::to_region_end, case_str<1, "OK\r">, case_str<0, "">>>>>());
   // Padding to the fixed width keeps distinct representations distinct.
   static_assert(valid_element<enumeration<int, size::fixed<2>, case_byte<0, 'A'>, case_byte<1, 'A', 'B'>>>());
 }

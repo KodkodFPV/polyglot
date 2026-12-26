@@ -154,15 +154,9 @@ using invalid = frame<rest, message<match::always, pair>, polyglot::stop<'!'>>;
 using invalid = frame<polyglot::length<2, 2, 1, u8>, command, polyglot::contents<polyglot::content<match::equals<10, 1>, byte>, polyglot::content<match::always, polyglot::field<1, polyglot::bytes<size::fixed<256>>>>>>;
 #elif defined(POLYGLOT_CASE_MESSAGE_LENGTH_SUM)
 using invalid = frame<polyglot::length<1, 2, 1, u8>, command, message<match::always, polyglot::field<1, polyglot::bytes<size::fixed<255>>>>>;
-#elif defined(POLYGLOT_CASE_MESSAGE_SCANNED_LATER)
-using line = polyglot::field<1, polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>>;
-using invalid = frame<message<match::always, byte, polyglot::field<2, polyglot::tuple<size::to_region_end, split::implicit, line>>>, polyglot::stop<0xAA, 0x00>>;
-#elif defined(POLYGLOT_CASE_MESSAGE_SCANNED_STOP)
-using line = polyglot::field<1, polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>>;
-using invalid = frame<message<match::always, polyglot::field<1, polyglot::tuple<size::to_region_end, split::implicit, line>>>, polyglot::stop<0xAA, 0x00>>;
-#elif defined(POLYGLOT_CASE_MESSAGE_SCANNED_SUFFIX)
-using line = polyglot::field<1, polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>>;
-using invalid = frame<message<match::always, rest>, polyglot::field<2, polyglot::tuple<size::fixed<4>, split::implicit, line>>, polyglot::stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_SEPARATOR_MARKER)
+using items = polyglot::list<polyglot::bytes<size::to_region_end>, 0, 4, size::to_region_end, split::delimited<0xAA, 0x00>>;
+using invalid = frame<message<match::always, byte, polyglot::field<2, items>>, polyglot::stop<0xAA, 0x00>>;
 
 #elif defined(POLYGLOT_CASE_LENGTH_LIMIT)
 using invalid = frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::fixed<255>>>, prefixed>;

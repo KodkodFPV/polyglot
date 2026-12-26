@@ -14,7 +14,7 @@
 
 namespace polyglot::traits
 {
-  // The terminal marker a root region end can be scanned for: stop, or delimiter when there is no stop.
+  // The terminal marker that can end a root region: stop, or delimiter when there is no stop.
   template<typename T>
   inline constexpr std::size_t position_marker = npos;
 
@@ -24,7 +24,7 @@ namespace polyglot::traits
   // How the region of a root field ends, as far as the schema establishes it.
   struct boundary
   {
-    std::size_t end_field = npos; // The length or scanned marker that supplies the end; npos when the field ends itself.
+    std::size_t end_field = npos; // The length or marker that supplies the end; npos when the field ends itself.
     std::size_t reserved  = 0;    // Wire bytes before that end that belong to the following fields.
   };
 

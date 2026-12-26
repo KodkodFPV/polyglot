@@ -57,8 +57,8 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 
 ## 10. Schema checks
 
-- [ ] 10.1 Red: change the `compile_fail` cases and static assertions to "to_region_end in implicit tuples", "Separator conflicts", "Known widths", and "Cases and surrounding sequences", and add parser tests for the schemas that become valid: "Same terminator at two levels", "Separator contains the own terminator", "Element terminator equals the separator", "Separator inside a matched case", and "Terminator in a message contains a scanned marker"
-- [ ] 10.2 Green: check conflicts along the chain of endings, and remove the checks of terminators against outer sequences; verify that the tests of 10.1 pass
+- [x] 10.1 Red: change the `compile_fail` cases and static assertions to "to_region_end in implicit tuples", "Separator conflicts", "Known widths", and "Cases and surrounding sequences", and add parser tests for the schemas that become valid: "Same terminator at two levels", "Separator contains the own terminator", "Element terminator equals the separator", "Separator inside a matched case", and "Terminator in a message contains a scanned marker"
+- [x] 10.2 Green: check conflicts along the chain of endings, and remove the checks of terminators against outer sequences; verify that the tests of 10.1 pass
 
 ## 11. Integration
 

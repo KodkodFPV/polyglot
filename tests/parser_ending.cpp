@@ -370,3 +370,36 @@ TEST_CASE("parser ending hides separators and terminators inside an enclosure")
   CHECK(parse<row>("\"'a,b',c\",d\n") == "a,b|c||d|");
   CHECK(parse<row>("1,2\n") == "1||2|");
 }
+
+TEST_CASE("parser ending accepts the same terminator at two levels")
+{
+  using line = polyglot::bytes<size::terminated<0>>;
+  CHECK(parse<single<items<line, size::terminated<0>>>>("A\0BC\0\0"sv) == "A|BC|");
+  CHECK(parse<single<items<line, size::terminated<0>>>>("\0"sv).empty());
+
+  // The terminator of an element may also contain the one of its container, or a marker of the frame.
+  using wide = polyglot::bytes<size::terminated<'-', '\n'>>;
+  CHECK(parse<single<items<wide, size::terminated<'\n'>>>>("a-\nb\nc-\n\n") == "a|b\nc|");
+  CHECK(parse<polyglot::frame<polyglot::field<1, items<wide, size::to_region_end>>, polyglot::stop<'\n'>>>("a-\nb-\n\n") == "a|b|");
+
+  using message = polyglot::content<match::always, polyglot::field<1, items<polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>, size::to_region_end>>>;
+  CHECK(parse<polyglot::frame<polyglot::contents<message>, polyglot::stop<0xAA, 0x00>>>("A\xBB\xAA\0\xAA\0"sv) == "A|");
+}
+
+TEST_CASE("parser ending accepts a separator that contains the terminator")
+{
+  using line = single<pair<size::terminated<'\n'>, rest, rest, split::delimited<'\r', '\n'>>>;
+  CHECK(parse<line>("a\r\nb\n") == "a|b|");
+  CHECK(reject<line>("a\nb\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+
+  // The stop behind the reserved byte does not stand in the first two bytes of the separator.
+  using frame = polyglot::frame<polyglot::field<1, separated<rest, size::to_region_end, '-', '\r', '\n'>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
+  CHECK(parse<frame>("a-\r\nbx\n") == "a|b|");
+}
+
+TEST_CASE("parser ending accepts elements that end with the separator")
+{
+  using line = polyglot::bytes<size::terminated<';'>>;
+  CHECK(parse<single<separated<line, size::terminated<'\n'>, ';'>>>("a;;b;\n") == "a|b|");
+  CHECK(reject<single<separated<line, size::terminated<'\n'>, ';'>>>("a;b;\n") == std::unexpected(polyglot::err::id::field_invalid_separator));
+}

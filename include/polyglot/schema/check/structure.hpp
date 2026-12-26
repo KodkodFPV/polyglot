@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstdint>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
 #include <concepts>
 #include <algorithm>
 #include <ranges>
+#include <span>
 #include <tuple>
 
 #include <polyglot/schema/fields/containers.hpp>
@@ -31,114 +33,155 @@ namespace polyglot::check
 {
   namespace detail
   {
-    // Sequences section
-    // The sequences searched for in the raw bytes around a nested element: the framing marker that ends its
-    // root region, and the terminators and separators of its enclosing containers.
-    template<auto... Sequences>
-    struct scans {};
-
-    template<auto... Sequences>
-    consteval bool conflicts(const auto& sequence, scans<Sequences...>)
+    // Endings section
+    // A sequence that may end an element, and how many reserved bytes stand between the element and the sequence.
+    template<auto Sequence, std::size_t Reserved>
+    struct ending
     {
-      return (!std::ranges::search(sequence, Sequences).empty() || ...);
+      static constexpr auto        sequence = Sequence;
+      static constexpr std::size_t reserved = Reserved;
+
+      // Does the whole sequence stand in these bytes, at any offset from first to last?
+      static consteval bool stands(std::span<const std::uint8_t> bytes, std::size_t first, std::size_t last)
+      {
+        for (std::size_t offset = first; offset <= last && offset + Sequence.size() <= bytes.size(); ++offset)
+          if (std::ranges::equal(bytes.subspan(offset, Sequence.size()), Sequence))
+            return true;
+
+        return false;
+      }
+    };
+
+    // The same endings that the parser passes to an element.
+    template<typename... Endings>
+    struct endings {};
+
+    // The endings of the content of an element. An end that is known hides those from outside, and so may an enclosure.
+    template<typename Policy, typename... Endings>
+    consteval auto content_endings(endings<Endings...> outer)
+    {
+      if constexpr (traits::is_size_policy_terminated<Policy>)
+        return endings<ending<Policy::terminator_sequence, 0>>{};
+      else if constexpr (traits::is_size_policy_to_region_end<Policy>)
+        return outer;
+      else
+        return endings<>{};
     }
 
-    // Does any case of the enumeration contain a sequence that ends its region too early?
-    template<typename Element, typename Scan>
-    consteval bool cases_conflict(Scan scans)
+    // The endings that a container tests for where one of its positions starts.
+    template<typename Split, typename... Endings>
+    consteval auto position_endings(endings<Endings...> content)
+    {
+      if constexpr (traits::is_split_policy_delimited<Split>)
+        return endings<Endings..., ending<Split::sequence, 0>>{};
+      else
+        return content;
+    }
+
+    // The endings of an element with this many reserved bytes behind it. A slot has a known end.
+    template<typename Split, std::size_t Reserved, typename... Endings>
+    consteval auto element_endings(endings<Endings...>)
+    {
+      if constexpr (traits::is_split_policy_fixed<Split>)
+        return endings<>{};
+      else
+        return endings<ending<Endings::sequence, Endings::reserved + Reserved>...>{};
+    }
+
+    // The end of the container is tested where its separator starts. Behind reserved bytes, it is also found before that place.
+    template<typename Split, typename... Endings>
+    consteval bool separator_conflicts(endings<Endings...>)
+    {
+      return (Endings::stands(Split::sequence, 0, Endings::reserved) || ...);
+    }
+
+    // An element without an end of its own stops at the first ending, which may stand inside a case.
+    template<typename Element, typename... Endings>
+    consteval bool cases_contain(endings<Endings...>)
     {
       for (const auto& entry : Element::entries)
-        if (conflicts(entry.sequence, scans))
+        if ((Endings::stands(entry.sequence, 0, entry.sequence.size()) || ...))
           return true;
 
       return false;
     }
 
-    // An enclosure hides the content of an element from every sequence around it.
-    template<typename Policy, auto... Sequences>
-    consteval auto around_content(scans<Sequences...>)
+    // Does a position that holds a case look omitted, or like the end of its container? A prefix or a marker stands before the case.
+    template<typename Element, typename... Endings>
+    consteval bool cases_start_with(endings<Endings...>)
     {
-      if constexpr (traits::is_size_policy_quoted<Policy> || traits::is_size_policy_quotable<Policy>)
-        return scans<>{};
-      else
-        return scans<Sequences...>{};
+      using policy_type = typename Element::size_policy_type;
+
+      if constexpr (!traits::is_size_policy_dynamic<policy_type> && !traits::is_size_policy_quoted<policy_type> && !traits::is_size_policy_quotable<policy_type>)
+        for (const auto& entry : Element::entries)
+          if ((Endings::stands(entry.sequence, Endings::reserved, Endings::reserved) || ...))
+            return true;
+
+      return false;
     }
 
-    template<typename Policy, auto... Sequences>
-    consteval auto with_terminator(scans<Sequences...>)
-    {
-      if constexpr (traits::is_size_policy_terminated<Policy>)
-        return scans<Sequences..., Policy::terminator_sequence>{};
-      else
-        return scans<Sequences...>{};
-    }
-
-    template<typename Split, auto... Sequences>
-    consteval auto with_separator(scans<Sequences...>)
-    {
-      if constexpr (traits::is_split_policy_delimited<Split>)
-        return scans<Sequences..., Split::sequence>{};
-      else
-        return scans<Sequences...>{};
-    }
-
-    // An opening marker is tested first, so it hides a sequence that starts with it where the element starts.
-    template<typename Element>
-    consteval bool opens_with(const auto& sequence)
+    // An opening marker and an ending that starts with it cannot be told apart where the element starts.
+    template<typename Element, typename... Endings>
+    consteval bool markers_start(endings<Endings...>)
     {
       using policy_type = typename Element::size_policy_type;
 
       if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
-        return std::ranges::any_of(policy_type::quotes, [&](const size::active_quote& quote) { return std::ranges::mismatch(quote.open, sequence).in1 == quote.open.end(); });
-      else
-        return false;
+        for (const auto& quote : policy_type::quotes)
+          if (((Endings::reserved == 0 && std::ranges::mismatch(quote.open, Endings::sequence).in1 == quote.open.end()) || ...))
+            return true;
+
+      return false;
     }
 
-    // The sequences that the container itself tests for where one of its elements starts.
-    template<typename Element, typename Policy, typename Split, bool TestsEnd, bool Separates>
-    consteval void check_opening_markers()
+    template<typename Element, typename Endings>
+    consteval void check_position(Endings)
     {
-      if constexpr (Separates && traits::is_split_policy_delimited<Split>)
-        static_assert(!opens_with<Element>(Split::sequence), "quote: separator or terminator must not start with an opening marker");
+      static_assert(!markers_start<Element>(Endings{}), "quote: separator or terminator must not start with an opening marker");
 
-      if constexpr (TestsEnd && traits::is_size_policy_terminated<Policy>)
-        static_assert(!opens_with<Element>(Policy::terminator_sequence), "quote: separator or terminator must not start with an opening marker");
+      if constexpr (traits::is_enum<Element>)
+        static_assert(!cases_start_with<Element>(Endings{}), "enumeration: case must not look like an omitted position or the end of a container");
     }
     // =================
 
     // Traversal section
     // Width and Size are the exact wire and content widths when the schema alone establishes them, or unbounded.
-    template<bool IndependentEnd, std::size_t Width, typename Element, typename Scan>
-    consteval void check_element(std::type_identity<Element>, Scan);
+    template<bool IndependentEnd, std::size_t Width, typename Element, typename Endings>
+    consteval void check_element(std::type_identity<Element>, Endings);
 
-    template<std::size_t Size, typename Policy, typename Split, typename... Fields, typename Scan>
-    consteval void check_children(std::type_identity<tuple<Policy, Split, Fields...>>, Scan)
+    template<std::size_t Size, typename Policy, typename Split, typename... Fields, typename Endings>
+    consteval void check_children(std::type_identity<tuple<Policy, Split, Fields...>>, Endings)
     {
+      using position_type = decltype(position_endings<Split>(Endings{}));
+
       if constexpr (traits::is_split_policy_fixed<Split>)
         static_assert((traits::fits<Fields>(Split::size) && ...), "Split fixed: child wire size must fit a complete slot");
 
       // Without a separator, a tuple tests for its end only after its last member.
-      (check_opening_markers<Fields, Policy, Split, traits::is_split_policy_delimited<Split>, (sizeof...(Fields) > 1)>(), ...);
+      if constexpr (traits::is_split_policy_delimited<Split>)
+        (check_position<typename Fields::element_type>(position_type{}), ...);
 
       []<std::size_t... I>(std::index_sequence<I...>)
       {
-        (check_element<traits::independent_end<Split, I, Fields...>(), traits::member_width<Split, I, Fields...>(Size)>(std::type_identity<typename Fields::element_type>{}, Scan{}), ...);
+        (check_element<traits::independent_end<Split, I, Fields...>(), traits::member_width<Split, I, Fields...>(Size)>(std::type_identity<typename Fields::element_type>{}, element_endings<Split, traits::reserved_width<Split, I, Fields...>()>(position_type{})), ...);
       }(std::index_sequence_for<Fields...>{});
     }
 
-    template<std::size_t Size, typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split, typename Scan>
-    consteval void check_children(std::type_identity<list<Element, Min, Max, Policy, Split>>, Scan)
+    template<std::size_t Size, typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split, typename Endings>
+    consteval void check_children(std::type_identity<list<Element, Min, Max, Policy, Split>>, Endings)
     {
+      using position_type = decltype(position_endings<Split>(Endings{}));
+
       if constexpr (traits::is_split_policy_fixed<Split>)
         static_assert(traits::fits<Element>(Split::size), "Split fixed: child wire size must fit a complete slot");
 
-      check_opening_markers<Element, Policy, Split, true, (Max > 1)>();
+      check_position<Element>(position_type{});
 
       // Without slots, only a sole element can take the whole content.
       constexpr bool end = !traits::is_split_policy_implicit<Split> || Max == 1;
       constexpr bool known = traits::is_split_policy_fixed<Split> || (Max == 1 && Size != 0);
 
-      check_element<end, known ? traits::member_width<Split, 0, Element>(Size) : traits::unbounded>(std::type_identity<Element>{}, Scan{});
+      check_element<end, known ? traits::member_width<Split, 0, Element>(Size) : traits::unbounded>(std::type_identity<Element>{}, element_endings<Split, 0>(position_type{}));
     }
 
     // Can the container hold more than one position, so that its separator must occur?
@@ -154,11 +197,10 @@ namespace polyglot::check
       return Max > 1;
     }
 
-    template<bool IndependentEnd, std::size_t Width, typename Element, typename Scan>
-    consteval void check_element(std::type_identity<Element> element, Scan)
+    template<bool IndependentEnd, std::size_t Width, typename Element, typename Endings>
+    consteval void check_element(std::type_identity<Element> element, Endings)
     {
       using policy_type = typename Element::size_policy_type;
-      using around_type = decltype(around_content<policy_type>(Scan{}));
 
       // Size policy
       static_assert(IndependentEnd || !traits::is_size_policy_to_region_end<policy_type>, "to_region_end: requires an independent end and a fixed wire suffix");
@@ -168,40 +210,35 @@ namespace polyglot::check
       if constexpr (traits::is_size_policy_dynamic<policy_type>)
         static_assert(traits::content_size<Element>::size().minimum <= traits::size_limit<policy_type::payload_size_field_size, decltype(policy_type::codec)>(), "dynamic: prefix must be able to state the smallest content size");
 
-      if constexpr (traits::is_size_policy_terminated<policy_type>)
-        static_assert(!conflicts(policy_type::terminator_sequence, Scan{}), "terminated: terminator conflicts with a sequence scanned around it");
-
-      if constexpr (traits::is_enum<Element>)
-        static_assert(!cases_conflict<Element>(around_type{}), "enumeration: case conflicts with a sequence scanned around it");
+      if constexpr (traits::is_enum<Element> && traits::is_size_policy_to_region_end<policy_type>)
+        static_assert(!cases_contain<Element>(Endings{}), "enumeration: case must not contain a sequence that may end it");
 
       if constexpr (traits::is_tuple<Element> || traits::is_list<Element>)
       {
         using split_type = typename Element::split_policy_type;
-        using content_type = decltype(with_terminator<policy_type>(around_type{}));
+        using content_type = decltype(content_endings<policy_type>(Endings{}));
 
         constexpr auto size = traits::content_width<policy_type>(Width);
         static_assert(size == traits::unbounded || traits::content_size<Element>::accepts(size), "Container: elements must be able to fill the known content size");
 
         // A single position never needs its separator.
         if constexpr (traits::is_split_policy_delimited<split_type> && separates(std::type_identity<Element>{}))
-          static_assert(!conflicts(split_type::sequence, content_type{}), "delimited: separator conflicts with a sequence scanned around it");
+          static_assert(!separator_conflicts<split_type>(content_type{}), "delimited: separator must not hold a sequence where it may end the container");
 
-        // Nested elements retain every enclosing raw scan.
-        check_children<size>(element, with_separator<split_type>(content_type{}));
+        check_children<size>(element, content_type{});
       }
     }
 
-    // The marker scan starts at the first field it ends and passes over every field before the marker.
-    template<std::size_t Index, typename... Fields>
-    consteval auto collect_frame_scans(std::type_identity<frame<Fields...>>)
+    // The marker ends a root field only if the parser searches for it there.
+    template<traits::boundary Boundary, typename... Fields>
+    consteval auto root_endings(std::type_identity<frame<Fields...>>)
     {
       constexpr auto marker = traits::position_marker<frame<Fields...>>;
-      constexpr auto scanned = []<std::size_t... I>(std::index_sequence<I...>) { return ((I <= Index && marker != traits::npos && traits::field_boundary<I, frame<Fields...>>.end_field == marker) || ...); }(std::index_sequence_for<Fields...>{});
 
-      if constexpr (scanned && Index < marker)
-        return scans<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence>{};
+      if constexpr (marker != traits::npos && Boundary.end_field == marker)
+        return endings<ending<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence, Boundary.reserved>>{};
       else
-        return scans<>{};
+        return endings<>{};
     }
 
     template<typename... Fields>
@@ -212,7 +249,7 @@ namespace polyglot::check
         ([&]
         {
           if constexpr (traits::is_field<Fields>)
-            check_element<traits::field_boundary<I, frame<Fields...>>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::element_type>{}, collect_frame_scans<I>(root));
+            check_element<traits::field_boundary<I, frame<Fields...>>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::element_type>{}, root_endings<traits::field_boundary<I, frame<Fields...>>>(root));
         }(), ...);
       }(std::index_sequence_for<Fields...>{});
     }
@@ -272,19 +309,6 @@ namespace polyglot::check
 
     }
 
-    // A marker scan that starts in one of the first Count fields of a message passes over everything before the marker.
-    template<std::size_t Count, typename Message, typename... Fields>
-    consteval auto collect_message_scans(std::type_identity<frame<Fields...>>)
-    {
-      constexpr auto marker = traits::position_marker<frame<Fields...>>;
-      constexpr auto scanned = []<std::size_t... I>(std::index_sequence<I...>) { return ((marker != traits::npos && traits::message_boundary<I, Message, frame<Fields...>>.end_field == marker) || ...); }(std::make_index_sequence<Count>{});
-
-      if constexpr (scanned)
-        return scans<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence>{};
-      else
-        return scans<>{};
-    }
-
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message_elements(std::type_identity<frame<Fields...>> root, std::type_identity<content<Policy, Members...>>)
     {
@@ -293,18 +317,8 @@ namespace polyglot::check
 
       [&]<std::size_t... I>(std::index_sequence<I...>)
       {
-        (check_element<traits::message_boundary<I, message_type, frame_type>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Members::element_type>{}, collect_message_scans<I + 1, message_type>(root)), ...);
+        (check_element<traits::message_boundary<I, message_type, frame_type>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Members::element_type>{}, root_endings<traits::message_boundary<I, message_type, frame_type>>(root)), ...);
       }(std::index_sequence_for<Members...>{});
-
-      // The frame fields between contents and the marker lie behind the same scan.
-      [&]<std::size_t... I>(std::index_sequence<I...>)
-      {
-        ([&]
-        {
-          if constexpr (traits::is_field<Fields> && I > traits::position_contents<frame_type>)
-            check_element<traits::field_boundary<I, frame_type>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::element_type>{}, collect_message_scans<sizeof...(Members), message_type>(root));
-        }(), ...);
-      }(std::index_sequence_for<Fields...>{});
     }
 
     template<typename... Fields, typename Policy, typename... Members>

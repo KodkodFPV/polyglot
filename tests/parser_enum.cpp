@@ -254,6 +254,25 @@ TEST_CASE("parser matched enumeration must use its complete position")
   CHECK(received == 1);
 }
 
+TEST_CASE("parser matched enumeration may contain the sequences around it")
+{
+  using status = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<2, "A,B">, polyglot::case_str<3, "C\n">>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, polyglot::split::delimited<','>, status, polyglot::field<8, polyglot::bytes<size::to_region_end>>>;
+  using frame = polyglot::frame<polyglot::field<1, row>>;
+  std::optional<int> received;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    received = data.get<1>().get<7>();
+    CHECK(ascii_text(*data.get<1>().get<8>()).compare("1") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("A,B,1\n")) == 6);
+  CHECK(received == 2);
+  CHECK(parser.process(ascii_bytes("A,1\n")) == 4);
+  CHECK(received == 1);
+  CHECK(parser.process(ascii_bytes("C\n,1\n")) == 5);
+  CHECK(received == 3);
+}
+
 TEST_CASE("parser matched enumeration uses its empty case when no other one can match")
 {
   using status = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "+CSQ: ">, polyglot::case_str<0, "">>>;

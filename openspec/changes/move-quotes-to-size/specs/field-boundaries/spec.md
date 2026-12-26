@@ -179,7 +179,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 **Migration**: None. See "End of a container" in `container-splitting`.
 
 ### Requirement: Terminators and scanned markers
-**Reason**: A marker is no longer searched for inside a `terminated` element.
+**Reason**: A marker is no longer searched for inside a container, only inside a `to_region_end` element and the fixed members reserved behind it.
 **Migration**: None.
 
 ### Requirement: Separators behind an enclosure
