@@ -22,6 +22,7 @@
 
 #include <polyglot/schema/traits/first_member.hpp>
 #include <polyglot/schema/traits/identity.hpp>
+#include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/range.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
@@ -47,6 +48,18 @@ namespace polyglot::check
       {
         for (std::size_t offset = first; offset <= last && offset + Sequence.size() <= bytes.size(); ++offset)
           if (std::ranges::equal(bytes.subspan(offset, Sequence.size()), Sequence))
+            return true;
+
+        return false;
+      }
+
+      // Does the sequence start with these bytes and one of the opening markers behind them?
+      static consteval bool starts_with(std::span<const std::uint8_t> before, std::span<const std::span<const std::uint8_t>> openings)
+      {
+        const std::span<const std::uint8_t> bytes{Sequence};
+
+        for (const auto open : openings)
+          if (bytes.size() >= before.size() + open.size() && std::ranges::equal(bytes.first(before.size()), before) && std::ranges::equal(bytes.subspan(before.size(), open.size()), open))
             return true;
 
         return false;
@@ -132,26 +145,9 @@ namespace polyglot::check
 
     // Does an ending start with these bytes and an opening marker behind them? Where the element starts, the two cannot be told apart.
     template<typename Element, typename... Endings>
-    consteval bool markers_start(endings<Endings...> tested, std::span<const std::uint8_t> before = {})
+    consteval bool markers_start(endings<Endings...>, [[maybe_unused]] std::span<const std::uint8_t> before = {})
     {
-      if constexpr (!std::is_void_v<Element>)
-      {
-        using policy_type = typename Element::size_policy_type;
-
-        const auto starts = [&](std::span<const std::uint8_t> sequence, std::span<const std::uint8_t> open)
-        {
-          return sequence.size() >= before.size() + open.size() && std::ranges::equal(sequence.first(before.size()), before) && std::ranges::equal(sequence.subspan(before.size(), open.size()), open);
-        };
-
-        if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
-          for (const auto& quote : policy_type::quotes)
-            if (((Endings::reserved == 0 && starts(Endings::sequence, quote.open)) || ...))
-              return true;
-
-        return markers_start<traits::first_member<Element>>(tested, before);
-      }
-
-      return false;
+      return ((Endings::reserved == 0 && Endings::starts_with(before, traits::openings<Element>)) || ...);
     }
 
     template<typename Element, typename Endings>
@@ -344,15 +340,17 @@ namespace polyglot::check
 
     }
 
+    // The parser reads a message like an implicit tuple in the region of contents.
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message_elements(std::type_identity<frame<Fields...>> root, std::type_identity<content<Policy, Members...>>)
     {
-      using frame_type = frame<Fields...>;
-      using message_type = content<Policy, Members...>;
+      constexpr auto boundary = traits::field_boundary<traits::position_contents<frame<Fields...>>, frame<Fields...>>;
+
+      using endings_type = decltype(root_endings<boundary>(root));
 
       [&]<std::size_t... I>(std::index_sequence<I...>)
       {
-        (check_element<traits::message_boundary<I, message_type, frame_type>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Members::element_type>{}, root_endings<traits::message_boundary<I, message_type, frame_type>>(root)), ...);
+        (check_element<boundary.end_field != traits::npos && traits::independent_end<split::implicit, I, Members...>(), traits::unbounded>(std::type_identity<typename Members::element_type>{}, element_endings<split::implicit, traits::reserved_width<split::implicit, I, Members...>()>(endings_type{})), ...);
       }(std::index_sequence_for<Members...>{});
     }
 

@@ -456,3 +456,64 @@ TEST_CASE("parser reads a text of the frame and of its message through one scope
   CHECK(parser.process(ascii_bytes("\x01" "abcd\x07")) == 6);
   CHECK(calls == 1);
 }
+
+TEST_CASE("parser reserves the fields behind a message inside the length")
+{
+  // The length covers the message and the two bytes behind it.
+  using message = content<match::equals<header::command, 1>, field<1, rest>>;
+  using known = content<match::equals<header::command, 2>, field<1, number>>;
+  using frame = polyglot::frame<command, polyglot::length<2, 3, 1, u8>, contents<message, known>, field<2, polyglot::bytes<size::fixed<2>>>>;
+
+  std::vector<std::size_t> sizes;
+  polyglot::parser parser{frame{{}, {}, {}, {}}, overloaded{
+    [&](const frame_data<frame, message>& data) { sizes.push_back(data.get<1>()->size()); },
+    [&](const frame_data<frame, known>& data) { sizes.push_back(*data.get<1>()); }}};
+
+  CHECK(parser.process(input_type<7>{1, 5, 7, 8, 9, 0, 0}) == 7);
+  CHECK(parser.process(input_type<4>{1, 2, 0, 0}) == 4);
+  CHECK(parser.process(input_type<5>{2, 3, 7, 0, 0}) == 5);
+  CHECK(sizes == std::vector<std::size_t>{3, 0, 7});
+
+  // Without room for them, the frame is invalid before any byte of the message has arrived.
+  CHECK(parser.process(input_type<2>{1, 1}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(parser.process(input_type<2>{2, 1}) == failed(polyglot::err::id::field_invalid_length));
+
+  // A message that needs more bytes than the length leaves is invalid as well, and so is one that needs fewer.
+  CHECK(parser.process(input_type<4>{2, 2, 7, 0}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(parser.process(input_type<6>{2, 4, 7, 0, 0, 0}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(sizes.size() == 3);
+}
+
+TEST_CASE("parser limits the fields of a message by the length")
+{
+  // The first field leaves no room for the last one, which the open-ended field reserves.
+  using message = content<match::equals<header::command, 1>, field<1, number>, field<2, rest>, field<3, number>>;
+  using frame = polyglot::frame<command, polyglot::length<2, 2, 1, u8>, contents<message>>;
+
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, message>& data)
+  {
+    ++calls;
+    CHECK(data.get<2>()->empty());
+    CHECK(data.get<3>() == 9);
+  }};
+
+  CHECK(parser.process(input_type<3>{1, 1, 7}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(calls == 0);
+  CHECK(parser.process(input_type<4>{1, 2, 7, 9}) == 4);
+  CHECK(calls == 1);
+
+  // The field behind the message has no known size, but the length still limits the message.
+  using wide = content<match::equals<header::command, 1>, field<1, polyglot::bytes<size::fixed<2>>>>;
+  using open_frame = polyglot::frame<command, polyglot::length<2, 3, 1, u8>, contents<wide>, field<2, polyglot::bytes<size::dynamic<1, u8>>>>;
+
+  polyglot::parser limited{open_frame{{}, {}, {}, {}}, [&](const frame_data<open_frame, wide>& data)
+  {
+    ++calls;
+    CHECK(data.get<2>()->size() == 1);
+  }};
+
+  CHECK(limited.process(input_type<2>{1, 1}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(limited.process(input_type<6>{1, 4, 7, 8, 1, 5}) == 6);
+  CHECK(calls == 2);
+}

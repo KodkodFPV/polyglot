@@ -75,6 +75,26 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 - [x] 12.3 Bring "Error causes" in line with the errors behind an enclosure, and describe the limits of an end behind reserved bytes in the specs and in the risks
 - [x] 12.4 Verify that the new tests fail when each new rule is broken in a temporary copy, and run the full verification harness again
 
+## 13. One path for fields and containers
+
+- [x] 13.1 Replace `find_extent()`, `process_extent()`, and `process_open()` with `find_content()` and `parse_region()`, and add a test for the order of `field_invalid_terminator` and the errors of the content; verify that this test also passes before the change, and that both versions of the parser return the same results for all short inputs and for random longer ones
+- [x] 13.2 Parse a message with its own `parse_region()`, like an implicit tuple, so that `parser::process()` walks only the fields of the frame, and keep the offsets of the fields local to the call; add a test for a message that leaves no room for the fields behind it; verify that both versions of the parser accept the same frames with the same values, also for frames with messages
+- [x] 13.3 Take the ends of message fields from the boundary of `contents` in the schema checks too, and remove `message_boundary`; add `compile_fail` cases for an open-ended field before a variable one, in the message and behind it, and for a separator in front of reserved bytes; verify that these schemas were rejected before the change as well
+
+## 14. A reader instead of regions
+
+This group changes no behavior: the specs and the expected results of all tests stay as they are. Before 14.1, keep a copy of the library outside the repository for the comparison.
+
+- [x] 14.1 Add `traits::openings<Element>` with the markers of an element and of its first members, and use it in `markers_start()` instead of its recursion; add static assertions for a nested first member, for a container with a prefix or an enclosure of its own, and for an element without quotes; verify that all tests pass, including `compile_fail`
+- [x] 14.2 Add the class `reader` with the searches of `region.hpp` and `quote.hpp`, `find_place()`, and `find_longest()`; replace `find_content()` with one `parse_sized()` for each size policy, and `parse_region()` with `parse_content()` on a reader; parse the members of a tuple and the fields of a message with one `parse_members()`; remove `region`, `content_extent`, and `opens()`; verify that all tests pass
+- [x] 14.3 Verify that the parser and the kept copy return the same results, values, and errors, including `frame_not_ready`, for all short inputs and for random longer ones, with reserved bytes, nested first members, quotes, and messages; run the full verification harness
+
+## 15. Findings of the second review
+
+- [x] 15.1 Red: add tests for "Full list before reserved bytes" and "Marker behind a list of one element", with and without a separator, for an empty list, and for a terminator that starts with the separator and a marker; verify that they fail
+- [x] 15.2 Green: test for the opening marker of a next element only if the list has room for one; verify that the tests of 15.1 pass, and that all other results of the comparison of 14.3 stay the same except for full lists
+- [x] 15.3 Bring the includes of the headers in line with `AGENTS.md`, and replace the names in `NAMING.md` that no longer exist; run the full verification harness
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill, and fix its Critical and High findings as new tasks.

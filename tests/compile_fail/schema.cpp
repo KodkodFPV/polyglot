@@ -148,6 +148,10 @@ using invalid = frame<polyglot::field<2, polyglot::enumeration<int, size::fixed<
 // Message boundaries
 #elif defined(POLYGLOT_CASE_MESSAGE_UNBOUNDED)
 using invalid = frame<command, polyglot::contents<polyglot::content<match::equals<10, 1>, byte>, polyglot::content<match::always, rest>>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_VARIABLE_SUFFIX)
+using invalid = frame<message<match::always, rest, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>>, polyglot::stop<'!'>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_VARIABLE_TAIL)
+using invalid = frame<polyglot::length<1, 2, 1, u8>, message<match::always, rest>, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>>;
 #elif defined(POLYGLOT_CASE_HEADER_UNBOUNDED)
 using invalid = frame<rest, message<match::always, pair>, polyglot::stop<'!'>>;
 #elif defined(POLYGLOT_CASE_MESSAGE_LENGTH_LIMIT)
@@ -157,6 +161,9 @@ using invalid = frame<polyglot::length<1, 2, 1, u8>, command, message<match::alw
 #elif defined(POLYGLOT_CASE_MESSAGE_SEPARATOR_MARKER)
 using items = polyglot::list<polyglot::bytes<size::to_region_end>, 0, 4, size::to_region_end, split::delimited<0xAA, 0x00>>;
 using invalid = frame<message<match::always, byte, polyglot::field<2, items>>, polyglot::stop<0xAA, 0x00>>;
+#elif defined(POLYGLOT_CASE_MESSAGE_SEPARATOR_RESERVED)
+using items = polyglot::list<polyglot::bytes<size::to_region_end>, 0, 4, size::to_region_end, split::delimited<'x', '!'>>;
+using invalid = frame<message<match::always, polyglot::field<2, items>, byte>, polyglot::stop<'!'>>;
 
 #elif defined(POLYGLOT_CASE_LENGTH_LIMIT)
 using invalid = frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::fixed<255>>>, prefixed>;

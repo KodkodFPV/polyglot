@@ -259,6 +259,21 @@ TEST_CASE("parser ending requires a terminator inside a known region")
   CHECK(reject<slots>("abc;abcd") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 }
 
+TEST_CASE("parser ending reports a missing terminator before the errors of a value")
+{
+  using letter = polyglot::enumeration<int, size::terminated<';'>, polyglot::case_str<1, "A">>;
+  using field = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, letter>>;
+  CHECK(reject<field>("\x02""XY") == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(reject<field>("\x02""X;") == std::unexpected(polyglot::err::id::field_invalid_enum));
+
+  // A container is parsed first, because only its elements tell where its terminator is due.
+  using letters = polyglot::list<polyglot::enumeration<int, size::fixed<1>, polyglot::case_str<1, "A">>, 0, 4, size::terminated<';'>, split::implicit>;
+  using row = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, letters>>;
+  CHECK(reject<row>("\x02""XY") == std::unexpected(polyglot::err::id::field_invalid_enum));
+  CHECK(reject<row>("\x02""AA") == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(reject<row>("\x02""X;") == std::unexpected(polyglot::err::id::field_invalid_enum));
+}
+
 TEST_CASE("parser ending reports an error before the end has arrived")
 {
   using state = polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>;
@@ -452,6 +467,32 @@ TEST_CASE("parser ending waits when its terminator starts an opening marker")
 
   CHECK(process(std::type_identity<rows>{}, "<<a>,<<b><X") == 10);
   CHECK(result == "a|b|");
+}
+
+TEST_CASE("parser ending opens no enclosure behind the last element of a full list")
+{
+  // No element can follow, so the reserved bytes may look like the start of one.
+  using line = polyglot::frame<polyglot::field<1, polyglot::list<quoted, 0, 2, size::to_region_end, split::implicit>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
+  CHECK(parse<line>("\"a\"\"b\"\"\n") == "a|b|");
+  CHECK(parse<line>("\"a\"\"b\"x\n") == "a|b|");
+  CHECK(reject<line>("\"a\"\"b\"\"c\"x\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+
+  using row = checked<polyglot::list<quoted, 0, 2, size::to_region_end, split::delimited<','>>>;
+  CHECK(parse<row>("\"a\",\"b\",\"\n") == "a|b|");
+  CHECK(parse<row>("\"a\",,\"\n") == "a|-|");
+  CHECK(reject<row>("\"a\",\"b\",\"c\"xy\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+
+  // A list of one element never has a separator, so its terminator may be the same or start with it.
+  using first = polyglot::frame<polyglot::field<1, polyglot::list<quoted, 0, 1, size::terminated<','>, split::delimited<','>>>, polyglot::field<2, quoted>>;
+  CHECK(parse<first>("\"a\",\"b\"") == "a|");
+  CHECK(parse<first>(",\"b\"").empty());
+
+  using marked = single<polyglot::list<quoted, 0, 1, size::terminated<',', '"'>, split::delimited<','>>>;
+  CHECK(parse<marked>("\"a\",\"") == "a|");
+  CHECK(parse<marked>(",\"").empty());
+
+  using tag = polyglot::bytes<size::quoted<size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>>>;
+  CHECK(parse<single<polyglot::list<tag, 0, 1, size::terminated<'<'>, split::implicit>>>("<<a><") == "a|");
 }
 
 TEST_CASE("parser ending hides separators and terminators inside an enclosure")

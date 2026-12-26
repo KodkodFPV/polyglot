@@ -7,6 +7,7 @@
 
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
+#include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/field.hpp>
 #include <polyglot/schema/traits/range.hpp>
@@ -70,19 +71,24 @@ static_assert(traits::field_boundary<2, length_bounded>.end_field == 0 && traits
 static_assert(traits::field_boundary<0, marker_bounded>.end_field == 2 && traits::field_boundary<0, marker_bounded>.reserved == 2);
 static_assert(traits::field_boundary<1, marker_bounded>.end_field == traits::npos);
 
-// A message field reserves the rest of its message and the frame fields before the same end.
+// Contents takes its end like a to_region_end field if a message holds one, and otherwise only from a length.
 using message = polyglot::content<polyglot::match::always, rest, pair>;
+using fixed_message = polyglot::content<polyglot::match::equals<9, 1>, pair>;
 using triple = polyglot::field<3, polyglot::bytes<size::fixed<3>>>;
-using length_message = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::contents<message>, triple, polyglot::stop<'!'>>;
-using length_message_only = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::contents<message>, triple, polyglot::stop<'!'>>;
-using marker_message = polyglot::frame<polyglot::contents<message>, triple, polyglot::stop<'!'>>;
-using endless_message = polyglot::frame<polyglot::contents<message>, triple>;
-static_assert(traits::message_boundary<0, message, length_message>.end_field == 0 && traits::message_boundary<0, message, length_message>.reserved == 5);
-static_assert(traits::message_boundary<1, message, length_message>.end_field == 0 && traits::message_boundary<1, message, length_message>.reserved == 0);
-static_assert(traits::message_boundary<0, message, length_message_only>.end_field == 0 && traits::message_boundary<0, message, length_message_only>.reserved == 2);
-static_assert(traits::message_boundary<0, message, marker_message>.end_field == 2 && traits::message_boundary<0, message, marker_message>.reserved == 5);
-static_assert(traits::message_boundary<1, message, marker_message>.end_field == traits::npos);
-static_assert(traits::message_boundary<0, message, endless_message>.end_field == traits::npos);
+using open_contents = polyglot::contents<fixed_message, message>;
+using fixed_contents = polyglot::contents<fixed_message>;
+using length_message = polyglot::frame<polyglot::length<1, 2, 1, u8>, open_contents, triple, polyglot::stop<'!'>>;
+using length_message_only = polyglot::frame<polyglot::length<1, 1, 1, u8>, open_contents, triple, polyglot::stop<'!'>>;
+using length_message_fixed = polyglot::frame<polyglot::length<1, 2, 1, u8>, fixed_contents, triple, polyglot::stop<'!'>>;
+using marker_message = polyglot::frame<open_contents, triple, polyglot::stop<'!'>>;
+using marker_message_fixed = polyglot::frame<fixed_contents, triple, polyglot::stop<'!'>>;
+using endless_message = polyglot::frame<open_contents, triple>;
+static_assert(traits::field_boundary<1, length_message>.end_field == 0 && traits::field_boundary<1, length_message>.reserved == 3);
+static_assert(traits::field_boundary<1, length_message_only>.end_field == 0 && traits::field_boundary<1, length_message_only>.reserved == 0);
+static_assert(traits::field_boundary<1, length_message_fixed>.end_field == 0 && traits::field_boundary<1, length_message_fixed>.reserved == 0);
+static_assert(traits::field_boundary<0, marker_message>.end_field == 2 && traits::field_boundary<0, marker_message>.reserved == 3);
+static_assert(traits::field_boundary<0, marker_message_fixed>.end_field == traits::npos);
+static_assert(traits::field_boundary<0, endless_message>.end_field == traits::npos);
 
 // A prefix limits the region it can fill, and leaves the rest of a known width to the content.
 static_assert(traits::fits<polyglot::bytes<size::dynamic<1, u8>>>(256) && !traits::fits<polyglot::bytes<size::dynamic<1, u8>>>(257));
@@ -103,6 +109,16 @@ using quotable_field = polyglot::field<1, polyglot::bytes<size::quotable<quote>>
 using quoted_field = polyglot::field<1, polyglot::bytes<size::quoted<quote>>>;
 static_assert(traits::field_boundary<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>>.end_field == 2 && traits::field_boundary<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>>.reserved == 2);
 static_assert(traits::field_boundary<0, polyglot::frame<quoted_field, pair, polyglot::stop<'!'>>>.end_field == traits::npos);
+
+// An element starts with its own opening markers and those of its first members, unless a prefix or a mandatory marker stands before them.
+using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
+template<typename Policy>
+using group = polyglot::list<number, 0, 2, Policy, polyglot::split::implicit>;
+using entry = polyglot::tuple<size::to_region_end, polyglot::split::implicit, polyglot::field<1, group<size::quotable<brackets>>>, pair>;
+static_assert(traits::openings<entry>.size() == 2 && traits::openings<entry>[0][0] == '[' && traits::openings<entry>[1][0] == '<');
+static_assert(traits::openings<group<size::terminated<0>>>.size() == 1 && traits::openings<group<size::dynamic<1, u8>>>.empty());
+static_assert(traits::openings<group<size::quoted<brackets>>>.size() == 1 && traits::openings<group<size::quoted<brackets>>>[0][0] == '[');
+static_assert(traits::openings<polyglot::bytes<size::to_region_end>>.empty() && traits::openings<void>.empty());
 
 TEST_CASE("schema traits")
 {

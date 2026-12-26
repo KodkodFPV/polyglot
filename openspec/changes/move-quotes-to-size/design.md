@@ -4,7 +4,7 @@
 
 See `proposal.md` for the motivation and `specs/` for the rules. The work on text and codecs is already in the code, and its decisions are recorded here too. Three facts about the parser shape the rest:
 
-- `find_extent()` already finds the end of a field for every size policy. It also handles input that has not arrived yet.
+- Before this change, `find_extent()` already found the end of a field for every size policy. It also handled input that has not arrived yet.
 - A container first takes its whole content, by searching raw bytes for its terminator or for the marker behind it, and splits it afterwards. The search does not know what the bytes mean, so it stops at a terminator inside quotes or inside a binary record.
 - `find_enclosure()` works only on complete content for the same reason.
 
@@ -79,21 +79,21 @@ A container no longer cuts its content before it parses it. It passes down the s
 struct ending
 {
   byte_view     sequence{};
-  std::size_t   reserved = 0;         // reserved bytes of the region that stand behind the sequence
+  std::size_t   reserved = 0;         // reserved bytes of the reader that stand behind the sequence
   const ending* outer    = nullptr;   // ending of the container further out
 };
 ```
 
 | Size of the container | Endings for its elements |
 | :-- | :-- |
-| `fixed`, `dynamic`, `quoted` | none, the region is complete |
+| `fixed`, `dynamic`, `quoted` | none, the content is complete |
 | `terminated<T>` | `T` |
 | `to_region_end` | those of the container |
 | `quotable` | none if enclosed, otherwise those of the container |
 
 `delimited` adds its separator. The marker behind a field of a frame is an ending as well, so frames and containers share one rule. The chain lives on the stack of the call and is not kept.
 
-An implicit tuple reserves the members after a `to_region_end` one. The region of an element counts these bytes over all levels, and an ending stands at a position if its sequence follows them. A separator is added further in than the bytes that are reserved behind it, so it remembers how many of them do not stand before it.
+An implicit tuple reserves the members after a `to_region_end` one. The reader of an element counts these bytes over all levels, and an ending stands at a position if its sequence follows them. A separator is added further in than the bytes that are reserved behind it, so it remembers how many of them do not stand before it.
 
 After an element, a container tests its outer endings first, then its separator. With equal sequences, the outer one must win, because the other order would leave the outer container without an end.
 
@@ -102,20 +102,43 @@ Alternatives that were rejected:
 - Cutting the content first, but skipping enclosures in that search, needs the quotes of all elements further in, also of elements that are not there.
 - Cutting at the separator first and asking the size policy only for quotes keeps three layers that decide where an element ends.
 
-### `find_extent` resolves the enclosure
+### A reader moves, and the policies decide
+
+The parser has one class, `reader`. It holds the input of one element, its position there, and what may end the element: the known end, the reserved bytes, and the chain of endings. It takes bytes, tells what stands at its position, and makes readers with other limits. It knows nothing about the elements of a schema.
+
+Overloads for the policies decide what to read:
 
 ```cpp
-struct extent
+template<typename Element>
+std::optional<err::id> process(reader& input, Element& element)
 {
-  byte_view                 bytes{};
-  std::size_t               consumed = 0;
-  const size::active_quote* quote    = nullptr;
-};
+  clear(element);
+
+  return parse_sized(input, element.policy_size, element);   // one overload for each size policy
+}
 ```
 
-The overload for `quoted` finds the opening marker, or fails with `field_invalid_quote`, and then the closing one. The overload for `quotable` does the same if an opening marker is present, and otherwise what `to_region_end` does.
+Each `parse_sized()` is a whole: it finds the content, lets `parse_content()` parse it, and moves the input behind the element, with its prefix, terminator, or markers:
 
-`process()` calls `set_quote()` after `parse_content()` if the extent has a quote. That is the only call, for fields and containers alike.
+| Size policy | Reader of the content |
+| :-- | :-- |
+| `fixed`, `dynamic`, `matched`, `quoted` | exactly the content, complete |
+| `terminated` | the rest of the input, and its terminator may end it |
+| `to_region_end` | the input as it is, with the endings from outside |
+| `quotable` | as `quoted` with an opening marker, otherwise as `to_region_end` |
+
+`parse_content()` has one overload for elements without a split policy, one for a tuple, one for a list, and one for a message. Fields and containers therefore share one `process()`, and no function returns a size that its caller must add up.
+
+Two alternatives were rejected:
+
+- Structures with the limits and free functions that search them. Every level then counts its own bytes, and the rules are spread over the callers.
+- A reader that also knows the policies. It would only move the overloads into the class.
+
+The fields of a message stand next to each other, so `parse_members()` parses them like the members of an implicit tuple. `parser::process()` therefore walks only the fields of the frame: it selects the message, makes the reader of each field, parses it, and checks the length and the checksum. The offsets of the fields and all readers live as long as the call. The reader of a message already leaves out the fields behind it, so a length without room for them is an error before the message is parsed.
+
+A missing terminator is reported before the errors of a value. A container reports the errors of its elements first, because only they tell where its terminator is due.
+
+Only the overloads for enclosures call `set_quote()`, for fields and containers alike.
 
 ### One order for all delimited positions
 
@@ -126,11 +149,44 @@ The overload for `quoted` finds the opening marker, or fails with `field_invalid
 3. Otherwise parse the element.
 4. The end, then the separator, must follow.
 
-The opening marker may also be the one of a first member, if nothing stands before the members of a nested container. `opens()` follows the first members down and answers this in one place.
+The opening marker may also be the one of a first member, if nothing stands before the members of a nested container. `traits::openings<Element>` lists the markers of the element and of its first members.
 
 A container also tests for an opening marker before it looks for its own end, both where the next element starts and directly behind its separator. This matters when bytes are reserved before that end: `ends()` then looks some bytes ahead, and may land inside the enclosure. A checksum that looks like a separator and an opening marker is read as an enclosure in return. Like a lost closing marker, this makes the parser wait, while the other order would deliver wrong values as a success.
 
 `matched` takes the longest case here too. With the cases `A` and `A,B`, the content `A,B` is therefore the second case and not two positions.
+
+### One function knows what stands at a position
+
+A container asks the same question before, between, and behind its positions. `reader::find_place()` answers it, and is the only place that knows the order of the tests:
+
+```cpp
+enum class place { content, separator, end };
+
+std::expected<place, err::id> find_place(byte_view separator, sequence_view here, sequence_view behind) const;
+```
+
+1. The separator and one of the markers `behind` it stand: separator.
+2. One of the markers `here` stands: content.
+3. An outer end stands, behind the reserved bytes: end.
+4. The separator stands: separator.
+5. Otherwise: content.
+
+The callers differ only in the markers that are possible at their place:
+
+| Place | `here` | `behind` |
+| :-- | :-- | :-- |
+| Start of the content | first element | second element, under `delimited` |
+| Start of a `delimited` position | its element | none |
+| Behind a `delimited` position | none | next element |
+| Behind an `implicit` or `fixed` position | next element | none |
+
+Behind the last member of a tuple and in a full list, there is no next element, so none of its markers are tested there. A checksum behind the list may then start like an enclosure. Only the start of the content has both kinds, and both mean that it is not empty. For an element in a `delimited` position, the separator is one of its ends.
+
+The markers come from `traits::openings<Element>`, a constant array that the schema checks use as well, so both follow the first members in the same way.
+
+`find_longest()` is shared too: it finds the longest opening marker, or the longest `matched` case, at the position. The search for the first end ahead stays separate, because a sequence that starts inside the reserved bytes is an error there. So does the search for a closing marker, because only it knows escapes.
+
+A simpler rule was rejected: to cut a container before reserved bytes at the first occurrence of its end. It needs neither the test for opening markers nor `reserved` in an `ending`, but schemas and frames that are valid now would be lost, such as quoted elements or fixed records before a checksum.
 
 ### Incomplete input
 
@@ -147,7 +203,7 @@ A container whose end is known still waits for its whole content. All others are
 - Inside an enclosure, an `enumeration` matches a case exactly, as under `to_region_end`.
 - Conflicts are checked along the same chain that the parser passes down, with `reserved`. It stops at containers with a known end and at `quotable` ones, because an enclosure can hide the conflict.
 - Terminators of elements no longer take part, so lists of zero-terminated strings that end with an empty one become valid.
-- The checks for the start of a position follow the first members of nested containers, like `opens()`.
+- The checks for the start of a position follow the first members of nested containers. Those for opening markers use the same `traits::openings` as the parser.
 - An end must not start with the separator and an opening marker, because the parser reads these bytes as another element.
 - A separator conflicts only if an outer end stands at or before its first byte. `\r\n` inside a container terminated by `\n` is therefore valid.
 
@@ -166,7 +222,7 @@ After the interior of an enclosure is parsed, `set_quote()` visits the element a
 
 The rule is the same for every text, also outside enclosures. Otherwise the views would have to know at compile time whether any container around them may be enclosed.
 
-`get` and `find_enclosure` share `escaped_width()`, so both agree on where an escape belongs.
+`get` and `reader::take_enclosure()` share `escaped_width()`, so both agree on where an escape belongs.
 
 Other solutions were rejected:
 
@@ -188,7 +244,7 @@ struct quote;
 
 Formats such as `[a,b]` cannot be described with one marker. `Close` has no default, so the order of the parameters is the order on the wire. Inside an enclosure only `Close` and `Escape` have a meaning, so an opening marker in the text needs no escape. Counting nested markers was rejected, because an escape already covers a closing marker inside the text.
 
-### The doubled escape is one more branch in `find_enclosure`
+### The doubled escape is one more branch in the search for a closing marker
 
 `Escape + Escape` is tested before `Escape + Close`. If the escape equals the marker, both tests mean the same bytes and nothing changes.
 

@@ -2,8 +2,8 @@
 
 #include <cstdint>
 #include <cstddef>
-#include <array>
 #include <concepts>
+#include <array>
 #include <span>
 #include <expected>
 

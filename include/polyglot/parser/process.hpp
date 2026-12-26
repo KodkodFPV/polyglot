@@ -1,49 +1,43 @@
 #pragma once
 
-#include <cstddef>
-#include <expected>
+#include <optional>
 
 #include <polyglot/error.hpp>
 
 #include <polyglot/schema/traits/size_policy.hpp>
 
-#include "region.hpp"
+#include "reader.hpp"
 #include "element.hpp"
-#include "container.hpp"
 #include "framing.hpp"
+#include "size.hpp"
+#include "container.hpp"
 
 
 namespace polyglot::detail
 {
-  // Interprets the content that the size policy found, and returns the wire size of the element.
+  // The content of an element without a split policy. Its end is found first, and the bytes before it are interpreted at once.
   template<typename Element>
-  std::expected<std::size_t, err::id> process_extent(const extent_result& found, Element& element)
+    requires (!requires { typename Element::split_policy_type; })
+  std::optional<err::id> parse_content(reader& content, Element& element)
   {
-    if (!found)
-      return std::unexpected(found.error());
+    const auto bytes = content.take_rest();
+    if (!bytes)
+      return bytes.error();
 
-    if (auto failed = parse_content(found->bytes, element))
-      return std::unexpected(*failed);
+    // A missing terminator is reported before the errors of the value.
+    if constexpr (traits::is_size_policy_terminated<typename Element::size_policy_type>)
+      if (content.is_finished())
+        return err::id::field_invalid_terminator;
 
-    if (found->quote)
-      set_quote(element, *found->quote);
-
-    return found->consumed;
+    return parse_bytes(*bytes, element);
   }
 
-  // Every field at every depth takes the same two steps: its size policy finds its content in the region,
-  // then its parse_content overload interprets those bytes. Containers recurse from there.
-  // The content of a container without a known end is only found by parsing its elements, so both steps are one there.
+  // Parses a field at any depth and moves the input behind it. Its size policy finds the content, and containers recurse from there.
   template<typename Element>
-  std::expected<std::size_t, err::id> process(region region, Element& element)
+  std::optional<err::id> process(reader& input, Element& element)
   {
-    using policy_type = typename Element::size_policy_type;
-
     clear(element);
 
-    if constexpr (splits_content<Element> && (traits::is_size_policy_terminated<policy_type> || traits::is_size_policy_open_ended<policy_type>))
-      return process_open(region, element, element);
-    else
-      return process_extent(find_extent(region, element), element);
+    return parse_sized(input, element.policy_size, element);
   }
 }

@@ -8,6 +8,7 @@
 #include <charconv>
 #include <span>
 #include <expected>
+#include <system_error>
 
 #include <polyglot/error.hpp>
 #include <polyglot/codec/ascii_zeros.hpp>
