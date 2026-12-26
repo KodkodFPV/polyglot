@@ -14,16 +14,15 @@
 
 #include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/contents.hpp>
-#include <polyglot/schema/fields/elements.hpp>
 #include <polyglot/schema/frame.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 
-#include <polyglot/schema/traits/field.hpp>
 #include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/position.hpp>
 
 #include "parser/reader.hpp"
+#include "parser/storage.hpp"
 
 
 namespace polyglot
@@ -59,11 +58,11 @@ namespace polyglot
   class frame_data
   {
     template<auto Id>
-    using field_type = std::remove_cvref_t<decltype(traits::get_field<Id>(std::declval<const Container&>()))>;
+    using field_type = std::remove_cvref_t<decltype(detail::get_field<Id>(std::declval<const detail::storage<Container>&>()))>;
 
   public:
-    explicit constexpr frame_data(const Container& container)
-      : m_container{container}
+    explicit constexpr frame_data(const detail::storage<Container>& storage)
+      : m_storage{storage}
     {
 
     }
@@ -71,39 +70,36 @@ namespace polyglot
 
     template<auto Id>
     constexpr decltype(auto) get() const
-      requires (traits::position_id<Id, Container> != traits::npos && !concepts::is_text<field_type<Id>>)
+      requires (traits::position_id<Id, Container> != traits::npos && !detail::is_text<field_type<Id>>)
     {
-      const auto& field = traits::get_field<Id>(m_container);
-      using element_type = typename field_type<Id>::element_type;
-
-      return view(static_cast<const element_type&>(field));
+      return view(detail::get_field<Id>(m_storage));
     }
 
     // Copies a text to the output without the escapes of its enclosure. The result refers to the output.
     template<auto Id>
     std::expected<std::string_view, err::id> get(std::span<char> output) const
-      requires (traits::position_id<Id, Container> != traits::npos && concepts::is_text<field_type<Id>>)
+      requires (traits::position_id<Id, Container> != traits::npos && detail::is_text<field_type<Id>>)
     {
-      return copy(traits::get_field<Id>(m_container), output);
+      return copy(detail::get_field<Id>(m_storage), output);
     }
 
     // Positions from size() through the capacity are cleared, not undefined.
     constexpr decltype(auto) operator[](std::size_t index) const
-      requires (traits::is_list<Container> && !concepts::is_text<typename Container::element_type>)
+      requires (traits::is_list<Container> && !detail::is_text<detail::storage<typename Container::element_type>>)
     {
-      return view(traits::get_field(m_container, index));
+      return view(m_storage.elements[index]);
     }
 
     std::expected<std::string_view, err::id> get(std::size_t index, std::span<char> output) const
-      requires (traits::is_list<Container> && concepts::is_text<typename Container::element_type>)
+      requires (traits::is_list<Container> && detail::is_text<detail::storage<typename Container::element_type>>)
     {
-      return copy(traits::get_field(m_container, index), output);
+      return copy(m_storage.elements[index], output);
     }
 
     constexpr std::size_t size() const
       requires traits::is_list<Container>
     {
-      return m_container.count;
+      return m_storage.count;
     }
 
     constexpr bool empty() const
@@ -114,7 +110,7 @@ namespace polyglot
 
   private:
     template<typename Element>
-    static std::expected<std::string_view, err::id> copy(const Element& element, std::span<char> output)
+    static std::expected<std::string_view, err::id> copy(const detail::storage<Element>& element, std::span<char> output)
     {
       if (!element.value)
         return std::unexpected(err::id::field_omitted);
@@ -122,37 +118,26 @@ namespace polyglot
       return detail::copy_text(*element.value, element.quote, output);
     }
 
-    template<typename SizePolicy>
-    static constexpr decltype(auto) view(const bytes<SizePolicy>& element)
+    template<typename Element>
+      requires (!concepts::is_divided<Element>)
+    static constexpr const auto& view(const detail::storage<Element>& element)
     {
-      return (element.value);
-    }
-
-    template<typename Element, typename SizePolicy, typename Codec>
-    static constexpr decltype(auto) view(const value<Element, SizePolicy, Codec>& element)
-    {
-      return (element.value);
-    }
-
-    template<typename Element, typename SizePolicy, typename... Cases>
-    static constexpr decltype(auto) view(const enumeration<Element, SizePolicy, Cases...>& element)
-    {
-      return (element.value);
+      return element.value;
     }
 
     template<typename SizePolicy, typename SplitPolicy, typename... Fields>
-    static constexpr auto view(const tuple<SizePolicy, SplitPolicy, Fields...>& element)
+    static constexpr auto view(const detail::storage<tuple<SizePolicy, SplitPolicy, Fields...>>& element)
     {
       return frame_data<tuple<SizePolicy, SplitPolicy, Fields...>>{element};
     }
 
     template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
-    static constexpr auto view(const list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& element)
+    static constexpr auto view(const detail::storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& element)
     {
       return frame_data<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>{element};
     }
 
-    const Container& m_container;
+    const detail::storage<Container>& m_storage;
   };
 
   // A frame and the message it carries, read through one scope. The schema excludes an ID that both declare.
@@ -167,7 +152,7 @@ namespace polyglot
     template<auto Id>
     using scope_type = std::conditional_t<traits::position_id<Id, message_type> != traits::npos, frame_data<message_type>, frame_data<frame_type>>;
 
-    explicit constexpr frame_data(const frame_type& frame, const message_type& message)
+    explicit constexpr frame_data(const detail::storage<frame_type>& frame, const detail::storage<message_type>& message)
       : m_frame{frame}
       , m_message{message}
     {

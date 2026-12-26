@@ -220,7 +220,7 @@ namespace polyglot::traits
 
       std::size_t limit = content.maximum;
       if constexpr (is_size_policy_dynamic<policy_type>)
-        limit = std::min(limit, size_limit<policy_type::payload_size_field_size, decltype(policy_type::codec)>());
+        limit = std::min(limit, size_limit<policy_type::payload_size_field_size, typename policy_type::codec_type>());
 
       return {detail::add(overhead.minimum, content.minimum), detail::add(overhead.maximum, limit)};
     }
@@ -253,7 +253,7 @@ namespace polyglot::traits
     else if constexpr (is_size_policy_dynamic<policy_type>)
     {
       constexpr auto prefix = policy_type::payload_size_field_size;
-      return width >= prefix && width - prefix <= size_limit<prefix, decltype(policy_type::codec)>() && content_size<Element>::accepts(width - prefix);
+      return width >= prefix && width - prefix <= size_limit<prefix, typename policy_type::codec_type>() && content_size<Element>::accepts(width - prefix);
     }
     else if constexpr (is_size_policy_terminated<policy_type>)
       return width >= policy_type::terminator_size && content_size<Element>::accepts(width - policy_type::terminator_size);

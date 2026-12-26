@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <span>
+#include <expected>
 
 using namespace polyglot;
 
@@ -65,6 +66,46 @@ namespace widths
   static_assert(valid_dynamic<1> && !valid_dynamic<0> && !valid_dynamic<2>);
   static_assert(valid_length<1> && !valid_length<0> && !valid_length<2>);
   static_assert(valid_value<4> && !valid_value<3>);
+}
+
+namespace codecs
+{
+  struct stateless
+  {
+    using value_type = std::uint8_t;
+
+    static constexpr bool accepts_size(std::size_t size) { return size == 1; }
+
+    std::expected<std::uint8_t, err::id> decode(std::span<const std::uint8_t>) const;
+    std::expected<std::size_t, err::id> encode(std::uint8_t, std::span<std::uint8_t>) const;
+  };
+
+  struct stateful : stateless
+  {
+    std::uint8_t offset = 0;
+  };
+
+  struct constructed : stateless
+  {
+    explicit constructed(std::uint8_t);
+  };
+
+  template<typename Codec>
+  concept valid_value = requires { typename value<std::uint8_t, size::fixed<1>, Codec>; };
+
+  template<typename Codec>
+  concept valid_length = requires { typename length<0, 0, 1, Codec>; };
+
+  template<typename Codec>
+  concept valid_checksum = requires { typename checksum<std::uint8_t, 1, 0, 0, Codec, checksum8>; };
+
+  template<typename Codec>
+  concept valid_prefix = requires { typename size::dynamic<1, Codec>; };
+
+  static_assert(valid_value<stateless> && !valid_value<stateful> && !valid_value<constructed>);
+  static_assert(valid_length<stateless> && !valid_length<stateful> && !valid_length<constructed>);
+  static_assert(valid_checksum<stateless> && !valid_checksum<stateful> && !valid_checksum<constructed>);
+  static_assert(valid_prefix<stateless> && !valid_prefix<stateful> && !valid_prefix<constructed>);
 }
 
 namespace checksums
@@ -159,9 +200,4 @@ namespace messages
   // Neither message always wins over the other, so their order decides.
   static_assert(sizeof(contents<content<first>, content<second>>) > 0);
   static_assert(sizeof(contents<content<match::all<first, second>>, content<first>, content<match::always>>) > 0);
-
-  template<auto Key>
-  using large = content<match::equals<1, Key>, field<1, list<byte, 0, 64, size::fixed<8>, split::implicit>>>;
-
-  static_assert(sizeof(contents<large<1>, large<2>>) < sizeof(large<1>) + sizeof(large<2>));
 }

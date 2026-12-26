@@ -239,7 +239,7 @@ namespace polyglot::check
       static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
 
       if constexpr (traits::is_size_policy_dynamic<policy_type>)
-        static_assert(traits::content_size<Element>::size().minimum <= traits::size_limit<policy_type::payload_size_field_size, decltype(policy_type::codec)>(), "dynamic: prefix must be able to state the smallest content size");
+        static_assert(traits::content_size<Element>::size().minimum <= traits::size_limit<policy_type::payload_size_field_size, typename policy_type::codec_type>(), "dynamic: prefix must be able to state the smallest content size");
 
       if constexpr (traits::is_enum<Element> && traits::is_size_policy_to_region_end<policy_type>)
         static_assert(!cases_contain<Element>(Endings{}), "enumeration: case must not contain a sequence that may end it");
@@ -322,7 +322,7 @@ namespace polyglot::check
 
         if constexpr (traits::is_value<element_type> || traits::is_enum<element_type>)
         {
-          static_assert(std::integral<typename element_type::element_type> || std::is_enum_v<typename element_type::element_type>, "equals: field must have an integral or enumeration type");
+          static_assert(std::integral<typename element_type::value_type> || std::is_enum_v<typename element_type::value_type>, "equals: field must have an integral or enumeration type");
           static_assert(can_hold<Value>(std::type_identity<element_type>{}), "equals: field can never hold this value");
         }
       }
@@ -365,7 +365,7 @@ namespace polyglot::check
         using length_type = std::tuple_element_t<length, std::tuple<Fields...>>;
 
         if constexpr (length_type::from <= contents && contents <= length_type::to)
-          static_assert(traits::detail::join(traits::measure_fields<Fields...>(length_type::from, length_type::to + 1), traits::measure_fields<Members...>(0, sizeof...(Members))).minimum <= traits::size_limit<length_type::size_policy_type::size, decltype(length_type::codec)>(), "field length: codec must be able to state the smallest range size");
+          static_assert(traits::detail::join(traits::measure_fields<Fields...>(length_type::from, length_type::to + 1), traits::measure_fields<Members...>(0, sizeof...(Members))).minimum <= traits::size_limit<length_type::size_policy_type::size, typename length_type::codec_type>(), "field length: codec must be able to state the smallest range size");
       }
     }
 
@@ -440,7 +440,7 @@ namespace polyglot::check
         static_assert(length_range.second < top_field_count, "field length: to must refer to an existing zero-based field position");
 
         using length_type = std::tuple_element_t<pos_length, std::tuple<Fields...>>;
-        static_assert(traits::measure_fields<Fields...>(length_type::from, length_type::to + 1).minimum <= traits::size_limit<length_type::size_policy_type::size, decltype(length_type::codec)>(), "field length: codec must be able to state the smallest range size");
+        static_assert(traits::measure_fields<Fields...>(length_type::from, length_type::to + 1).minimum <= traits::size_limit<length_type::size_policy_type::size, typename length_type::codec_type>(), "field length: codec must be able to state the smallest range size");
       }
 
       if constexpr (count_checksum == 1)

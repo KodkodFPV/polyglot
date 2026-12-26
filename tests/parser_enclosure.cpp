@@ -43,12 +43,6 @@ namespace
   template<typename Element>
   using line_of = polyglot::frame<polyglot::field<1, Element>, polyglot::stop<'\n'>>;
 
-  template<typename Frame>
-  Frame make_frame()
-  {
-    return []<typename... Fields>(std::type_identity<polyglot::frame<Fields...>>) { return polyglot::frame<Fields...>{Fields{}...}; }(std::type_identity<Frame>{});
-  }
-
   std::string to_string(const auto& value)
   {
     REQUIRE(value.has_value());
@@ -63,7 +57,7 @@ namespace
     using frame = line_of<polyglot::bytes<size::quoted<Quotes...>>>;
 
     std::string result;
-    polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data) { result = to_string(data.template get<1>()); }};
+    polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { result = to_string(data.template get<1>()); }};
 
     const auto input = std::string{content} + '\n';
     CHECK(parser.process(ascii_bytes(input)) == input.size());
@@ -76,7 +70,7 @@ namespace
   void check_splits(std::string_view input)
   {
     std::size_t calls = 0;
-    polyglot::parser parser{make_frame<Frame>(), [&](const polyglot::frame_data<Frame>&) { ++calls; }};
+    polyglot::parser parser{Frame{}, [&](const polyglot::frame_data<Frame>&) { ++calls; }};
 
     for (std::size_t arrived = 0; arrived < input.size(); ++arrived)
     {
@@ -93,7 +87,7 @@ namespace
   template<typename Frame>
   std::expected<std::size_t, polyglot::err::id> reject(std::string_view input)
   {
-    polyglot::parser parser{make_frame<Frame>(), [](const polyglot::frame_data<Frame>&) { FAIL("an invalid frame was delivered"); }};
+    polyglot::parser parser{Frame{}, [](const polyglot::frame_data<Frame>&) { FAIL("an invalid frame was delivered"); }};
 
     return parser.process(ascii_bytes(input));
   }
@@ -104,7 +98,7 @@ TEST_CASE("parser enclosure delivers a quoted field of a frame")
   using frame = line_of<name>;
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 16> buffer{};
     result = data.get<1>(buffer).value();
@@ -142,7 +136,7 @@ TEST_CASE("parser enclosure passes the whole interior to the element")
   CHECK(reject<line_of<state>>("\"O\"\n") == std::unexpected(polyglot::err::id::field_invalid_enum));
 
   int result = 0;
-  polyglot::parser parser{make_frame<line_of<state>>(), [&](const polyglot::frame_data<line_of<state>>& data) { result = data.get<1>().value(); }};
+  polyglot::parser parser{line_of<state>{}, [&](const polyglot::frame_data<line_of<state>>& data) { result = data.get<1>().value(); }};
   CHECK(parser.process(ascii_bytes("\"OFF\"\n")) == 6);
   CHECK(result == 2);
 }
@@ -176,7 +170,7 @@ TEST_CASE("parser enclosure accepts binary markers")
   constexpr std::array<std::uint8_t, 12> input{0xAA, 0x55, 0x0D, 0x0A, 0x7D, 0x7E, 0xAA, 0x55, 0x01, 0xAA, 0x55, 0x00};
 
   std::span<const std::uint8_t> result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data) { result = data.get<1>().value(); }};
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { result = data.get<1>().value(); }};
 
   CHECK(parser.process(input) == input.size());
   CHECK(result.data() == input.data() + 2);
@@ -190,7 +184,7 @@ TEST_CASE("parser enclosure starts the next implicit member after the closing ma
 
   std::string first;
   std::string second;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 16> buffer{};
     first = data.get<1>().get<2>(buffer).value();
@@ -212,7 +206,7 @@ TEST_CASE("parser enclosure separates the elements of an implicit list")
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<polyglot::bytes<size::quoted<double_quote>>, 0, 3, size::dynamic<1, u8>, split::implicit>>>;
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     result.clear();
     for (std::size_t index = 0; index < data.get<1>().size(); ++index)
@@ -232,7 +226,7 @@ TEST_CASE("parser enclosure fills a fixed slot")
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, slot>>;
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 16> buffer{};
     result = data.get<1>().get<2>(buffer).value();
@@ -256,7 +250,7 @@ TEST_CASE("parser enclosure counts markers of different widths in a slot")
   using frame = polyglot::frame<polyglot::field<1, polyglot::tuple<size::fixed<6>, split::fixed<6>, polyglot::field<2, polyglot::bytes<size::quoted<angles>>>>>>;
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data) { result = to_string(data.get<1>().get<2>()); }};
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { result = to_string(data.get<1>().get<2>()); }};
 
   CHECK(parser.process(ascii_bytes("<<abc>")) == 6);
   CHECK(result == "abc");
@@ -275,7 +269,7 @@ TEST_CASE("parser enclosure surrounds the whole content of a container")
   using frame = line_of<items>;
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     result.clear();
     for (std::size_t index = 0; index < data.get<1>().size(); ++index)
@@ -306,7 +300,7 @@ TEST_CASE("parser enclosure prefers the inner quote of a text")
 
   std::string first;
   std::string second;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 16> buffer{};
     first = data.get<1>().get<2>(buffer).value();
@@ -326,7 +320,7 @@ TEST_CASE("parser enclosure ends a field of a message")
 
   std::string first;
   std::string second;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame, message>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame, message>& data)
   {
     first = to_string(data.get<2>());
     second = to_string(data.get<3>());
@@ -342,7 +336,7 @@ TEST_CASE("parser enclosure stays inside the declared length")
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::quotable<double_quote>>>, polyglot::stop<'!'>>;
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data) { result = to_string(data.get<1>()); }};
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { result = to_string(data.get<1>()); }};
 
   CHECK(parser.process(ascii_bytes("\x04\"ab\"!")) == 6);
   CHECK(result == "ab");
@@ -361,7 +355,7 @@ TEST_CASE("parser enclosure reserves the members after a quotable one")
 
   std::string first;
   std::string second;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     first = to_string(data.get<1>().get<2>());
     second = to_string(data.get<1>().get<3>());
@@ -461,7 +455,7 @@ TEST_CASE("parser enclosure reads a row with quoted and quotable members")
 
     check_splits<frame>(input);
 
-    polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+    polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
     {
       std::array<char, 16> buffer{};
       title = data.template get<1>().template get<2>(buffer).value();
@@ -503,7 +497,7 @@ TEST_CASE("parser enclosure reads a list of pairs with quotable values")
   check_splits<frame>(input);
 
   std::string result;
-  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     const auto pairs = data.get<1>();
     for (std::size_t index = 0; index < pairs.size(); ++index)

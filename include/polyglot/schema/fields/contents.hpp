@@ -1,8 +1,5 @@
 #pragma once
 
-#include <variant>
-#include <tuple>
-
 #include <polyglot/schema/policy/match.hpp>
 
 #include <polyglot/schema/traits/match_policy.hpp>
@@ -23,9 +20,6 @@ namespace polyglot
   struct content
   {
     using match_policy_type = MatchPolicy;
-    using storage_type      = std::tuple<Fields...>;
-
-    storage_type fields{};
 
     static_assert(detail::has_unique_ids<Fields...>(), "content: field IDs must be unique");
   };
@@ -60,11 +54,6 @@ namespace polyglot
     requires (sizeof...(Messages) > 0)
   struct contents
   {
-    using storage_type = std::variant<Messages...>;
-
-    // Holds an empty first message until the parser selects one.
-    storage_type active{};
-
     static_assert(detail::all_reachable<Messages...>(), "contents: a message is unreachable behind an earlier one");
   };
   // ==============

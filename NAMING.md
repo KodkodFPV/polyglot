@@ -42,9 +42,13 @@ struct length : size_policy<size::fixed<N>>
 Add `_type` when the plain noun is already taken by a member, a parameter, or another type:
 
 ```cpp
-using value_type = T;
-using storage_type = std::tuple<Fields...>;
+using value_type = Value;
+using fields_type = std::tuple<Fields...>;
 ```
+
+Declare such an alias only if other code uses it or if it shortens a type that is repeated. Otherwise write the type itself.
+
+One name has one meaning: `element_type` is an element of the schema, and `value_type` is the C++ type of a decoded value.
 
 ## Reserved and taken names
 

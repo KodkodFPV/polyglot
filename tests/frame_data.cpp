@@ -36,8 +36,8 @@ namespace
 TEST_CASE("frame data returns optional leaf references by local ID")
 {
   using frame_type = polyglot::frame<polyglot::field<1, bytes>, polyglot::field<2, number>, polyglot::field<3, state>>;
-  frame_type frame{{}, {}, {}};
-  const polyglot::frame_data data{frame};
+  polyglot::detail::storage<frame_type> storage{};
+  const polyglot::frame_data data{storage};
   const auto copied = data;
 
   static_assert(has_get<decltype(data), 1>);
@@ -53,23 +53,23 @@ TEST_CASE("frame data returns optional leaf references by local ID")
   CHECK_FALSE(data.get<3>().has_value());
 
   const std::array<std::uint8_t, 2> payload{0x41, 0x42};
-  polyglot::traits::get_field<1>(frame).value = payload;
-  polyglot::traits::get_field<2>(frame).value = 7;
-  polyglot::traits::get_field<3>(frame).value = 1;
+  std::get<0>(storage.members).value = payload;
+  std::get<1>(storage.members).value = 7;
+  std::get<2>(storage.members).value = 1;
   CHECK(data.get<1>()->data() == payload.data());
   CHECK(data.get<1>()->size() == payload.size());
-  CHECK(&data.get<2>() == &polyglot::traits::get_field<2>(frame).value);
-  CHECK(&data.get<3>() == &polyglot::traits::get_field<3>(frame).value);
+  CHECK(&data.get<2>() == &std::get<1>(storage.members).value);
+  CHECK(&data.get<3>() == &std::get<2>(storage.members).value);
 
-  polyglot::traits::get_field<2>(frame).value = 9;
+  std::get<1>(storage.members).value = 9;
   CHECK(copied.get<2>() == 9);
-  polyglot::traits::get_field<1>(frame).value = std::span<const std::uint8_t>{};
+  std::get<0>(storage.members).value = std::span<const std::uint8_t>{};
   REQUIRE(copied.get<1>().has_value());
   CHECK(copied.get<1>()->empty());
-  polyglot::traits::get_field<2>(frame).value.reset();
+  std::get<1>(storage.members).value.reset();
   CHECK_FALSE(copied.get<2>().has_value());
 
-  const polyglot::frame<> empty{};
+  const polyglot::detail::storage<polyglot::frame<>> empty{};
   const polyglot::frame_data empty_data{empty};
   static_assert(!has_get<decltype(empty_data), 1>);
 }
@@ -79,10 +79,10 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   using record_type = polyglot::tuple<size::to_region_end, split, polyglot::field<1, number>, polyglot::field<2, state>>;
   using records_type = polyglot::list<record_type, 0, 3, size::to_region_end, split>;
   using frame_type = polyglot::frame<polyglot::field<1, records_type>>;
-  frame_type frame{{}};
-  const polyglot::frame_data data{frame};
+  polyglot::detail::storage<frame_type> storage{};
+  const polyglot::frame_data data{storage};
   auto records = data.get<1>();
-  auto& storage = polyglot::traits::get_field<1>(frame);
+  auto& list = std::get<0>(storage.members);
 
   static_assert(!has_get<decltype(data), 2>);
   static_assert(!has_get<decltype(records), 1>);
@@ -90,10 +90,10 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   static_assert(has_size<decltype(records)>);
   CHECK(records.empty());
 
-  storage.count = 3;
-  polyglot::traits::get_field<1>(storage.elements[0]).value = 12;
-  polyglot::traits::get_field<1>(storage.elements[2]).value = 34;
-  polyglot::traits::get_field<2>(storage.elements[2]).value = 1;
+  list.count = 3;
+  std::get<0>(list.elements[0].members).value = 12;
+  std::get<0>(list.elements[2].members).value = 34;
+  std::get<1>(list.elements[2].members).value = 1;
 
   CHECK(records.size() == 3);
   CHECK_FALSE(records.empty());
@@ -108,8 +108,8 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   static_assert(!has_index<decltype(record)>);
   static_assert(!has_size<decltype(record)>);
   const auto& value = record.get<1>();
-  CHECK(&value == &polyglot::traits::get_field<1>(storage.elements[2]).value);
-  polyglot::traits::get_field<1>(storage.elements[2]).value = 99;
+  CHECK(&value == &std::get<0>(list.elements[2].members).value);
+  std::get<0>(list.elements[2].members).value = 99;
   CHECK(value == 99);
 }
 
@@ -120,9 +120,9 @@ TEST_CASE("frame data reads the header and the message through one scope")
   using report = polyglot::content<polyglot::match::always, polyglot::field<1, state>, polyglot::field<3, bytes>>;
   using frame_type = polyglot::frame<polyglot::field<10, number>, polyglot::contents<reading_type, report>, polyglot::stop<'!'>>;
 
-  frame_type frame{{}, {}, {}};
-  auto& reading = std::get<reading_type>(std::get<1>(frame.fields).active);
-  const polyglot::frame_data<frame_type, reading_type> data{frame, reading};
+  polyglot::detail::storage<frame_type> storage{};
+  auto& reading = std::get<0>(std::get<1>(storage.members).active);
+  const polyglot::frame_data<frame_type, reading_type> data{storage, reading};
   const auto copied = data;
 
   static_assert(has_get<decltype(data), 10> && has_get<decltype(data), 1> && has_get<decltype(data), 2>);
@@ -142,14 +142,14 @@ TEST_CASE("frame data reads the header and the message through one scope")
   CHECK_FALSE(data.get<1>().has_value());
   CHECK(data.get<2>().empty());
 
-  std::get<0>(frame.fields).value = 1;
-  std::get<0>(reading.fields).value = 7;
-  auto& records = std::get<1>(reading.fields);
+  std::get<0>(storage.members).value = 1;
+  std::get<0>(reading.members).value = 7;
+  auto& records = std::get<1>(reading.members);
   records.count = 1;
-  polyglot::traits::get_field<10>(records.elements[0]).value = 9;
+  std::get<0>(records.elements[0].members).value = 9;
 
-  CHECK(&data.get<10>() == &std::get<0>(frame.fields).value);
-  CHECK(&data.get<1>() == &std::get<0>(reading.fields).value);
+  CHECK(&data.get<10>() == &std::get<0>(storage.members).value);
+  CHECK(&data.get<1>() == &std::get<0>(reading.members).value);
   CHECK(copied.get<10>() == 1);
   CHECK(copied.get<1>() == 7);
 
@@ -165,11 +165,11 @@ TEST_CASE("frame data supports tuple and list nesting in either order")
   using inner_type = polyglot::tuple<size::to_region_end, split, polyglot::field<1, matrix_type>>;
   using outer_type = polyglot::tuple<size::to_region_end, split, polyglot::field<1, inner_type>>;
   using frame_type = polyglot::frame<polyglot::field<1, outer_type>>;
-  frame_type frame{{}};
-  const polyglot::frame_data data{frame};
-  auto& outer = static_cast<outer_type&>(polyglot::traits::get_field<1>(frame));
-  auto& inner = static_cast<inner_type&>(polyglot::traits::get_field<1>(outer));
-  auto& matrix = polyglot::traits::get_field<1>(inner);
+  polyglot::detail::storage<frame_type> storage{};
+  const polyglot::frame_data data{storage};
+  auto& outer = std::get<0>(storage.members);
+  auto& inner = std::get<0>(outer.members);
+  auto& matrix = std::get<0>(inner.members);
   matrix.count = 2;
   matrix.elements[0].count = 2;
   matrix.elements[0].elements[0].value = std::span<const std::uint8_t>{};

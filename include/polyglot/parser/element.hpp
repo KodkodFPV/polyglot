@@ -16,6 +16,7 @@
 #include <polyglot/schema/traits/size_policy.hpp>
 
 #include "reader.hpp"
+#include "storage.hpp"
 #include "framing.hpp"
 
 
@@ -23,29 +24,29 @@ namespace polyglot::detail
 {
   // Elements
   template<typename Policy>
-  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, polyglot::bytes<Policy>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<polyglot::bytes<Policy>>& result)
   {
-    element.value = bytes;
+    result.value = bytes;
 
     return std::nullopt;
   }
 
   template<typename T, typename Policy, typename Codec>
-  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, value<T, Policy, Codec>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<value<T, Policy, Codec>>& result)
   {
-    auto decoded = element.codec.decode(bytes);
+    auto decoded = Codec{}.decode(bytes);
     if (!decoded)
       return decoded.error();
 
-    element.value = std::move(*decoded);
+    result.value = std::move(*decoded);
 
     return std::nullopt;
   }
 
   template<typename T, typename Policy, typename... Cases>
-  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, enumeration<T, Policy, Cases...>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, storage<enumeration<T, Policy, Cases...>>& result)
   {
-    for (const auto& entry : element.entries)
+    for (const auto& entry : enumeration<T, Policy, Cases...>::entries)
     {
       if constexpr (traits::is_size_policy_fixed<Policy>)
       {
@@ -58,7 +59,7 @@ namespace polyglot::detail
       else if (!std::ranges::equal(bytes, entry.sequence))
         continue;
 
-      element.value = entry.value;
+      result.value = entry.value;
 
       return std::nullopt;
     }
@@ -69,7 +70,7 @@ namespace polyglot::detail
   // The content of an element that is not divided. Its end is found first, and the bytes before it are interpreted at once.
   template<typename Element>
     requires (!concepts::is_divided<Element>)
-  std::optional<err::id> parse_content(reader& content, Element& element)
+  std::optional<err::id> parse_content(reader& content, storage<Element>& result)
   {
     const auto bytes = content.take_rest();
     if (!bytes)
@@ -80,47 +81,47 @@ namespace polyglot::detail
       if (content.is_finished())
         return err::id::field_invalid_terminator;
 
-    return decode(*bytes, element);
+    return decode(*bytes, result);
   }
   // ========
 
   // Clearing an omitted or unreached position must not leave an earlier result visible.
   template<typename Element>
-  constexpr void clear(Element& element)
+  constexpr void clear(storage<Element>& result)
   {
-    if constexpr (requires { element.value; })
+    if constexpr (requires { result.value; })
     {
-      element.value.reset();
+      result.value.reset();
 
-      if constexpr (concepts::is_text<Element>)
-        element.quote = nullptr;
+      if constexpr (is_text<storage<Element>>)
+        result.quote = nullptr;
     }
-    else if constexpr (requires { element.count; })
+    else if constexpr (requires { result.count; })
     {
-      element.count = 0;
+      result.count = 0;
 
-      for (auto& child : element.elements)
+      for (auto& child : result.elements)
         clear(child);
     }
-    else if constexpr (requires { element.elements; })
-      std::apply([](auto&... fields) { (clear(fields), ...); }, element.elements);
+    else if constexpr (requires { result.members; })
+      std::apply([](auto&... members) { (clear(members), ...); }, result.members);
   }
 
-  // Gives the quote to every text of a parsed element. A text inside an inner enclosure already has its own.
+  // Gives the quote to every text of a parsed result. A text inside an inner enclosure already has its own.
   template<typename Element>
-  constexpr void set_quote(Element& element, const size::active_quote& quote)
+  constexpr void set_quote(storage<Element>& result, const size::active_quote& quote)
   {
-    if constexpr (concepts::is_text<Element>)
+    if constexpr (is_text<storage<Element>>)
     {
-      if (!element.quote)
-        element.quote = &quote;
+      if (!result.quote)
+        result.quote = &quote;
     }
-    else if constexpr (requires { element.count; })
+    else if constexpr (requires { result.count; })
     {
-      for (auto& child : std::span{element.elements}.first(element.count))
+      for (auto& child : std::span{result.elements}.first(result.count))
         set_quote(child, quote);
     }
-    else if constexpr (requires { element.elements; })
-      std::apply([&](auto&... fields) { (set_quote(fields, quote), ...); }, element.elements);
+    else if constexpr (requires { result.members; })
+      std::apply([&](auto&... members) { (set_quote(members, quote), ...); }, result.members);
   }
 }

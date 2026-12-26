@@ -20,6 +20,7 @@
 
 #include "reader.hpp"
 #include "size.hpp"
+#include "storage.hpp"
 
 
 namespace polyglot::detail
@@ -29,20 +30,20 @@ namespace polyglot::detail
 
   // Only the element itself can tell where its position ends.
   template<typename Element>
-  std::optional<err::id> parse_position(reader& content, const split::implicit&, Element& element)
+  std::optional<err::id> parse_position(reader& content, const split::implicit&, storage<Element>& result)
   {
-    return parse_element(content, element.policy_size, element);
+    return parse_element(content, typename Element::size_policy_type{}, result);
   }
 
   template<std::size_t N, typename Element>
-  std::optional<err::id> parse_position(reader& content, const split::fixed<N>&, Element& element)
+  std::optional<err::id> parse_position(reader& content, const split::fixed<N>&, storage<Element>& result)
   {
     const auto bytes = content.take(N);
     if (!bytes)
       return bytes.error();
 
     reader slot{*bytes, N};
-    if (const auto failed = parse_element(slot, element.policy_size, element))
+    if (const auto failed = parse_element(slot, typename Element::size_policy_type{}, result))
       return failed;
 
     // The element must use every byte of its slot.
@@ -53,7 +54,7 @@ namespace polyglot::detail
   }
 
   template<auto... Bytes, typename Element>
-  std::optional<err::id> parse_position(reader& content, const split::delimited<Bytes...>& policy, Element& element)
+  std::optional<err::id> parse_position(reader& content, const split::delimited<Bytes...>& policy, storage<Element>& result)
   {
     const auto separator = content.make_separator(policy.sequence);
     auto position = content.with(separator);
@@ -67,7 +68,7 @@ namespace polyglot::detail
     if (*found == place::end)
       return std::nullopt;
 
-    if (const auto failed = parse_element(position, element.policy_size, element))
+    if (const auto failed = parse_element(position, typename Element::size_policy_type{}, result))
       return failed;
 
     content.advance(position.position());
@@ -126,7 +127,7 @@ namespace polyglot::detail
 
   // Parses members that stand in a fixed order, until one fails.
   template<typename SplitPolicy, typename... Fields>
-  std::optional<err::id> parse_members(reader& content, const SplitPolicy& split_policy, std::tuple<Fields...>& members)
+  std::optional<err::id> parse_members(reader& content, const SplitPolicy& split_policy, std::tuple<storage<Fields>...>& members)
   {
     auto parse = [&]<std::size_t Index>() -> std::optional<err::id>
     {
@@ -161,43 +162,43 @@ namespace polyglot::detail
   // Each parse_content() overload parses the content and moves it to its end.
   // The content of a container ends with the known end of the reader, or where a sequence that may end it stands.
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
-  std::optional<err::id> parse_content(reader& content, tuple<SizePolicy, SplitPolicy, Fields...>& container)
+  std::optional<err::id> parse_content(reader& content, storage<tuple<SizePolicy, SplitPolicy, Fields...>>& result)
   {
     content.set_overflow(err::id::field_invalid_size);
 
-    if (const auto failed = parse_members(content, container.split_policy, container.elements))
+    if (const auto failed = parse_members(content, SplitPolicy{}, result.members))
       return failed;
 
     // The members must exhaust the content. Behind a separator, there are further positions.
-    return require(follows(content, container.split_policy, {}), false, traits::is_split_policy_delimited<SplitPolicy> ? err::id::container_invalid_count : err::id::field_invalid_size);
+    return require(follows(content, SplitPolicy{}, {}), false, traits::is_split_policy_delimited<SplitPolicy> ? err::id::container_invalid_count : err::id::field_invalid_size);
   }
 
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
-  std::optional<err::id> parse_content(reader& content, list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& container)
+  std::optional<err::id> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
   {
     content.set_overflow(err::id::field_invalid_size);
 
     // Behind the last element of a full list, no enclosure can open.
     auto markers = [](std::size_t index) { return index < MaxNum ? reader::sequence_view{traits::openings<Element>} : reader::sequence_view{}; };
 
-    auto more = starts(content, container.split_policy, markers(0), markers(1));
+    auto more = starts(content, SplitPolicy{}, markers(0), markers(1));
     while (more && *more)
     {
-      if (container.count == MaxNum)
+      if (result.count == MaxNum)
         return err::id::container_invalid_count;
 
-      if (const auto failed = parse_position(content, container.split_policy, container.elements[container.count]))
+      if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
         return failed;
 
-      ++container.count;
+      ++result.count;
 
-      more = follows(content, container.split_policy, markers(container.count));
+      more = follows(content, SplitPolicy{}, markers(result.count));
     }
 
     if (!more)
       return more.error();
 
-    if (container.count < MinNum)
+    if (result.count < MinNum)
       return err::id::container_invalid_count;
 
     return std::nullopt;
@@ -205,9 +206,9 @@ namespace polyglot::detail
 
   // The fields of a message stand next to each other, like the members of an implicit tuple. The frame checks what follows them.
   template<typename MatchPolicy, typename... Fields>
-  std::optional<err::id> parse_content(reader& input, content<MatchPolicy, Fields...>& message)
+  std::optional<err::id> parse_content(reader& input, storage<content<MatchPolicy, Fields...>>& result)
   {
-    return parse_members(input, split::implicit{}, message.fields);
+    return parse_members(input, split::implicit{}, result.members);
   }
   // ==========
 }

@@ -20,7 +20,7 @@ TEST_CASE("parser exposes opaque value bytes for all size policies without copyi
   const std::array<std::uint8_t, 10> input{0, 0xFF, 2, 0x80, 0, 0xFE, ',', 0, 0x81, '!'};
   const auto original = input;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     const std::array<std::size_t, 4> offsets{0, 3, 5, 7};
@@ -47,7 +47,7 @@ TEST_CASE("parser delivers populated empty bytes for variable size policies")
   using frame = polyglot::frame<polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::to_region_end>>, polyglot::stop<'!'>>;
   const std::array<std::uint8_t, 3> input{0, ',', '!'};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     for (std::size_t position = 0; position < 3; ++position)
@@ -68,7 +68,7 @@ TEST_CASE("parser uses the first local terminator and consumes a separate frame 
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::terminated<','>>>, polyglot::delimiter<','>>;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<1>()->size() == 1);
@@ -85,7 +85,7 @@ TEST_CASE("parser ends a terminated field at a match across its join")
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::terminated<'a', 'b', 'a'>>>>;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<1>().has_value());

@@ -23,7 +23,6 @@
 #include "schema/fields/framing.hpp"
 #include "schema/check/structure.hpp"
 #include "schema/traits/position.hpp"
-#include "schema/traits/field.hpp"
 #include "schema/traits/boundary.hpp"
 
 #include "parser/container.hpp"
@@ -31,6 +30,7 @@
 #include "parser/match.hpp"
 #include "parser/reader.hpp"
 #include "parser/size.hpp"
+#include "parser/storage.hpp"
 
 
 namespace polyglot
@@ -51,9 +51,8 @@ namespace polyglot
   public:
     using byte_view = std::span<const std::uint8_t>;
 
-    explicit parser(Frame frame, Callback callback)
-      : m_frame{std::move(frame)}
-      , m_data{m_frame}
+    explicit parser(Frame, Callback callback)
+      : m_data{m_storage}
       , m_callback{std::move(callback)}
     {
       check::validate_structure(std::type_identity<Frame>{});
@@ -78,11 +77,11 @@ namespace polyglot
 
       auto parse = [&]<std::size_t Index>() -> bool
       {
-        auto& field = std::get<Index>(m_frame.fields);
+        auto& result = std::get<Index>(m_storage.members);
 
         // The header selects one message, and only that message is parsed.
         if constexpr (Index == traits::position_contents<Frame>)
-          if (!detail::select(field, m_frame))
+          if (!detail::select(result, m_storage))
           {
             error = err::id::content_unknown;
             return false;
@@ -92,12 +91,12 @@ namespace polyglot
         if (!input)
           error = input.error();
         else if constexpr (Index == traits::position_contents<Frame>)
-          error = std::visit([&](auto& message) { return detail::parse_content(*input, message); }, field.active);
+          error = std::visit([&](auto& message) { return detail::parse_content(*input, message); }, result.active);
         else
         {
           // Clears the nested elements as well, so an omitted one does not keep an earlier result.
-          detail::clear(field);
-          error = detail::parse_element(*input, field.policy_size, field);
+          detail::clear(result);
+          error = detail::parse_element(*input, typename std::tuple_element_t<Index, fields_type>::size_policy_type{}, result);
         }
 
         if (!error)
@@ -119,16 +118,16 @@ namespace polyglot
     }
 
   private:
-    using fields_type = decltype(std::declval<Frame>().fields);
+    using fields_type = typename Frame::fields_type;
 
     static constexpr std::size_t field_count = std::tuple_size_v<fields_type>;
 
     using offsets_type = std::array<std::size_t, field_count + 1>;
 
   private:
-    Frame             m_frame;
-    frame_data<Frame> m_data;
-    Callback          m_callback;
+    detail::storage<Frame> m_storage;
+    frame_data<Frame>      m_data;
+    Callback               m_callback;
 
   private:
     // Reads the bytes that the field at Index may use. The schema selects what ends them: the field itself, a length, or a marker.
@@ -147,7 +146,7 @@ namespace polyglot
 
         if constexpr (boundary.end_field == traits::position_length<Frame>)
         {
-          const auto size = *std::get<boundary.end_field>(m_frame.fields).value;
+          const auto size = *std::get<boundary.end_field>(m_storage.members).value;
           const auto used = offsets[Index] - offsets[end_type::from];
 
           // The fields already parsed inside the declared range take a part of it, and its end must be a possible offset.
@@ -174,15 +173,15 @@ namespace polyglot
         using length_type = std::tuple_element_t<position, fields_type>;
 
         if constexpr (Index == std::max(position, length_type::to))
-          if (offsets[length_type::to + 1] - offsets[length_type::from] != *std::get<position>(m_frame.fields).value)
+          if (offsets[length_type::to + 1] - offsets[length_type::from] != *std::get<position>(m_storage.members).value)
             return err::id::field_invalid_length;
       }
 
-      if constexpr (traits::position_checksum<Frame> != traits::npos && Index + 1 == field_count)
+      if constexpr (constexpr auto position = traits::position_checksum<Frame>; position != traits::npos && Index + 1 == field_count)
       {
-        const auto& checksum = traits::get_checksum(m_frame);
+        using checksum_type = std::tuple_element_t<position, fields_type>;
 
-        if (checksum.calculate(data.subspan(offsets[checksum.from], offsets[checksum.to + 1] - offsets[checksum.from])) != *checksum.value)
+        if (checksum_type::calculate(data.subspan(offsets[checksum_type::from], offsets[checksum_type::to + 1] - offsets[checksum_type::from])) != *std::get<position>(m_storage.members).value)
           return err::id::checksum_invalid;
       }
 
@@ -193,11 +192,11 @@ namespace polyglot
     {
       if constexpr (traits::position_contents<Frame> != traits::npos)
       {
-        std::visit([&]<typename Message>(const Message& message)
+        std::visit([&]<typename Message>(const detail::storage<Message>& message)
         {
-          const frame_data<Frame, Message> data{m_frame, message};
+          const frame_data<Frame, Message> data{m_storage, message};
           std::invoke(m_callback, data);
-        }, std::get<traits::position_contents<Frame>>(m_frame.fields).active);
+        }, std::get<traits::position_contents<Frame>>(m_storage.members).active);
       }
       else
         std::invoke(m_callback, std::as_const(m_data));

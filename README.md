@@ -60,7 +60,7 @@ int main()
     assert(payload && payload->size() == 2);
   };
 
-  polyglot::parser parser{frame{header{}, payload_length{}, payload{}, tail{}}, on_frame};
+  polyglot::parser parser{frame{}, on_frame};
 
   // The frame is not complete yet.
   auto partial = parser.process(std::span{input}.first(3));
@@ -115,7 +115,7 @@ using mode = polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, u8
 using status = polyglot::field<2, polyglot::enumeration<reply, size::terminated<'\n'>, polyglot::case_str<reply::ok, "OK">, polyglot::case_str<reply::error, "ERR">>>;
 ```
 
-The codecs in [include/polyglot/codec](include/polyglot/codec/) cover little- and big-endian integers and floats, and ASCII numbers and text.
+The codecs in [include/polyglot/codec](include/polyglot/codec/) cover little- and big-endian integers and floats, and ASCII numbers and text. A codec has no state: its settings are template parameters, as in `decimal<T, Width>`.
 
 ### Size policies
 
@@ -278,7 +278,7 @@ struct on_message
   void operator()(const polyglot::frame_data<message_frame, unknown>& data) const { log_unknown(*data.get<message_id::command>()); }
 };
 
-polyglot::parser message_parser{message_frame{{}, {}, {}}, on_message{}};
+polyglot::parser message_parser{message_frame{}, on_message{}};
 ```
 
 Do not use this `frame_data` after the next `process()` call, which may replace the message that it refers to.

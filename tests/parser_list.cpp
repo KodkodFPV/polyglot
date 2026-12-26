@@ -30,7 +30,7 @@ TEST_CASE("parser list counts record bytes, not records")
 
   std::size_t calls = 0;
   std::size_t records = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     records = data.get<10>().size();
@@ -56,7 +56,7 @@ TEST_CASE("parser list validates its count bounds")
   using records_type = polyglot::field<10, polyglot::list<record, 2, 3, size::dynamic<1, u8>, split::implicit>>;
   using frame = polyglot::frame<records_type>;
 
-  polyglot::parser parser{frame{{}}, [](const auto&) {}};
+  polyglot::parser parser{frame{}, [](const auto&) {}};
 
   const std::array<std::uint8_t, 7> two{6, 1, 0x01, 0x02, 2, 0x03, 0x04};
   CHECK(parser.process(two) == two.size());
@@ -74,7 +74,7 @@ TEST_CASE("parser list clears positions beyond its count")
   using frame = polyglot::frame<records_type>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -110,7 +110,7 @@ TEST_CASE("parser list fills exact fixed slots")
   using frame = polyglot::frame<items>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
@@ -133,7 +133,7 @@ TEST_CASE("parser list repeats a to_region_end element only once")
 
   std::size_t calls = 0;
   std::size_t count = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     count = data.get<10>().size();
@@ -157,7 +157,7 @@ TEST_CASE("parser list reports element errors only after its content arrives")
 {
   using items = polyglot::field<10, polyglot::list<polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>, 0, 4, size::dynamic<1, u8>, split::implicit>>;
   using frame = polyglot::frame<items>;
-  polyglot::parser parser{frame{{}}, [](const auto&) { FAIL("an invalid element must not deliver a frame"); }};
+  polyglot::parser parser{frame{}, [](const auto&) { FAIL("an invalid element must not deliver a frame"); }};
 
   // The first element is already invalid, but the list still waits for its second byte.
   const std::array<std::uint8_t, 3> input{2, 'X', 'A'};

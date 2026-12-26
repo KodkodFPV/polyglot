@@ -59,7 +59,7 @@ namespace
     using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
     std::string result;
-    polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+    polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
     {
       std::array<char, 32> buffer{};
       const auto value = data.template get<10>().get(0, buffer);
@@ -78,7 +78,7 @@ namespace
 TEST_CASE("parser quoted hides separators inside an enclosure")
 {
   std::size_t calls = 0;
-  polyglot::parser parser{message{{}, {}}, [&](const polyglot::frame_data<message>& data)
+  polyglot::parser parser{message{}, [&](const polyglot::frame_data<message>& data)
   {
     ++calls;
 
@@ -107,7 +107,7 @@ TEST_CASE("parser quoted hides separators inside an enumeration case")
 
   int expected = 0;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<1>() == expected);
@@ -127,7 +127,7 @@ TEST_CASE("parser quoted reports an unclosed or misplaced enclosure")
   using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, cell>, polyglot::field<2, cell>>;
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
-  polyglot::parser parser{frame{{}}, [](const auto&) { FAIL("an invalid enclosure must not deliver a frame"); }};
+  polyglot::parser parser{frame{}, [](const auto&) { FAIL("an invalid enclosure must not deliver a frame"); }};
 
   // The enclosure hides the row terminator, so its closing marker may still arrive.
   CHECK(parser.process(ascii_bytes("\"ab\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
@@ -144,7 +144,7 @@ TEST_CASE("parser quoted selects the longest opening marker")
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(ascii_text(*data.get<10>().get<1>()).compare("a,b") == 0);
@@ -164,7 +164,7 @@ TEST_CASE("parser quoted recognizes multi-byte markers escapes and separators")
   // Enclosed: separator, escaped marker, one byte. Then one plain and one omitted position.
   const std::array<std::uint8_t, 17> input{16, 0xAA, 0x55, 0x0D, 0x0A, 0x7D, 0x7E, 0xAA, 0x55, 0x01, 0xAA, 0x55, 0x0D, 0x0A, 0x02, 0x0D, 0x0A};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -188,7 +188,7 @@ TEST_CASE("parser quoted escape consumes its complete marker")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 1);
@@ -204,7 +204,7 @@ TEST_CASE("parser quoted keeps an enclosed empty position present")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -219,7 +219,7 @@ TEST_CASE("parser quoted keeps an enclosed empty position present")
 
   // Unlike an omitted position, a present one must satisfy its codec.
   using numbers_type = polyglot::frame<polyglot::field<10, polyglot::list<polyglot::value<std::uint8_t, size::quotable<double_quote>, u8>, 0, 4, size::terminated<'\n'>, comma>>>;
-  polyglot::parser numbers{numbers_type{{}}, [](const auto&) {}};
+  polyglot::parser numbers{numbers_type{}, [](const auto&) {}};
   CHECK(numbers.process(ascii_bytes("a,\n")) == 3);
   CHECK(numbers.process(ascii_bytes("a,\"\"\n")) == std::unexpected(polyglot::err::id::codec_invalid_size));
 }
@@ -230,7 +230,7 @@ TEST_CASE("parser quoted tells an enclosed empty text from an omitted one")
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -260,7 +260,7 @@ TEST_CASE("parser quoted fixed slots bound their enclosures")
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(ascii_text(*data.get<10>().get<1>()).compare("ab") == 0);
@@ -285,7 +285,7 @@ TEST_CASE("parser quoted treats a marker inside an unquoted element as content")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
@@ -303,7 +303,7 @@ TEST_CASE("parser quoted accepts an escape equal to its marker")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 1);
@@ -320,7 +320,7 @@ TEST_CASE("parser quoted ignores other quotes inside an enclosure")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
@@ -337,7 +337,7 @@ TEST_CASE("parser quoted closes an enclosure after a doubled escape")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
@@ -358,7 +358,7 @@ TEST_CASE("parser quoted reads a doubled escape before an escaped marker")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 1);
@@ -377,7 +377,7 @@ TEST_CASE("parser quoted consumes a complete doubled multi-byte escape")
   // The escape is doubled right before the closing marker.
   const std::array<std::uint8_t, 12> input{11, 0xAA, 0x55, 0x01, 0x7D, 0x7E, 0x7D, 0x7E, 0xAA, 0x55, ',', 0x02};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -401,7 +401,7 @@ TEST_CASE("parser quoted closes an enclosure with its own closing marker")
   std::string_view first;
   std::string_view second;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
@@ -431,7 +431,7 @@ TEST_CASE("parser quoted removes markers of different widths")
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
@@ -448,7 +448,7 @@ TEST_CASE("parser quoted counts markers in the size prefix")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 1);
@@ -498,7 +498,7 @@ TEST_CASE("parser quoted delivers a text only when it fits")
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -521,7 +521,7 @@ TEST_CASE("parser quoted removes the padding inside an enclosure")
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -546,7 +546,7 @@ TEST_CASE("parser quoted reads only a text through a buffer")
   using frame = polyglot::frame<polyglot::field<10, row>, polyglot::field<11, plain_type>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -583,7 +583,7 @@ TEST_CASE("parser quoted removes the escapes of an enclosure around a list")
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -622,7 +622,7 @@ TEST_CASE("parser quoted forgets the enclosure of an earlier frame")
 
   std::string_view expected;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 
@@ -645,7 +645,7 @@ TEST_CASE("parser quoted does not open an enclosure across a slot")
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 

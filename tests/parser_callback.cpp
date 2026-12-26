@@ -22,7 +22,7 @@ TEST_CASE("parser delivers a validated frame once to its registered callback")
   const std::array<std::uint8_t, 5> input{2, 0x41, 0x42, 9, 3};
   std::size_t calls = 0;
 
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<7>().value().data() == input.data() + 1);
@@ -49,7 +49,7 @@ TEST_CASE("parser stays usable after its callback throws")
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<1>>>>;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const auto& data)
+  polyglot::parser parser{frame{}, [&](const auto& data)
   {
     ++calls;
     CHECK(data.template get<1>().value().front() == calls);
@@ -69,7 +69,7 @@ TEST_CASE("parser delivers only after length and checksum validation")
   using frame = polyglot::frame<polyglot::start<2>, polyglot::length<2, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::checksum<std::uint8_t, 1, 2, 2, u8, checksum8>, polyglot::stop<3>>;
   const std::array<std::uint8_t, 6> valid{2, 2, 'A', 'B', 0x83, 3};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}, {}}, [&](const auto&) { ++calls; }};
+  polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
 
   auto invalid = valid;
   SECTION("wrong length")
@@ -94,7 +94,7 @@ TEST_CASE("parser maps length and checksum decode failures to field errors")
   SECTION("length codec failure")
   {
     using frame = polyglot::frame<polyglot::length<1, 1, 1, decimal>, polyglot::field<1, polyglot::bytes<size::to_region_end>>>;
-    polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> invalid{'x'};
     const std::array<std::uint8_t, 2> valid{'1', 7};
     CHECK(parser.process(invalid) == std::unexpected(polyglot::err::id::field_invalid_length));
@@ -104,7 +104,7 @@ TEST_CASE("parser maps length and checksum decode failures to field errors")
   SECTION("checksum codec failure")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<1>>>, polyglot::checksum<std::uint8_t, 1, 0, 0, decimal, checksum8>>;
-    polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 2> invalid{7, 'x'};
     const std::array<std::uint8_t, 2> valid{7, '7'};
     CHECK(parser.process(invalid) == std::unexpected(polyglot::err::id::checksum_invalid));

@@ -73,7 +73,7 @@ TEST_CASE("parser accepts empty value representations with variable size policie
 {
   using frame = polyglot::frame<polyglot::field<2, polyglot::value<int, size::dynamic<1, u8>, empty_value>>, polyglot::field<3, polyglot::value<int, size::terminated<';'>, empty_value>>, polyglot::field<4, polyglot::value<int, size::to_region_end, empty_value>>, polyglot::stop<'!'>>;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data) {
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) {
     ++calls;
     CHECK(data.get<2>().value() == 42);
     CHECK(data.get<3>().value() == 42);
@@ -91,7 +91,7 @@ TEST_CASE("parser decodes only value bytes and recovers after codec errors")
   using frame = polyglot::frame<polyglot::field<field_id::first, polyglot::value<std::uint8_t, size::fixed<1>, reject_ff>>, polyglot::field<field_id::fourth, polyglot::bytes<size::fixed<1>>>, polyglot::field<field_id::second, polyglot::value<std::uint8_t, size::dynamic<1, u8>, reject_ff>>, polyglot::field<field_id::third, polyglot::value<std::uint8_t, size::terminated<','>, reject_ff>>>;
   const std::array<std::uint8_t, 6> valid{0x10, 0x41, 1, 0x20, 0x30, ','};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<field_id::first>().value() == 0x10);
@@ -129,7 +129,7 @@ TEST_CASE("parser resolves a to_region_end value from length and excludes its fi
   using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::value<std::int16_t, size::to_region_end, decimal>>, polyglot::stop<'!'>>;
   std::int16_t value = 0;
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     value = data.get<1>().value();
@@ -149,21 +149,21 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   SECTION("dynamic size is zero")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::dynamic<1, u8>, u8>>>;
-    polyglot::parser parser{frame{{}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> input{0};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   SECTION("terminated value exceeds codec width")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::terminated<','>, u8>>>;
-    polyglot::parser parser{frame{{}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, ','};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
   SECTION("to_region_end value exceeds codec width")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::to_region_end, u8>>, polyglot::stop<'!'>>;
-    polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, '!'};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
@@ -178,7 +178,7 @@ TEST_CASE("parser copies an ASCII text to the buffer of the application")
   using frame = polyglot::frame<polyglot::field<9, polyglot::value<std::string_view, size::fixed<4>, text>>>;
   const std::array<std::uint8_t, 4> valid{'O', 'K', 0, 0};
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
 

@@ -9,7 +9,6 @@
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/position.hpp>
-#include <polyglot/schema/traits/field.hpp>
 #include <polyglot/schema/traits/range.hpp>
 #include <polyglot/schema/traits/boundary.hpp>
 #include <polyglot/schema/traits/wire_size.hpp>
@@ -17,8 +16,6 @@
 #include "checksum.hpp"
 
 #include <cstdint>
-#include <type_traits>
-#include <tuple>
 
 namespace size = polyglot::size;
 namespace traits = polyglot::traits;
@@ -120,20 +117,7 @@ static_assert(traits::openings<group<size::terminated<0>>>.size() == 1 && traits
 static_assert(traits::openings<group<size::quoted<brackets>>>.size() == 1 && traits::openings<group<size::quoted<brackets>>>[0][0] == '[');
 static_assert(traits::openings<polyglot::bytes<size::to_region_end>>.empty() && traits::openings<void>.empty());
 
-TEST_CASE("schema traits")
-{
-  frame_type frame{{}, {}, {}, {}, {}, {}, {}, {}};
-  CHECK(&traits::get_start(frame) == &std::get<0>(frame.fields));
-  CHECK(&traits::get_stop(frame) == &std::get<6>(frame.fields));
-  CHECK(&traits::get_delimiter(frame) == &std::get<7>(frame.fields));
-  CHECK(&traits::get_length(frame) == &std::get<1>(frame.fields));
-  CHECK(&traits::get_checksum(frame) == &std::get<5>(frame.fields));
-  CHECK(&traits::get_field<12>(frame) == &std::get<3>(frame.fields));
-  CHECK(&traits::get_field<11>(frame) == &std::get<4>(frame.fields));
-  CHECK(&traits::get_field<10>(frame) == &std::get<2>(frame.fields));
-}
-
-TEST_CASE("schema enumeration traits distinguish field kinds and preserve const references")
+TEST_CASE("schema enumeration traits distinguish field kinds")
 {
   using status = polyglot::field<10, polyglot::enumeration<int, size::terminated<';'>, polyglot::case_byte<0>, polyglot::case_byte<1, 'A'>>>;
   using frame_type = polyglot::frame<polyglot::field<8, polyglot::bytes<size::fixed<1>>>, polyglot::field<9, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, status>;
@@ -142,7 +126,4 @@ TEST_CASE("schema enumeration traits distinguish field kinds and preserve const 
   STATIC_REQUIRE_FALSE(traits::is_value<typename status::element_type>);
   STATIC_REQUIRE(traits::position_id<10, frame_type> == 2);
   STATIC_REQUIRE(traits::position_id<11, frame_type> == traits::npos);
-  frame_type frame{{}, {}, {}};
-  STATIC_REQUIRE(std::is_same_v<decltype(traits::get_field<10>(frame)), status&>);
-  CHECK(&traits::get_field<10>(frame) == &std::get<2>(frame.fields));
 }

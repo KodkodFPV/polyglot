@@ -49,12 +49,6 @@ namespace
   template<typename Element, typename Policy, auto... Separator>
   using separated = polyglot::list<Element, 0, 4, Policy, split::delimited<Separator...>>;
 
-  template<typename Frame>
-  Frame make_frame()
-  {
-    return []<typename... Fields>(std::type_identity<polyglot::frame<Fields...>>) { return polyglot::frame<Fields...>{Fields{}...}; }(std::type_identity<Frame>{});
-  }
-
   // Writes an element as text, and closes every position of a container with a bar.
   std::string describe(const auto& data)
   {
@@ -81,7 +75,7 @@ namespace
   {
     std::string result;
     std::size_t calls = 0;
-    polyglot::parser parser{make_frame<Frame>(), [&](const auto& data)
+    polyglot::parser parser{Frame{}, [&](const auto& data)
     {
       ++calls;
       result = describe(data.template get<1>());
@@ -104,7 +98,7 @@ namespace
   template<typename Frame>
   std::expected<std::size_t, polyglot::err::id> reject(std::string_view input)
   {
-    polyglot::parser parser{make_frame<Frame>(), [](const auto&) { FAIL("an invalid frame was delivered"); }};
+    polyglot::parser parser{Frame{}, [](const auto&) { FAIL("an invalid frame was delivered"); }};
 
     return parser.process(ascii_bytes(input));
   }
@@ -134,7 +128,7 @@ TEST_CASE("parser ending stops a list where its terminator stands")
   CHECK(parse<records>("\0"sv).empty());
 
   std::size_t calls = 0;
-  polyglot::parser parser{make_frame<records>(), [&](const auto& data)
+  polyglot::parser parser{records{}, [&](const auto& data)
   {
     ++calls;
     CHECK(data.template get<1>().size() == 0);
@@ -419,7 +413,7 @@ TEST_CASE("parser ending finds an end behind reserved bytes whatever they mean")
   std::string result;
   const auto process = [&]<typename Frame>(std::type_identity<Frame>, std::string_view input)
   {
-    polyglot::parser parser{make_frame<Frame>(), [&](const auto& data) { result = describe(data.template get<1>()) + '/' + describe(data.template get<2>()); }};
+    polyglot::parser parser{Frame{}, [&](const auto& data) { result = describe(data.template get<1>()) + '/' + describe(data.template get<2>()); }};
 
     return parser.process(ascii_bytes(input));
   };
@@ -456,7 +450,7 @@ TEST_CASE("parser ending waits when its terminator starts an opening marker")
   std::string result;
   const auto process = [&]<typename Frame>(std::type_identity<Frame>, std::string_view input)
   {
-    polyglot::parser parser{make_frame<Frame>(), [&](const auto& data) { result = describe(data.template get<1>()); }};
+    polyglot::parser parser{Frame{}, [&](const auto& data) { result = describe(data.template get<1>()); }};
 
     return parser.process(ascii_bytes(input));
   };

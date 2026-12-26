@@ -19,7 +19,7 @@ template<typename SizePolicy>
 void check_invalid_size_prefix(std::span<const std::uint8_t> input)
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<SizePolicy>>>;
-  polyglot::parser parser{frame{{}}, [](const auto&) { FAIL("invalid prefix must not deliver a frame"); }};
+  polyglot::parser parser{frame{}, [](const auto&) { FAIL("invalid prefix must not deliver a frame"); }};
   CHECK(parser.process(input) == std::unexpected(polyglot::err::id::field_invalid_length));
 }
 

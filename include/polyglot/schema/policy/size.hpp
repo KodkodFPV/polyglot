@@ -27,9 +27,9 @@ namespace polyglot
       requires (N > 0) && (Codec::accepts_size(N))
     struct dynamic
     {
-      static constexpr std::size_t payload_size_field_size = N;
+      using codec_type = Codec;
 
-      Codec codec{};
+      static constexpr std::size_t payload_size_field_size = N;
     };
     // ===================
 
@@ -38,10 +38,8 @@ namespace polyglot
       requires (sizeof...(Bytes) > 0) && concepts::byte_sequence<Bytes...>
     struct terminated
     {
-      using data_type = std::array<std::uint8_t, sizeof...(Bytes)>;
-
       static constexpr std::size_t terminator_size = sizeof...(Bytes);
-      static constexpr data_type   terminator_sequence{Bytes...};
+      static constexpr std::array<std::uint8_t, sizeof...(Bytes)> terminator_sequence{Bytes...};
     };
     // ======================
 
@@ -64,9 +62,7 @@ namespace polyglot
       requires concepts::byte_sequence<Bytes...>
     struct sequence
     {
-      using storage_type = std::array<std::uint8_t, sizeof...(Bytes)>;
-
-      static constexpr storage_type value{Bytes...};
+      static constexpr std::array<std::uint8_t, sizeof...(Bytes)> value{Bytes...};
     };
 
     namespace detail
@@ -103,12 +99,9 @@ namespace polyglot
       requires detail::is_sequence<Open> && detail::is_sequence<Close> && detail::is_sequence<Escape>
     struct quote
     {
-      template<std::size_t N>
-      using storage_type = std::array<std::uint8_t, N>;
-
-      static constexpr storage_type<Open::value.size()>   open   = Open::value;
-      static constexpr storage_type<Close::value.size()>  close  = Close::value;
-      static constexpr storage_type<Escape::value.size()> escape = Escape::value;
+      static constexpr std::array<std::uint8_t, Open::value.size()>   open   = Open::value;
+      static constexpr std::array<std::uint8_t, Close::value.size()>  close  = Close::value;
+      static constexpr std::array<std::uint8_t, Escape::value.size()> escape = Escape::value;
 
       static constexpr active_quote active{open, close, escape};
 
@@ -168,8 +161,6 @@ namespace polyglot
   struct size_policy
   {
     using size_policy_type = SizePolicy;
-
-    [[no_unique_address]] SizePolicy policy_size{};
   };
   // ==================
 }

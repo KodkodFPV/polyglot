@@ -46,6 +46,26 @@ namespace
   template<std::size_t N>
   using input_type = std::array<std::uint8_t, N>;
 
+  // Adds the offset to the byte on the wire.
+  template<std::uint8_t Offset>
+  struct shifted
+  {
+    using value_type = std::uint8_t;
+
+    static constexpr bool accepts_size(std::size_t size) noexcept { return size == 1; }
+
+    std::expected<std::uint8_t, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    {
+      return static_cast<std::uint8_t>(bytes[0] + Offset);
+    }
+
+    std::expected<std::size_t, polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
+    {
+      bytes[0] = static_cast<std::uint8_t>(value - Offset);
+      return 1;
+    }
+  };
+
   constexpr auto failed(polyglot::err::id error)
   {
     return std::unexpected(error);
@@ -60,7 +80,7 @@ TEST_CASE("parser selects a message by a header field")
 
   std::size_t pairs = 0;
   std::size_t words = 0;
-  polyglot::parser parser{frame{{}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [&](const frame_data<frame, pair>& data)
     {
       ++pairs;
@@ -97,7 +117,7 @@ TEST_CASE("parser selects the first message whose conditions hold")
     using frame = polyglot::frame<class_type, id, contents<exact_type, general_type>>;
     std::size_t exact = 0;
     std::size_t general = 0;
-    polyglot::parser parser{frame{{}, {}, {}}, overloaded{[&](const frame_data<frame, exact_type>&) { ++exact; }, [&](const frame_data<frame, general_type>&) { ++general; }}};
+    polyglot::parser parser{frame{}, overloaded{[&](const frame_data<frame, exact_type>&) { ++exact; }, [&](const frame_data<frame, general_type>&) { ++general; }}};
 
     CHECK(parser.process(input_type<3>{1, 7, 0}) == 3);
     CHECK((exact == 1 && general == 0));
@@ -108,7 +128,7 @@ TEST_CASE("parser selects the first message whose conditions hold")
   {
     using frame = polyglot::frame<class_type, id, contents<exact_type>>;
     std::size_t calls = 0;
-    polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, exact_type>&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const frame_data<frame, exact_type>&) { ++calls; }};
 
     CHECK(parser.process(input_type<3>{1, 7, 0}) == 3);
     CHECK(parser.process(input_type<3>{1, 3, 0}) == failed(polyglot::err::id::content_unknown));
@@ -124,7 +144,7 @@ TEST_CASE("parser does not try another message after an invalid one")
   using frame = polyglot::frame<command, contents<letter, any>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
+  polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
 
   CHECK(parser.process(input_type<2>{1, 'X'}) == failed(polyglot::err::id::field_invalid_enum));
   CHECK(calls == 0);
@@ -144,7 +164,7 @@ TEST_CASE("parser selects a message by a text key")
   using frame = polyglot::frame<name, contents<signal, network, any>, polyglot::stop<'\r'>>;
 
   std::size_t networks = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [](const frame_data<frame, signal>&) { FAIL("the key names another message"); },
     [&](const frame_data<frame, network>& data)
     {
@@ -172,7 +192,7 @@ TEST_CASE("parser selects a message by a key of its own length")
 
   std::vector<reply_type> replies;
   std::string text;
-  polyglot::parser parser{frame{{}, {}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [&](const frame_data<frame, ok>&)
     {
       replies.push_back(reply_type::ok);
@@ -236,7 +256,7 @@ TEST_CASE("parser delivers an unknown message as raw bytes")
 
   std::size_t known = 0;
   std::size_t unknown = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [&](const frame_data<frame, known_type>& data)
     {
       ++known;
@@ -265,7 +285,7 @@ TEST_CASE("parser reports every partial message as not ready")
   using frame = polyglot::frame<polyglot::length<2, 2, 1, u8>, command, contents<pair, any>, polyglot::stop<3>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [&](const frame_data<frame, pair>& data)
     {
       ++calls;
@@ -292,7 +312,7 @@ TEST_CASE("parser applies the same framing ranges to messages of different sizes
 
   std::size_t ones = 0;
   std::size_t threes = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [&](const frame_data<frame, one>& data) { ++ones; CHECK(data.get<1>() == 5); },
     [&](const frame_data<frame, three>& data) { ++threes; CHECK((data.get<1>() == 5 && data.get<2>() == 6 && data.get<3>() == 7)); }}};
 
@@ -316,13 +336,13 @@ TEST_CASE("parser delivers a message without fields")
   SECTION("before a stop")
   {
     using frame = polyglot::frame<command, contents<empty>, polyglot::stop<3>>;
-    polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, empty>& data) { ++calls; CHECK(data.get<header::command>() == 1); }};
+    polyglot::parser parser{frame{}, [&](const frame_data<frame, empty>& data) { ++calls; CHECK(data.get<header::command>() == 1); }};
     CHECK(parser.process(input_type<2>{1, 3}) == 2);
   }
   SECTION("inside a length")
   {
     using frame = polyglot::frame<polyglot::length<2, 2, 1, u8>, command, contents<empty>>;
-    polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, empty>&) { ++calls; }};
+    polyglot::parser parser{frame{}, [&](const frame_data<frame, empty>&) { ++calls; }};
     CHECK(parser.process(input_type<3>{1, 1, 0}) == failed(polyglot::err::id::field_invalid_length));
     CHECK(calls == 0);
     CHECK(parser.process(input_type<2>{0, 1}) == 2);
@@ -336,7 +356,7 @@ TEST_CASE("parser continues with the frame after a message")
   using frame = polyglot::frame<polyglot::start<2>, command, contents<message>, polyglot::stop<3>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const frame_data<frame, message>& data)
+  polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data)
   {
     ++calls;
     CHECK(std::ranges::equal(*data.get<1>(), input_type<2>{0x41, 0x42}));
@@ -355,7 +375,7 @@ TEST_CASE("parser clears a message before parsing it again")
   using frame = polyglot::frame<contents<message>>;
 
   std::vector<bool> present;
-  polyglot::parser parser{frame{{}}, [&](const frame_data<frame, message>& data) { present.push_back(data.get<1>().get<2>().has_value()); }};
+  polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data) { present.push_back(data.get<1>().get<2>().has_value()); }};
 
   CHECK(parser.process(ascii_bytes("a,b\n")) == 4);
   CHECK(parser.process(ascii_bytes("a,\n")) == 3);
@@ -369,7 +389,7 @@ TEST_CASE("parser lets each message find its own end")
   using frame = polyglot::frame<command, contents<prefixed, open>, polyglot::stop<0x03>>;
 
   std::vector<std::uint8_t> bytes;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const auto& data) { bytes.assign(data.template get<1>()->begin(), data.template get<1>()->end()); }};
+  polyglot::parser parser{frame{}, [&](const auto& data) { bytes.assign(data.template get<1>()->begin(), data.template get<1>()->end()); }};
 
   // The prefix ends the first message, so its stop byte is data; the second message ends at the stop.
   CHECK(parser.process(input_type<5>{1, 2, 0x03, 0x41, 0x03}) == 5);
@@ -393,13 +413,13 @@ TEST_CASE("parser reserves the fields after an open-ended message field")
   SECTION("inside a length")
   {
     using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, contents<message>>;
-    polyglot::parser parser{frame{{}, {}}, check};
+    polyglot::parser parser{frame{}, check};
     CHECK(parser.process(input_type<4>{3, 0x41, 0x42, 0x55}) == 4);
   }
   SECTION("together with a frame field before the stop")
   {
     using frame = polyglot::frame<contents<message>, field<3, number>, polyglot::stop<0x03>>;
-    polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, message>& data) { check(data); CHECK(data.get<3>() == 9); }};
+    polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data) { check(data); CHECK(data.get<3>() == 9); }};
     CHECK(parser.process(input_type<5>{0x41, 0x42, 0x55, 9, 0x03}) == 5);
   }
   CHECK(calls == 1);
@@ -411,7 +431,7 @@ TEST_CASE("parser requires a message to fill its length")
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, contents<message>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}}, [&](const auto&) { ++calls; }};
+  polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
 
   CHECK(parser.process(input_type<3>{3, 1, 2}) == failed(polyglot::err::id::field_invalid_length));
   CHECK(parser.process(input_type<1>{1}) == failed(polyglot::err::id::field_invalid_length));
@@ -426,7 +446,7 @@ TEST_CASE("parser reads an open-ended header field before a message")
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, field<header::name, rest>, command, contents<message>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, [&](const frame_data<frame, message>& data)
+  polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data)
   {
     ++calls;
     CHECK(std::ranges::equal(*data.get<header::name>(), input_type<2>{0x41, 0x42}));
@@ -444,7 +464,7 @@ TEST_CASE("parser reads a text of the frame and of its message through one scope
   using frame = polyglot::frame<command, field<header::name, text>, contents<message>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, message>& data)
+  polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data)
   {
     ++calls;
 
@@ -465,7 +485,7 @@ TEST_CASE("parser reserves the fields behind a message inside the length")
   using frame = polyglot::frame<command, polyglot::length<2, 3, 1, u8>, contents<message, known>, field<2, polyglot::bytes<size::fixed<2>>>>;
 
   std::vector<std::size_t> sizes;
-  polyglot::parser parser{frame{{}, {}, {}, {}}, overloaded{
+  polyglot::parser parser{frame{}, overloaded{
     [&](const frame_data<frame, message>& data) { sizes.push_back(data.get<1>()->size()); },
     [&](const frame_data<frame, known>& data) { sizes.push_back(*data.get<1>()); }}};
 
@@ -491,7 +511,7 @@ TEST_CASE("parser limits the fields of a message by the length")
   using frame = polyglot::frame<command, polyglot::length<2, 2, 1, u8>, contents<message>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, message>& data)
+  polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data)
   {
     ++calls;
     CHECK(data.get<2>()->empty());
@@ -507,7 +527,7 @@ TEST_CASE("parser limits the fields of a message by the length")
   using wide = content<match::equals<header::command, 1>, field<1, polyglot::bytes<size::fixed<2>>>>;
   using open_frame = polyglot::frame<command, polyglot::length<2, 3, 1, u8>, contents<wide>, field<2, polyglot::bytes<size::dynamic<1, u8>>>>;
 
-  polyglot::parser limited{open_frame{{}, {}, {}, {}}, [&](const frame_data<open_frame, wide>& data)
+  polyglot::parser limited{open_frame{}, [&](const frame_data<open_frame, wide>& data)
   {
     ++calls;
     CHECK(data.get<2>()->size() == 1);
@@ -516,4 +536,24 @@ TEST_CASE("parser limits the fields of a message by the length")
   CHECK(limited.process(input_type<2>{1, 1}) == failed(polyglot::err::id::field_invalid_length));
   CHECK(limited.process(input_type<6>{1, 4, 7, 8, 1, 5}) == 6);
   CHECK(calls == 2);
+}
+
+TEST_CASE("parser decodes with the settings in the type of a codec")
+{
+  using items = polyglot::list<polyglot::value<std::uint8_t, size::fixed<1>, shifted<20>>, 0, 4, size::to_region_end, split::implicit>;
+  using message = content<match::always, field<1, items>>;
+  using frame = polyglot::frame<field<header::command, polyglot::value<std::uint8_t, size::fixed<1>, shifted<10>>>, contents<message>, polyglot::stop<'!'>>;
+
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{}, [&](const frame_data<frame, message>& data)
+  {
+    ++calls;
+    CHECK(data.get<header::command>() == 11);
+    REQUIRE(data.get<1>().size() == 2);
+    CHECK(data.get<1>()[0] == 21);
+    CHECK(data.get<1>()[1] == 22);
+  }};
+
+  CHECK(parser.process(input_type<4>{1, 1, 2, '!'}) == 4);
+  CHECK(calls == 1);
 }

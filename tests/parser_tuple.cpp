@@ -24,7 +24,7 @@ TEST_CASE("parser tuple parses implicit members in wire order")
   using frame = polyglot::frame<polyglot::field<10, record>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<1>() == 7);
@@ -47,7 +47,7 @@ TEST_CASE("parser tuple reserves a fixed suffix after an implicit to_region_end 
   using frame = polyglot::frame<polyglot::field<10, body>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<2>() == 0x55);
@@ -73,7 +73,7 @@ TEST_CASE("parser tuple must exhaust its content")
   using body = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::fixed<2>>>>;
   using frame = polyglot::frame<polyglot::field<10, body>>;
 
-  polyglot::parser parser{frame{{}}, [](const auto&) {}};
+  polyglot::parser parser{frame{}, [](const auto&) {}};
 
   const std::array<std::uint8_t, 3> exact{2, 'A', 'B'};
   CHECK(parser.process(exact) == exact.size());
@@ -89,7 +89,7 @@ TEST_CASE("parser tuple nests containers and keeps local IDs")
   using frame = polyglot::frame<polyglot::field<1, outer>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<1>().get<1>().get<1>().has_value());
@@ -108,7 +108,7 @@ TEST_CASE("parser tuple fixed slots must be consumed completely")
   using frame = polyglot::frame<polyglot::field<10, slots>>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<1>()->size() == 2);
