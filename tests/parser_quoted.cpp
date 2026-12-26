@@ -333,14 +333,65 @@ TEST_CASE("parser quoted ignores other quotes inside an enclosure")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser quoted has no escape for the escape")
+TEST_CASE("parser quoted closes an enclosure after a doubled escape")
 {
   using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, csv>;
   using frame = polyglot::frame<polyglot::field<10, items_type>>;
-  polyglot::parser parser{frame{{}}, [](const auto&) { FAIL("an unclosed enclosure must not deliver a frame"); }};
 
-  // The second backslash still escapes the marker, so nothing closes the enclosure.
-  CHECK(parser.process(ascii_bytes("\"a\\\\\"\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 2);
+    CHECK(ascii_text(*data.get<10>()[0]).compare(R"(a\\)") == 0);
+    CHECK(ascii_text(*data.get<10>()[1]).compare("b") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("\"a\\\\\",b\n")) == 8);
+  CHECK(calls == 1);
+
+  // The third escape is not doubled, so it escapes the marker and nothing closes the enclosure.
+  CHECK(parser.process(ascii_bytes("\"a\\\\\\\",b\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser quoted reads a doubled escape before an escaped marker")
+{
+  using items_type = polyglot::list<rest, 0, 4, size::terminated<'\n'>, csv>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
+
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    ++calls;
+    REQUIRE(data.get<10>().size() == 1);
+    CHECK(ascii_text(*data.get<10>()[0]).compare(R"(a\\\"b)") == 0);
+  }};
+  CHECK(parser.process(ascii_bytes("\"a\\\\\\\"b\"\n")) == 9);
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser quoted consumes a complete doubled multi-byte escape")
+{
+  using binary = split::quote<split::sequence<0xAA, 0x55>, split::sequence<0x7D, 0x7E>>;
+  using items_type = polyglot::list<rest, 0, 4, size::dynamic<1, u8>, split::quoted<split::delimited<','>, binary>>;
+  using frame = polyglot::frame<polyglot::field<10, items_type>>;
+
+  // The escape is doubled right before the closing marker.
+  const std::array<std::uint8_t, 12> input{11, 0xAA, 0x55, 0x01, 0x7D, 0x7E, 0x7D, 0x7E, 0xAA, 0x55, ',', 0x02};
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
+  {
+    ++calls;
+
+    const auto items = data.get<10>();
+    REQUIRE(items.size() == 2);
+    REQUIRE(items[0].has_value());
+    CHECK(std::ranges::equal(*items[0], std::span{input}.subspan(3, 5)));
+    REQUIRE(items[1].has_value());
+    CHECK(std::ranges::equal(*items[1], std::span{input}.subspan(11, 1)));
+  }};
+  CHECK(parser.process(input) == input.size());
+  CHECK(calls == 1);
 }
 
 TEST_CASE("parser quoted counts markers in the size prefix")

@@ -49,6 +49,10 @@ namespace local_schema_contract
   using other = split::quote<split::sequence<0xAB, 0x00>, split::sequence<0x7D, 0x7E>>;
   using same_escape = split::quote<split::sequence<0x22>, split::sequence<0x22>>;
 
+  // A marker is only rejected when the whole doubled escape starts it.
+  using escape_prefix = split::quote<split::sequence<'#', '"'>, split::sequence<'#'>>;
+  static_assert(sizeof(split::quoted<split::implicit, escape_prefix>) > 0);
+
   static_assert(sizeof(split::quoted<split::implicit, short_type, long_type, other>) > 0);
   static_assert(sizeof(split::quoted<split::fixed<8>, short_type, long_type, other>) > 0);
   static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x01>, short_type, long_type, other>) > 0);

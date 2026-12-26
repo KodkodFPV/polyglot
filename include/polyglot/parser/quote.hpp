@@ -44,8 +44,12 @@ namespace polyglot::detail
 
     for (std::size_t cursor = marker.size(); cursor < bytes.size();)
     {
-      // An escaped marker is content and is consumed atomically. An empty escape never matches.
-      if (matches(bytes, cursor, escape) && matches(bytes, cursor + escape.size(), marker))
+      // An escaped escape or marker is content and is consumed atomically. An empty escape never matches.
+      const bool escaped = matches(bytes, cursor, escape);
+
+      if (escaped && matches(bytes, cursor + escape.size(), escape))
+        cursor += 2 * escape.size();
+      else if (escaped && matches(bytes, cursor + escape.size(), marker))
         cursor += escape.size() + marker.size();
       else if (matches(bytes, cursor, marker))
         return enclosure{marker.size(), cursor + marker.size()};

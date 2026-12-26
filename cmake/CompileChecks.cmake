@@ -103,6 +103,9 @@ polyglot_compile_failure(schema_local quote_duplicate_marker "quoted: marker seq
 polyglot_compile_failure(schema_local quote_duplicate_marker_escape "quoted: marker sequences must be unique")
 polyglot_compile_failure(schema_local quote_separator_marker "quoted: separator must differ from every opening marker")
 polyglot_compile_failure(schema_local quote_empty_marker "quote: marker must not be empty")
+foreach(case IN ITEMS quote_doubled_escape_marker quote_doubled_escape_prefix)
+  polyglot_compile_failure(schema_local ${case} "quote: marker must not start with its doubled escape")
+endforeach()
 
 # Recursive structure, rejected while traversing nested elements.
 foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_variable_suffix quoted_unbounded_base

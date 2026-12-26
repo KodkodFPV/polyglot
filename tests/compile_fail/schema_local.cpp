@@ -69,6 +69,10 @@ using other = split::quote<split::sequence<0xAA>>;
 using invalid = split::quoted<split::delimited<0xAAu, '\0'>, other, quote>;
 #elif defined(POLYGLOT_CASE_QUOTE_EMPTY_MARKER)
 using invalid = split::quote<split::sequence<>>;
+#elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_MARKER)
+using invalid = split::quote<split::sequence<'#', '#'>, split::sequence<'#'>>;
+#elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_PREFIX)
+using invalid = split::quote<split::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, split::sequence<0x7D, 0x7E>>;
 #else
 #error Unknown local schema test
 #endif

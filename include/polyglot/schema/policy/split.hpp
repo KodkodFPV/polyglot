@@ -51,6 +51,18 @@ namespace polyglot::split
 
     template<auto... Bytes>
     inline constexpr bool is_sequence<sequence<Bytes...>> = true;
+
+    template<typename Marker, typename Escape>
+    consteval bool starts_with_doubled_escape()
+    {
+      constexpr std::span<const std::uint8_t> marker{Marker::value};
+      constexpr std::span<const std::uint8_t> escape{Escape::value};
+
+      if (escape.empty() || marker.size() < 2 * escape.size())
+        return false;
+
+      return std::ranges::equal(marker.first(escape.size()), escape) && std::ranges::equal(marker.subspan(escape.size(), escape.size()), escape);
+    }
   }
 
   template<typename Marker, typename Escape = sequence<>>
@@ -65,7 +77,8 @@ namespace polyglot::split
     static constexpr storage_type<Marker::value.size()> marker = Marker::value;
     static constexpr storage_type<Escape::value.size()> escape = Escape::value;
 
-    static_assert(!Marker::value.empty(), "quote: marker must not be empty");
+    static_assert(!Marker::value.empty(),                                "quote: marker must not be empty");
+    static_assert(!detail::starts_with_doubled_escape<Marker, Escape>(), "quote: marker must not start with its doubled escape");
   };
 
   namespace detail

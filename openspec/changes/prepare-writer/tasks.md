@@ -25,8 +25,8 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 ## 5. Doubled escape
 
-- [ ] 5.1 Red: turn the test "parser quoted has no escape for the escape" into "Escaped escape before the closing marker", and add tests for "Escaped escape before an escaped marker" and for a multi-byte escape; add a `compile_fail` case for "Marker that starts with the doubled escape" and a static assertion for "Escape equal to the marker"
-- [ ] 5.2 Green: consume the doubled escape in `find_enclosure()` and reject such a marker in `split::quote`; verify that the tests of 5.1 pass
+- [x] 5.1 Red: turn the test "parser quoted has no escape for the escape" into "Escaped escape before the closing marker", and add tests for "Escaped escape before an escaped marker" and for a multi-byte escape; add a `compile_fail` case for "Marker that starts with the doubled escape" and a static assertion for "Escape equal to the marker"
+- [x] 5.2 Green: consume the doubled escape in `find_enclosure()` and reject such a marker in `split::quote`; verify that the tests of 5.1 pass
 
 ## 6. Escaped text
 
