@@ -40,6 +40,7 @@ namespace polyglot::detail
     using byte_view     = std::span<const std::uint8_t>;
     using sequence_view = std::span<const byte_view>;
 
+    // So far away that no movement brings it within reach.
     static constexpr std::size_t unbounded = std::numeric_limits<std::size_t>::max();
 
     // The input may reach beyond the end. Overflow is reported when an element cannot fit that end.
@@ -68,8 +69,7 @@ namespace polyglot::detail
 
       auto result = rest();
       result.m_reserved += suffix;
-      if (m_end != unbounded)
-        result.m_end -= suffix;
+      result.m_end -= suffix;
 
       return result;
     }
@@ -131,8 +131,7 @@ namespace polyglot::detail
     {
       m_input = m_input.subspan(count);
       m_position += count;
-      if (m_end != unbounded)
-        m_end -= count;
+      m_end -= count;
     }
 
     constexpr std::expected<byte_view, err::id> take(std::size_t count)
@@ -152,11 +151,30 @@ namespace polyglot::detail
     // Takes everything before the first sequence that may end this reader, or before its known end.
     constexpr std::expected<byte_view, err::id> take_rest()
     {
-      const auto end = find_end();
-      if (!end)
-        return std::unexpected(end.error());
+      if (!has_endings())
+        return take(m_end);
 
-      return take(*end);
+      // An ending that already starts in the reserved bytes leaves no room for them.
+      for (const auto* ending = m_endings; ending; ending = ending->outer)
+      {
+        const auto reserved = m_reserved - ending->reserved;
+        const auto width = reserved + std::min(ending->sequence.size() - 1, m_end);
+        if (!std::ranges::search(m_input.first(std::min(width, m_input.size())), ending->sequence).empty())
+          return std::unexpected(m_overflow);
+      }
+
+      for (auto cursor = rest();; cursor.advance(1))
+      {
+        const auto found = cursor.ends();
+        if (!found)
+          return std::unexpected(found.error());
+
+        if (*found)
+          return take(cursor.position());
+
+        if (cursor.available().empty())
+          return std::unexpected(err::id::frame_not_ready);
+      }
     }
 
     // Takes the enclosure that the quote opens here, and returns its interior.
@@ -178,7 +196,7 @@ namespace polyglot::detail
           continue;
         }
 
-        const auto closes = cursor.stands(0, quote.close);
+        const auto closes = cursor.stands(quote.close);
         if (!closes)
           return std::unexpected(closes.error());
 
@@ -216,7 +234,7 @@ namespace polyglot::detail
       if (separator.empty())
         return place::content;
 
-      return stands(0, separator).transform([](bool found) { return found ? place::separator : place::content; });
+      return stands(separator).transform([](bool found) { return found ? place::separator : place::content; });
     }
 
     // Returns the entry with the longest sequence that stands here, or null.
@@ -227,7 +245,7 @@ namespace polyglot::detail
 
       for (const auto& entry : entries)
       {
-        const auto found = stands(0, entry.*sequence);
+        const auto found = stands(entry.*sequence);
 
         // A sequence that is still incomplete is longer than every complete one.
         if (!found)
@@ -248,7 +266,7 @@ namespace polyglot::detail
 
       for (const auto sequence : std::array{quote.escape, quote.close})
       {
-        const auto escaped = stands(0, quote.escape, sequence);
+        const auto escaped = stands(quote.escape, sequence);
         if (!escaped)
           return std::unexpected(escaped.error());
 
@@ -275,34 +293,38 @@ namespace polyglot::detail
       return m_input.first(std::min(m_end, m_input.size()));
     }
 
-    // Gives back the reserved bytes that stand before the sequence of an ending.
-    constexpr reader extended(std::size_t reserved) const
+    // Looks behind the reserved bytes, which the end does not count. They may not have arrived yet.
+    constexpr reader behind(std::size_t reserved) const
     {
       auto result = *this;
-      if (m_end != unbounded)
-        result.m_end += reserved;
+      result.m_input = m_input.subspan(std::min(reserved, m_input.size()));
 
       return result;
     }
 
-    // Do both sequences stand one after the other at this offset?
-    constexpr std::expected<bool, err::id> stands(std::size_t offset, byte_view first, byte_view second = {}) const
+    // Do both sequences stand here, one after the other?
+    constexpr std::expected<bool, err::id> stands(byte_view first, byte_view second = {}) const
     {
-      if (first.size() + second.size() > m_end - offset)
+      if (first.size() + second.size() > m_end)
         return false;
 
       const auto bytes = available();
-      const auto arrived = bytes.subspan(std::min(offset, bytes.size()));
-      const auto head = arrived.first(std::min(first.size(), arrived.size()));
-      const auto tail = arrived.subspan(head.size(), std::min(second.size(), arrived.size() - head.size()));
+      const auto [arrived, missing] = std::ranges::mismatch(bytes, first);
+      if (missing == first.end())
+      {
+        if (second.empty())
+          return true;
 
-      if (!std::ranges::equal(head, first.first(head.size())) || !std::ranges::equal(tail, second.first(tail.size())))
-        return false;
+        auto next = *this;
+        next.advance(first.size());
 
-      if (head.size() + tail.size() < first.size() + second.size())
+        return next.stands(second);
+      }
+
+      if (arrived == bytes.end())
         return std::unexpected(err::id::frame_not_ready);
 
-      return true;
+      return false;
     }
 
     // Does one of the sequences stand behind the first one? A complete one decides, even if another is incomplete.
@@ -311,7 +333,7 @@ namespace polyglot::detail
       std::expected<bool, err::id> result = false;
       for (const auto sequence : sequences)
       {
-        const auto found = stands(0, first, sequence);
+        const auto found = stands(first, sequence);
         if (found && *found)
           return true;
 
@@ -331,8 +353,7 @@ namespace polyglot::detail
       std::expected<bool, err::id> result = false;
       for (const auto* ending = m_endings; ending; ending = ending->outer)
       {
-        const auto reserved = m_reserved - ending->reserved;
-        const auto found = extended(reserved).stands(reserved, ending->sequence);
+        const auto found = behind(m_reserved - ending->reserved).stands(ending->sequence);
         if (found && *found)
           return true;
 
@@ -341,37 +362,6 @@ namespace polyglot::detail
       }
 
       return result;
-    }
-
-    // Returns the distance to the first sequence that may end the content, or to the known end.
-    constexpr std::expected<std::size_t, err::id> find_end() const
-    {
-      std::size_t end = m_end;
-      std::size_t undecided = unbounded; // The first end that more input could still show.
-
-      for (const auto* ending = m_endings; ending; ending = ending->outer)
-      {
-        const auto reserved = m_reserved - ending->reserved;
-        const auto input = extended(reserved);
-
-        // The search stops at the first occurrence, or at the first incomplete one.
-        std::size_t offset = 0;
-        auto found = input.stands(offset, ending->sequence);
-        while (found && !*found && offset < input.available().size())
-          found = input.stands(++offset, ending->sequence);
-
-        if (!found)
-          undecided = std::min(undecided, offset - std::min(offset, reserved));
-        else if (*found && offset < reserved)
-          return std::unexpected(m_overflow);
-        else if (*found)
-          end = std::min(end, offset - reserved);
-      }
-
-      if (undecided < end)
-        return std::unexpected(err::id::frame_not_ready);
-
-      return end;
     }
   };
 }

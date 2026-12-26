@@ -269,13 +269,6 @@ namespace polyglot::traits
       return content_size<Element>::accepts(width);
   }
 
-  // The bytes between two neighboring positions.
-  template<typename Split>
-  inline constexpr std::size_t separator_width = 0;
-
-  template<auto... Bytes>
-  inline constexpr std::size_t separator_width<split::delimited<Bytes...>> = sizeof...(Bytes);
-
   // The width an open-ended member at Index must leave to the members after it.
   template<typename Split, std::size_t Index, typename... Fields>
   consteval std::size_t reserved_width()

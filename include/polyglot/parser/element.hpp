@@ -15,12 +15,15 @@
 
 #include <polyglot/schema/traits/size_policy.hpp>
 
+#include "reader.hpp"
+#include "framing.hpp"
+
 
 namespace polyglot::detail
 {
   // Elements
   template<typename Policy>
-  std::optional<err::id> parse_bytes(std::span<const std::uint8_t> bytes, polyglot::bytes<Policy>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, polyglot::bytes<Policy>& element)
   {
     element.value = bytes;
 
@@ -28,7 +31,7 @@ namespace polyglot::detail
   }
 
   template<typename T, typename Policy, typename Codec>
-  std::optional<err::id> parse_bytes(std::span<const std::uint8_t> bytes, value<T, Policy, Codec>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, value<T, Policy, Codec>& element)
   {
     auto decoded = element.codec.decode(bytes);
     if (!decoded)
@@ -40,7 +43,7 @@ namespace polyglot::detail
   }
 
   template<typename T, typename Policy, typename... Cases>
-  std::optional<err::id> parse_bytes(std::span<const std::uint8_t> bytes, enumeration<T, Policy, Cases...>& element)
+  std::optional<err::id> decode(std::span<const std::uint8_t> bytes, enumeration<T, Policy, Cases...>& element)
   {
     for (const auto& entry : element.entries)
     {
@@ -61,6 +64,23 @@ namespace polyglot::detail
     }
 
     return err::id::field_invalid_enum;
+  }
+
+  // The content of an element that is not divided. Its end is found first, and the bytes before it are interpreted at once.
+  template<typename Element>
+    requires (!concepts::is_divided<Element>)
+  std::optional<err::id> parse_content(reader& content, Element& element)
+  {
+    const auto bytes = content.take_rest();
+    if (!bytes)
+      return bytes.error();
+
+    // A missing terminator is reported before the errors of the value.
+    if constexpr (traits::is_size_policy_terminated<typename Element::size_policy_type>)
+      if (content.is_finished())
+        return err::id::field_invalid_terminator;
+
+    return decode(*bytes, element);
   }
   // ========
 

@@ -12,7 +12,7 @@
 #include <polyglot/codec/ascii_float.hpp>
 #include <polyglot/codec/ascii_text.hpp>
 #include <polyglot/version.hpp>
-#include <polyglot/schema/frame_data.hpp>
+#include <polyglot/frame_data.hpp>
 #include <polyglot/schema/check/structure.hpp>
 #include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/policy/match.hpp>

@@ -27,20 +27,6 @@ namespace polyglot::traits
     return std::get<position_id<Id, tuple<SizePolicy, SplitPolicy, Fields...>>>(container.elements);
   }
 
-  template<std::size_t Index, typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
-  constexpr Element& get_field(list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& container)
-    requires (Index < MaxNum)
-  {
-    return container.elements[Index];
-  }
-
-  template<std::size_t Index, typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
-  constexpr const Element& get_field(const list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& container)
-    requires (Index < MaxNum)
-  {
-    return container.elements[Index];
-  }
-
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
   constexpr Element& get_field(list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>& container, std::size_t index)
   {

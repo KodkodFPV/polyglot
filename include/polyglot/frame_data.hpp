@@ -1,26 +1,60 @@
 #pragma once
 
+#include <cstdint>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
 #include <concepts>
+#include <algorithm>
 #include <string_view>
 #include <span>
 #include <expected>
 
 #include <polyglot/error.hpp>
-#include <polyglot/parser/quote.hpp>
 
-#include "fields/containers.hpp"
-#include "fields/contents.hpp"
-#include "fields/elements.hpp"
-#include "traits/field.hpp"
-#include "traits/position.hpp"
-#include "frame.hpp"
+#include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
+#include <polyglot/schema/fields/elements.hpp>
+#include <polyglot/schema/frame.hpp>
+
+#include <polyglot/schema/policy/size.hpp>
+
+#include <polyglot/schema/traits/field.hpp>
+#include <polyglot/schema/traits/identity.hpp>
+#include <polyglot/schema/traits/position.hpp>
+
+#include "parser/reader.hpp"
 
 
 namespace polyglot
 {
+  namespace detail
+  {
+    // Copies a text without the escapes of its quote. Without a quote, it is copied as it is.
+    inline std::expected<std::string_view, err::id> copy_text(std::string_view text, const size::active_quote* quote, std::span<char> output)
+    {
+      const std::span bytes{reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
+      reader input{bytes, bytes.size()};
+
+      std::size_t size = 0;
+      while (!input.is_finished())
+      {
+        const auto escaped = quote ? input.escaped_width(*quote).value_or(0) : 0; // A complete input has no open question.
+        if (escaped > 0)
+          input.advance(quote->escape.size());
+
+        const auto sequence = *input.take(std::max<std::size_t>(escaped, 1));
+        if (sequence.size() > output.size() - size)
+          return std::unexpected(err::id::codec_value_out_of_range);
+
+        std::ranges::copy(sequence, output.subspan(size).begin());
+        size += sequence.size();
+      }
+
+      return std::string_view{output.data(), size};
+    }
+  }
+
   template<typename Container, typename Message = void>
   class frame_data
   {
@@ -51,14 +85,6 @@ namespace polyglot
       requires (traits::position_id<Id, Container> != traits::npos && concepts::is_text<field_type<Id>>)
     {
       return copy(traits::get_field<Id>(m_container), output);
-    }
-
-    // Requires Index < size().
-    template<std::size_t Index>
-    constexpr decltype(auto) get() const
-      requires (traits::is_list<Container> && Index < Container::max_num && !concepts::is_text<typename Container::element_type>)
-    {
-      return view(traits::get_field<Index>(m_container));
     }
 
     // Positions from size() through the capacity are cleared, not undefined.

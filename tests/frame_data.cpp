@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include <polyglot/schema/frame_data.hpp>
+#include <polyglot/frame_data.hpp>
 #include <polyglot/schema/policy/split.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 
@@ -85,8 +85,7 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   auto& storage = polyglot::traits::get_field<1>(frame);
 
   static_assert(!has_get<decltype(data), 2>);
-  static_assert(has_get<decltype(records), 2>);
-  static_assert(!has_get<decltype(records), 3>);
+  static_assert(!has_get<decltype(records), 1>);
   static_assert(has_index<decltype(records)>);
   static_assert(has_size<decltype(records)>);
   CHECK(records.empty());
@@ -98,16 +97,14 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
 
   CHECK(records.size() == 3);
   CHECK_FALSE(records.empty());
-  // A runtime index selects the same repetition as the compile-time one.
   CHECK(records[0].get<1>() == 12);
   CHECK(records[2].get<2>() == 1);
-  CHECK(records.get<0>().get<1>() == 12);
-  CHECK_FALSE(records.get<1>().get<1>().has_value());
-  CHECK_FALSE(records.get<1>().get<2>().has_value());
-  CHECK(data.get<1>().get<2>().get<1>() == 34);
-  CHECK(data.get<1>().get<2>().get<2>() == 1);
+  CHECK_FALSE(records[1].get<1>().has_value());
+  CHECK_FALSE(records[1].get<2>().has_value());
+  CHECK(data.get<1>()[2].get<1>() == 34);
+  CHECK(data.get<1>()[2].get<2>() == 1);
 
-  auto record = data.get<1>().get<2>();
+  auto record = data.get<1>()[2];
   static_assert(!has_index<decltype(record)>);
   static_assert(!has_size<decltype(record)>);
   const auto& value = record.get<1>();
@@ -179,11 +176,11 @@ TEST_CASE("frame data supports tuple and list nesting in either order")
 
   auto view = data.get<1>().get<1>().get<1>();
   CHECK(view.size() == 2);
-  CHECK(view.get<0>().size() == 2);
-  CHECK(view.get<1>().empty());
-  REQUIRE(view.get<0>().get<0>().has_value());
-  CHECK(view.get<0>().get<0>()->empty());
-  CHECK_FALSE(view.get<0>().get<1>().has_value());
-  static_assert(std::is_same_v<decltype(view.get<0>().get<0>()), const std::optional<std::span<const std::uint8_t>>&>);
-  CHECK(&view.get<0>().get<0>() == &matrix.elements[0].elements[0].value);
+  CHECK(view[0].size() == 2);
+  CHECK(view[1].empty());
+  REQUIRE(view[0][0].has_value());
+  CHECK(view[0][0]->empty());
+  CHECK_FALSE(view[0][1].has_value());
+  static_assert(std::is_same_v<decltype(view[0][0]), const std::optional<std::span<const std::uint8_t>>&>);
+  CHECK(&view[0][0] == &matrix.elements[0].elements[0].value);
 }

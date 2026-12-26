@@ -41,12 +41,16 @@ A leaf SHALL return `const std::optional<T>&`: a byte span for `bytes` and the d
 - **THEN** the second member has no value
 
 ### Requirement: Container results
-A container SHALL return a view object by value that is traversed with the same `get<Id>()`. A list view also offers `size()`, `empty()`, a runtime index, and a compile-time `get<Index>()`. A list index MUST be less than the capacity.
+A container SHALL return a view object by value. A tuple view is read with the same `get<Id>()`. A list view offers `size()`, `empty()`, and `[index]`, but no `get<Id>()`. A list index MUST be less than the capacity.
 
 #### Scenario: List access
 - **GIVEN** a list view with three records
-- **WHEN** a record is read by a runtime index and by the same compile-time index
-- **THEN** both select the same record
+- **WHEN** the first and the third record are read by their index
+- **THEN** each index selects its own record
+
+#### Scenario: List has no IDs
+- **WHEN** `get<1>()` is called on a list view
+- **THEN** the call does not compile
 
 #### Scenario: Tuple is not indexable
 - **WHEN** a tuple view is indexed or asked for its size

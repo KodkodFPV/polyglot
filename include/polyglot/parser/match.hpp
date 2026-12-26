@@ -14,7 +14,7 @@ namespace polyglot::detail
 {
   // Match policies. The schema places every key before contents, so its value is already parsed.
   template<auto Id, auto Value, typename... Fields>
-  bool selects(match::equals<Id, Value>, const frame<Fields...>& frame)
+  bool matches(match::equals<Id, Value>, const frame<Fields...>& frame)
   {
     const auto& key = *traits::get_field<Id>(frame).value;
 
@@ -22,13 +22,13 @@ namespace polyglot::detail
   }
 
   template<typename... Conditions, typename... Fields>
-  bool selects(match::all<Conditions...>, const frame<Fields...>& frame)
+  bool matches(match::all<Conditions...>, const frame<Fields...>& frame)
   {
-    return (selects(Conditions{}, frame) && ...);
+    return (matches(Conditions{}, frame) && ...);
   }
 
   template<typename... Fields>
-  bool selects(match::always, const frame<Fields...>&)
+  bool matches(match::always, const frame<Fields...>&)
   {
     return true;
   }
@@ -37,7 +37,7 @@ namespace polyglot::detail
   template<typename... Messages, typename... Fields>
   bool select(contents<Messages...>& contents, const frame<Fields...>& frame)
   {
-    return ((selects(typename Messages::match_policy_type{}, frame) && (contents.active.template emplace<Messages>(), true)) || ...);
+    return ((matches(typename Messages::match_policy_type{}, frame) && (contents.active.template emplace<Messages>(), true)) || ...);
   }
   // ==============
 }

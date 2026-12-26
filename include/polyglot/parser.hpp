@@ -15,6 +15,7 @@
 #include <tuple>
 
 #include "error.hpp"
+#include "frame_data.hpp"
 
 #include "schema/fields/containers.hpp"
 #include "schema/fields/contents.hpp"
@@ -24,11 +25,12 @@
 #include "schema/traits/position.hpp"
 #include "schema/traits/field.hpp"
 #include "schema/traits/boundary.hpp"
-#include "schema/frame_data.hpp"
 
+#include "parser/container.hpp"
+#include "parser/element.hpp"
 #include "parser/match.hpp"
 #include "parser/reader.hpp"
-#include "parser/process.hpp"
+#include "parser/size.hpp"
 
 
 namespace polyglot
@@ -92,7 +94,11 @@ namespace polyglot
         else if constexpr (Index == traits::position_contents<Frame>)
           error = std::visit([&](auto& message) { return detail::parse_content(*input, message); }, field.active);
         else
-          error = detail::process(*input, field);
+        {
+          // Clears the nested elements as well, so an omitted one does not keep an earlier result.
+          detail::clear(field);
+          error = detail::parse_element(*input, field.policy_size, field);
+        }
 
         if (!error)
         {

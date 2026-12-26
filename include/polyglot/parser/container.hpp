@@ -1,8 +1,8 @@
 #pragma once
 
 #include <cstddef>
-#include <type_traits>
 #include <utility>
+#include <array>
 #include <optional>
 #include <expected>
 #include <tuple>
@@ -19,19 +19,19 @@
 #include <polyglot/schema/traits/wire_size.hpp>
 
 #include "reader.hpp"
+#include "size.hpp"
 
 
 namespace polyglot::detail
 {
   // Split policies
   // Each parse_position() overload parses the position at the start of the content and moves the content behind it.
-  // process() is declared later and found through the reader when the templates are instantiated.
 
   // Only the element itself can tell where its position ends.
   template<typename Element>
   std::optional<err::id> parse_position(reader& content, const split::implicit&, Element& element)
   {
-    return process(content, element);
+    return parse_element(content, element.policy_size, element);
   }
 
   template<std::size_t N, typename Element>
@@ -42,7 +42,7 @@ namespace polyglot::detail
       return bytes.error();
 
     reader slot{*bytes, N};
-    if (const auto failed = process(slot, element))
+    if (const auto failed = parse_element(slot, element.policy_size, element))
       return failed;
 
     // The element must use every byte of its slot.
@@ -67,7 +67,7 @@ namespace polyglot::detail
     if (*found == place::end)
       return std::nullopt;
 
-    if (const auto failed = process(position, element))
+    if (const auto failed = parse_element(position, element.policy_size, element))
       return failed;
 
     content.advance(position.position());
@@ -75,51 +75,69 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
-  // Each follows() overload tells whether another position follows the one that ends here. Next is its element, or void behind the last one.
-  template<typename Next, typename SplitPolicy>
-  std::expected<bool, err::id> follows(const reader& content, const SplitPolicy&)
+  // Each starts() overload tells whether the content has a first position. Under a separator, that position may be omitted.
+  // The markers are those that may open an enclosure in the first position and in the second one.
+  template<typename SplitPolicy>
+  std::expected<bool, err::id> starts(const reader& content, const SplitPolicy&, reader::sequence_view first, reader::sequence_view)
   {
-    return content.find_place({}, traits::openings<Next>, {}).transform([](place next) { return next != place::end; });
+    return content.find_place({}, first, {}).transform([](place found) { return found != place::end; });
   }
 
-  template<typename Next, auto... Bytes>
-  std::expected<bool, err::id> follows(const reader& content, const split::delimited<Bytes...>& policy)
+  template<auto... Bytes>
+  std::expected<bool, err::id> starts(const reader& content, const split::delimited<Bytes...>& policy, reader::sequence_view first, reader::sequence_view second)
   {
-    const auto found = content.find_place(policy.sequence, {}, traits::openings<Next>);
-    if (found && *found == place::content)
+    return content.find_place(policy.sequence, first, second).transform([](place found) { return found != place::end; });
+  }
+
+  // Each follows() overload tells whether another position follows the one that ends here, and moves the content to its start.
+  // The markers are those that may open an enclosure there. Behind the last position, there are none.
+  template<typename SplitPolicy>
+  std::expected<bool, err::id> follows(reader& content, const SplitPolicy&, reader::sequence_view next)
+  {
+    return content.find_place({}, next, {}).transform([](place found) { return found != place::end; });
+  }
+
+  template<auto... Bytes>
+  std::expected<bool, err::id> follows(reader& content, const split::delimited<Bytes...>& policy, reader::sequence_view next)
+  {
+    const auto found = content.find_place(policy.sequence, {}, next);
+    if (!found)
+      return std::unexpected(found.error());
+
+    if (*found == place::content)
       return std::unexpected(err::id::field_invalid_separator);
 
-    return found.transform([](place next) { return next == place::separator; });
-  }
+    if (*found == place::separator)
+      content.advance(policy.sequence.size());
 
-  // Each starts() overload tells whether the content has a first position. Under a separator, that position may be omitted.
-  template<typename First, typename Second, typename SplitPolicy>
-  std::expected<bool, err::id> starts(const reader& content, const SplitPolicy& policy)
-  {
-    return follows<First>(content, policy);
-  }
-
-  template<typename First, typename Second, auto... Bytes>
-  std::expected<bool, err::id> starts(const reader& content, const split::delimited<Bytes...>& policy)
-  {
-    return content.find_place(policy.sequence, traits::openings<First>, traits::openings<Second>).transform([](place next) { return next != place::end; });
+    return *found == place::separator;
   }
   // ==============
 
   // Containers
+  // Turns an answer other than the expected one into an error.
+  inline std::optional<err::id> require(const std::expected<bool, err::id>& answer, bool expected, err::id error)
+  {
+    if (!answer)
+      return answer.error();
+
+    return *answer == expected ? std::nullopt : std::optional{error};
+  }
+
   // Parses members that stand in a fixed order, until one fails.
   template<typename SplitPolicy, typename... Fields>
   std::optional<err::id> parse_members(reader& content, const SplitPolicy& split_policy, std::tuple<Fields...>& members)
   {
     auto parse = [&]<std::size_t Index>() -> std::optional<err::id>
     {
-      if constexpr (traits::is_split_policy_delimited<SplitPolicy> && Index > 0)
+      // Only a separator shows that a member is missing.
+      if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
       {
-        const auto separated = follows<typename std::tuple_element_t<Index, std::tuple<Fields...>>::element_type>(content, split_policy);
-        if (!separated || !*separated)
-          return separated ? err::id::container_invalid_count : separated.error();
+        constexpr std::array<reader::sequence_view, sizeof...(Fields) + 1> markers{traits::openings<typename Fields::element_type>...};
 
-        content.advance(traits::separator_width<SplitPolicy>);
+        const auto present = Index == 0 ? starts(content, split_policy, markers[0], markers[1]) : follows(content, split_policy, markers[Index]);
+        if (const auto failed = require(present, true, err::id::container_invalid_count))
+          return failed;
       }
 
       auto member = content.before(traits::reserved_width<SplitPolicy, Index, Fields...>());
@@ -145,33 +163,13 @@ namespace polyglot::detail
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
   std::optional<err::id> parse_content(reader& content, tuple<SizePolicy, SplitPolicy, Fields...>& container)
   {
-    constexpr bool delimited = traits::is_split_policy_delimited<SplitPolicy>;
-
     content.set_overflow(err::id::field_invalid_size);
-
-    // Empty delimited content has no positions.
-    if constexpr (delimited)
-    {
-      // Behind the last member, there is no element.
-      using elements_type = std::tuple<typename Fields::element_type..., void>;
-
-      const auto started = starts<std::tuple_element_t<0, elements_type>, std::tuple_element_t<1, elements_type>>(content, container.split_policy);
-      if (!started || !*started)
-        return started ? err::id::container_invalid_count : started.error();
-    }
 
     if (const auto failed = parse_members(content, container.split_policy, container.elements))
       return failed;
 
     // The members must exhaust the content. Behind a separator, there are further positions.
-    const auto more = follows<void>(content, container.split_policy);
-    if (!more)
-      return more.error();
-
-    if (*more)
-      return delimited ? err::id::container_invalid_count : err::id::field_invalid_size;
-
-    return std::nullopt;
+    return require(follows(content, container.split_policy, {}), false, traits::is_split_policy_delimited<SplitPolicy> ? err::id::container_invalid_count : err::id::field_invalid_size);
   }
 
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
@@ -179,25 +177,21 @@ namespace polyglot::detail
   {
     content.set_overflow(err::id::field_invalid_size);
 
-    // Behind the last element of a full list, there is no next one, and no opening marker of it.
-    using second_type = std::conditional_t<(MaxNum > 1), Element, void>;
+    // Behind the last element of a full list, no enclosure can open.
+    auto markers = [](std::size_t index) { return index < MaxNum ? reader::sequence_view{traits::openings<Element>} : reader::sequence_view{}; };
 
-    // Empty content has no positions.
-    auto more = starts<Element, second_type>(content, container.split_policy);
+    auto more = starts(content, container.split_policy, markers(0), markers(1));
     while (more && *more)
     {
       if (container.count == MaxNum)
         return err::id::container_invalid_count;
-
-      if (container.count > 0)
-        content.advance(traits::separator_width<SplitPolicy>);
 
       if (const auto failed = parse_position(content, container.split_policy, container.elements[container.count]))
         return failed;
 
       ++container.count;
 
-      more = container.count < MaxNum ? follows<Element>(content, container.split_policy) : follows<void>(content, container.split_policy);
+      more = follows(content, container.split_policy, markers(container.count));
     }
 
     if (!more)

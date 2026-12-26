@@ -61,6 +61,10 @@ namespace polyglot
       typename T::element_type;
       requires std::same_as<T, field<T::id, typename T::element_type>>;
     };
+
+    // A list or a tuple, or a field with one.
+    template<typename T>
+    concept is_divided = requires { typename T::split_policy_type; };
   }
 
   // List container
