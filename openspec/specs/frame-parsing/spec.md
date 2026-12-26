@@ -30,7 +30,7 @@ A successful call SHALL invoke the callback exactly once, after all length and c
 - **THEN** the call returns `field_invalid_length` or `checksum_invalid`, and the callback does not run
 
 ### Requirement: Parser construction
-`parser(frame, callback)` SHALL store both by value. It can be neither copied nor moved. The callback MUST accept `const frame_data<Frame>&`; its return value is ignored. For a frame with `contents`, the callback MUST instead accept `const frame_data<Frame, Content>&` for every listed `content`.
+`parser(frame, callback)` SHALL take the schema from the type of `frame`, which holds no data, and store the callback by value. The parser can be neither copied nor moved. The callback MUST accept `const frame_data<Frame>&`; its return value is ignored. For a frame with `contents`, the callback MUST instead accept `const frame_data<Frame, Content>&` for every listed `content`.
 
 #### Scenario: [compile-check] Copy and move
 - **WHEN** the parser type is examined
