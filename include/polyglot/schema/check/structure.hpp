@@ -20,6 +20,7 @@
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
+#include <polyglot/schema/traits/first_member.hpp>
 #include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/range.hpp>
@@ -108,28 +109,47 @@ namespace polyglot::check
 
     // Does a position that holds a case look omitted, or like the end of its container? A prefix or a marker stands before the case.
     template<typename Element, typename... Endings>
-    consteval bool cases_start_with(endings<Endings...>)
+    consteval bool cases_start_with(endings<Endings...> tested)
     {
-      using policy_type = typename Element::size_policy_type;
+      if constexpr (!std::is_void_v<Element>)
+      {
+        using policy_type = typename Element::size_policy_type;
 
-      if constexpr (!traits::is_size_policy_dynamic<policy_type> && !traits::is_size_policy_quoted<policy_type> && !traits::is_size_policy_quotable<policy_type>)
-        for (const auto& entry : Element::entries)
-          if ((Endings::stands(entry.sequence, Endings::reserved, Endings::reserved) || ...))
-            return true;
+        if constexpr (traits::is_size_policy_dynamic<policy_type> || traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
+          return false;
+        else if constexpr (traits::is_enum<Element>)
+        {
+          for (const auto& entry : Element::entries)
+            if ((Endings::stands(entry.sequence, Endings::reserved, Endings::reserved) || ...))
+              return true;
+        }
+        else
+          return cases_start_with<traits::first_member<Element>>(tested);
+      }
 
       return false;
     }
 
-    // An opening marker and an ending that starts with it cannot be told apart where the element starts.
+    // Does an ending start with these bytes and an opening marker behind them? Where the element starts, the two cannot be told apart.
     template<typename Element, typename... Endings>
-    consteval bool markers_start(endings<Endings...>)
+    consteval bool markers_start(endings<Endings...> tested, std::span<const std::uint8_t> before = {})
     {
-      using policy_type = typename Element::size_policy_type;
+      if constexpr (!std::is_void_v<Element>)
+      {
+        using policy_type = typename Element::size_policy_type;
 
-      if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
-        for (const auto& quote : policy_type::quotes)
-          if (((Endings::reserved == 0 && std::ranges::mismatch(quote.open, Endings::sequence).in1 == quote.open.end()) || ...))
-            return true;
+        const auto starts = [&](std::span<const std::uint8_t> sequence, std::span<const std::uint8_t> open)
+        {
+          return sequence.size() >= before.size() + open.size() && std::ranges::equal(sequence.first(before.size()), before) && std::ranges::equal(sequence.subspan(before.size(), open.size()), open);
+        };
+
+        if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
+          for (const auto& quote : policy_type::quotes)
+            if (((Endings::reserved == 0 && starts(Endings::sequence, quote.open)) || ...))
+              return true;
+
+        return markers_start<traits::first_member<Element>>(tested, before);
+      }
 
       return false;
     }
@@ -138,9 +158,14 @@ namespace polyglot::check
     consteval void check_position(Endings)
     {
       static_assert(!markers_start<Element>(Endings{}), "quote: separator or terminator must not start with an opening marker");
+      static_assert(!cases_start_with<Element>(Endings{}), "enumeration: case must not look like an omitted position or the end of a container");
+    }
 
-      if constexpr (traits::is_enum<Element>)
-        static_assert(!cases_start_with<Element>(Endings{}), "enumeration: case must not look like an omitted position or the end of a container");
+    // The separator is also tested together with the opening marker behind it, before the end of the container.
+    template<typename Split, typename Element, typename Endings>
+    consteval void check_separated(Endings)
+    {
+      static_assert(!markers_start<Element>(Endings{}, Split::sequence), "quote: terminator must not start with a separator and an opening marker");
     }
     // =================
 
@@ -159,7 +184,14 @@ namespace polyglot::check
 
       // Without a separator, a tuple tests for its end only after its last member.
       if constexpr (traits::is_split_policy_delimited<Split>)
+      {
         (check_position<typename Fields::element_type>(position_type{}), ...);
+
+        [&]<std::size_t... I>(std::index_sequence<I...>)
+        {
+          (check_separated<Split, typename std::tuple_element_t<I + 1, std::tuple<Fields...>>::element_type>(Endings{}), ...);
+        }(std::make_index_sequence<sizeof...(Fields) - 1>{});
+      }
 
       []<std::size_t... I>(std::index_sequence<I...>)
       {
@@ -176,6 +208,9 @@ namespace polyglot::check
         static_assert(traits::fits<Element>(Split::size), "Split fixed: child wire size must fit a complete slot");
 
       check_position<Element>(position_type{});
+
+      if constexpr (traits::is_split_policy_delimited<Split> && Max > 1)
+        check_separated<Split, Element>(Endings{});
 
       // Without slots, only a sole element can take the whole content.
       constexpr bool end = !traits::is_split_policy_implicit<Split> || Max == 1;

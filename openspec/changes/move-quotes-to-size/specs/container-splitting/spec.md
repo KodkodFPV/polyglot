@@ -53,6 +53,24 @@ A container SHALL test for its own end before its separator, so of two equal seq
 - **WHEN** the slot is `ab,cd`
 - **THEN** parsing returns `field_invalid_terminator`
 
+### Requirement: End behind reserved bytes
+If fields of `r` bytes are reserved between a container and a sequence that may end it, the container SHALL end where that sequence stands `r` bytes ahead, whatever these bytes would mean as content. Only an opening marker takes precedence, where the next element starts or directly behind the separator before it. A `length` that supplies the end avoids this test.
+
+#### Scenario: Marker byte inside a record before a reserved field
+- **GIVEN** a `to_region_end` list of three-byte records, a one-byte field, and `stop<0>`
+- **WHEN** the parser receives `01 00 02 55 00`
+- **THEN** the list is empty, the field holds `01`, and two bytes are consumed
+
+#### Scenario: Enclosure that starts later
+- **GIVEN** a `to_region_end` comma-delimited list of quotable elements, a four-byte field, and `stop<'\n'>`
+- **WHEN** the parser receives `a,"x\ny"1234\n`
+- **THEN** the list is empty, the field holds `a,"x`, and five bytes are consumed
+
+#### Scenario: Length instead of a search
+- **GIVEN** the same frame behind a `length` over the list and the field
+- **WHEN** the parser receives `0B` and the same bytes
+- **THEN** the elements are `a` and `x\ny`, and the field holds `1234`
+
 ## MODIFIED Requirements
 
 ### Requirement: Order of container parsing

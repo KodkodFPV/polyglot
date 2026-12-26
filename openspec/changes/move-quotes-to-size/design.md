@@ -126,6 +126,10 @@ The overload for `quoted` finds the opening marker, or fails with `field_invalid
 3. Otherwise parse the element.
 4. The end, then the separator, must follow.
 
+The opening marker may also be the one of a first member, if nothing stands before the members of a nested container. `opens()` follows the first members down and answers this in one place.
+
+A container also tests for an opening marker before it looks for its own end, both where the next element starts and directly behind its separator. This matters when bytes are reserved before that end: `ends()` then looks some bytes ahead, and may land inside the enclosure. A checksum that looks like a separator and an opening marker is read as an enclosure in return. Like a lost closing marker, this makes the parser wait, while the other order would deliver wrong values as a success.
+
 `matched` takes the longest case here too. With the cases `A` and `A,B`, the content `A,B` is therefore the second case and not two positions.
 
 ### Incomplete input
@@ -143,6 +147,8 @@ A container whose end is known still waits for its whole content. All others are
 - Inside an enclosure, an `enumeration` matches a case exactly, as under `to_region_end`.
 - Conflicts are checked along the same chain that the parser passes down, with `reserved`. It stops at containers with a known end and at `quotable` ones, because an enclosure can hide the conflict.
 - Terminators of elements no longer take part, so lists of zero-terminated strings that end with an empty one become valid.
+- The checks for the start of a position follow the first members of nested containers, like `opens()`.
+- An end must not start with the separator and an opening marker, because the parser reads these bytes as another element.
 - A separator conflicts only if an outer end stands at or before its first byte. `\r\n` inside a container terminated by `\n` is therefore valid.
 
 ### `get` removes the escapes into a buffer of the application
@@ -221,6 +227,9 @@ Nothing includes it, and codecs cover what its stream would do. The minimum CMak
 - **No fixed interior:** `bytes` in quotes accept an interior of any size. A codec still checks its own width.
 - **Damage reaches further:** a lost closing marker, a wrong prefix, or a missing byte of a `fixed` element can take separators and terminators as content, and with them the following rows. The parser then waits until the end arrives or the application's buffer is full. This is a deliberate choice: if a terminator or `stop` always won, it could not occur in any payload, not even in quotes. The author of a schema decides by the size of each element. A row of plain `to_region_end` elements still ends at its first terminator, and only elements that are declared to hold any byte can take it.
 - **Binary content that starts with a separator or an end:** such a position is still read as omitted or as the end, for example the prefix `2C` in a comma-delimited list, or a record that starts with `00` in a list terminated by `00`.
+- **An end behind reserved bytes:** the test looks past bytes whose meaning it does not know, so content that holds the end at exactly that distance is cut off, and the frame is still delivered. Enclosures are safe from this only where they open at the tested position. In `a,"x\ny"1234\n` with a four-byte checksum, the newline stands four bytes behind `a`, so the list is empty. Skipping every enclosure ahead would need the separators and quotes of all elements further in, and fixed records have none. A frame whose content may hold its stop needs a `length`.
+- **Terminator that starts an opening marker:** after a list of `<<a>` terminated by `<`, one more byte decides whether another enclosure opens, so the frame waits for it.
+- **Doubled markers side by side:** with `""` as the escape, `"ab""cd"` is always one element. Implicit neighbours need another escape, or a separator.
 - **A field that ends with its doubled marker** at the end of a frame waits for one more byte.
 - **Fixed members behind an open end:** the search for an end also passes over the members reserved behind a `to_region_end` element. If such a member always contains the end, for example as a nested terminator, no input is valid, and the schema is still accepted.
 - **Performance:** each `to_region_end` element compares every byte with all sequences that may end it, one for each level. In return, the content of a container is no longer searched as a whole first. Containers without a known end are parsed again on every call, like the rest of a frame.

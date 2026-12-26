@@ -45,6 +45,13 @@ using inner = list<bytes<size::quoted<quote>>, 1, 2, size::to_region_end, split:
 using element = tuple<size::terminated<0xAA, 0x00>, split::implicit, field<1, inner>>;
 #elif defined(POLYGLOT_CASE_MARKER_TUPLE_TERMINATOR)
 using element = tuple<size::terminated<0xAA, 0x00>, split::delimited<','>, field<1, bytes<size::quoted<quote>>>, field<2, rest>>;
+#elif defined(POLYGLOT_CASE_MARKER_FIRST_MEMBER)
+using inner = tuple<size::fixed<6>, split::implicit, field<1, bytes<size::quoted<quote>>>, field<2, byte>>;
+using element = list<inner, 0, 4, size::terminated<0xAA, 0x00>, split::implicit>;
+#elif defined(POLYGLOT_CASE_MARKER_BEHIND_SEPARATOR)
+using element = list<bytes<size::quoted<quote>>, 0, 4, size::terminated<',', 0xAA, 0x00>, split::delimited<','>>;
+#elif defined(POLYGLOT_CASE_MARKER_SECOND_MEMBER)
+using element = tuple<size::terminated<',', 0xAA, 0x00>, split::delimited<','>, field<1, rest>, field<2, bytes<size::quoted<quote>>>>;
 
 // Exact slot consumption
 #elif defined(POLYGLOT_CASE_FIXED_SLOT_CHILD)
@@ -160,6 +167,12 @@ using element = list<enumeration<int, size::matched, case_str<1, "A">, case_str<
 using element = list<enumeration<int, size::to_region_end, case_str<1, "\nA">>, 0, 4, size::terminated<'\n'>, split::fixed<2>>;
 #elif defined(POLYGLOT_CASE_CASE_STARTS_MARKER)
 using element = list<enumeration<int, size::matched, case_byte<1, 'O', 0xAA, 0x00>>, 0, 4, size::to_region_end, split::implicit>;
+#elif defined(POLYGLOT_CASE_CASE_STARTS_FIRST_MEMBER)
+using inner = tuple<size::fixed<3>, split::implicit, field<1, enumeration<int, size::matched, case_str<1, "\nA">>>, field<2, byte>>;
+using element = list<inner, 0, 4, size::terminated<'\n'>, split::implicit>;
+#elif defined(POLYGLOT_CASE_CASE_STARTS_NESTED_LIST)
+using inner = list<enumeration<int, size::matched, case_str<1, ",A">>, 1, 4, size::terminated<';'>, split::implicit>;
+using element = tuple<size::terminated<'\n'>, split::delimited<','>, field<1, inner>, field<2, rest>>;
 
 // Nested field IDs
 #elif defined(POLYGLOT_CASE_NESTED_FIELD_IDS)

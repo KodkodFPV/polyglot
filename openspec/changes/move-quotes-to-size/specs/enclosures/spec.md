@@ -20,7 +20,7 @@ Defines how one element, a field or a whole container, is enclosed in a pair of 
 - **THEN** parsing returns `field_invalid_quote`
 
 #### Scenario: Members of an implicit tuple
-- **GIVEN** an implicit tuple of two quoted members
+- **GIVEN** an implicit tuple of two quoted members with the escape `\`
 - **WHEN** the content is `"ab""cd"`
 - **THEN** the members hold `ab` and `cd`
 
@@ -78,7 +78,7 @@ A `tuple` or `list` with a `quoted` or `quotable` size SHALL have at most one en
 - **THEN** the elements are `a,b` and `c`
 
 ### Requirement: Quote declarations
-`quoted` and `quotable` SHALL declare at least one `quote<Open, Close, Escape>`. The markers are arbitrary nonempty byte sequences that may be equal, and an empty escape disables escaping. The opening markers of one policy MUST be distinct. A closing marker MUST NOT start with its doubled escape, because it could never close the enclosure. A separator or end that is tested for where an element starts MUST NOT start with one of its opening markers.
+`quoted` and `quotable` SHALL declare at least one `quote<Open, Close, Escape>`. The markers are arbitrary nonempty byte sequences that may be equal, and an empty escape disables escaping. The opening markers of one policy MUST be distinct. A closing marker MUST NOT start with its doubled escape, because it could never close the enclosure. A separator or end that is tested for where an element starts MUST NOT start with one of its opening markers, nor an end with the separator and such a marker.
 
 #### Scenario: Empty marker
 - **WHEN** a quote has an empty opening or closing marker
@@ -100,17 +100,40 @@ A `tuple` or `list` with a `quoted` or `quotable` size SHALL have at most one en
 - **WHEN** an implicit list of quoted elements with the opening marker `"` is terminated by `"`
 - **THEN** the schema is rejected at compile time
 
+#### Scenario: Marker of a first member
+- **WHEN** an implicit list terminated by `"` holds fixed tuples whose first member is quoted with `"`
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: End that starts with a separator and a marker
+- **WHEN** a comma-delimited list of elements quoted with `"` is terminated by `,"`
+- **THEN** the schema is rejected at compile time
+
 #### Scenario: [compile-check] Escape equal to the marker
 - **WHEN** a quote has the marker `"` and the escape `"`
 - **THEN** the declaration is valid
 
 ### Requirement: Opening marker
-The longest matching opening marker at the start of an element SHALL open the enclosure. It is tested before every separator and end. A marker later in an element without an enclosure is ordinary content.
+The longest matching opening marker at the start of an element SHALL open the enclosure. It is tested before every separator and end, also directly behind a separator. A container without a prefix or an enclosure of its own starts with the marker of its first member. A marker later in an element without an enclosure is ordinary content.
 
 #### Scenario: Longest marker
 - **GIVEN** a comma-delimited row whose members are quotable with `#` and `##`
 - **WHEN** the content is `##a,b##,c`
 - **THEN** the members are `a,b` and `c`
+
+#### Scenario: Enclosure before reserved bytes
+- **GIVEN** a `to_region_end` comma-delimited list of quoted elements, a two-byte field, and `stop<'\n'>`
+- **WHEN** the parser receives `"a\nb"XY\n`, `"q","\nb"XY\n`, or `,"\nb"XY\n`
+- **THEN** the elements are `a\nb`, then `q` and `\nb`, then an omitted one and `\nb`
+
+#### Scenario: Enclosure of a first member
+- **GIVEN** the same frame with a list separated by `;` of pairs separated by `=`, whose first member is quoted
+- **WHEN** the parser receives `"a\nb"=1;"\nd"=2XY\n`
+- **THEN** the pairs are `a\nb` with `1`, and `\nd` with `2`
+
+#### Scenario: Terminator that starts the marker
+- **GIVEN** a frame of an implicit list terminated by `<`, whose elements are quoted with `<<` and `>`
+- **WHEN** `<<a><<b><` has arrived, and then a byte other than `<`
+- **THEN** the first call returns `frame_not_ready`, and the second delivers `a` and `b`
 
 #### Scenario: Marker inside an element
 - **GIVEN** a comma-delimited list whose elements are quotable with `"`
@@ -144,6 +167,11 @@ Inside an enclosure, a complete `Escape + Escape` or `Escape + Close` of the act
 - **GIVEN** a quote whose marker and escape are both `"`
 - **WHEN** the content is `"a""b"`
 - **THEN** the interior is `a""b`
+
+#### Scenario: Neighbouring enclosures with a doubled marker
+- **GIVEN** an implicit list of elements with that quote
+- **WHEN** the content is `"ab""cd"`
+- **THEN** the list has one element, `ab""cd`, because only a separator could divide them
 
 #### Scenario: Another quote inside an enclosure
 - **GIVEN** the markers `"` and `'`
@@ -189,7 +217,7 @@ An enclosed element SHALL take exactly its enclosure, both markers included. Wha
 - **THEN** the members hold `ab` and `cd` both times
 
 ### Requirement: Enclosures and outer boundaries
-An enclosure SHALL hide its bytes from every separator, terminator, and marker around it, at any depth. Only a known end cuts it off: if the region ends before the closing marker, parsing returns `field_invalid_quote`. Without a known end, parsing waits for the closing marker, also across later terminators.
+An enclosure SHALL hide its bytes from every separator, terminator, and marker around it, at any depth, except as "End behind reserved bytes" in `container-splitting` states. Only a known end cuts it off: if the region ends before the closing marker, parsing returns `field_invalid_quote`. Without a known end, parsing waits for the closing marker, also across later terminators.
 
 #### Scenario: Terminator of the row
 - **GIVEN** a comma-delimited row of quotable members, terminated by a newline

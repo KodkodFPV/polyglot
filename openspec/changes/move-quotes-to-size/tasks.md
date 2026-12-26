@@ -68,6 +68,13 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 - [x] 11.4 Verify that the new tests fail when the rule they protect is broken in a temporary copy of the library: the wait for a longer marker, escape, or ending, the order of the outer end and the separator, the reserved bytes, and the separator after an enclosure
 - [x] 11.5 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
+## 12. Findings of the review
+
+- [x] 12.1 Red: add tests for "Enclosure before reserved bytes", "Enclosure of a first member", "Terminator that starts the marker", "Neighbouring enclosures with a doubled marker", and "End behind reserved bytes", and `compile_fail` cases for "Marker of a first member", "End that starts with a separator and a marker", and "Case of a first member"
+- [x] 12.2 Green: test for an opening marker before every end where a position may start, follow the first members of nested containers in the parser and in the checks; verify that the tests of 12.1 pass
+- [x] 12.3 Bring "Error causes" in line with the errors behind an enclosure, and describe the limits of an end behind reserved bytes in the specs and in the risks
+- [x] 12.4 Verify that the new tests fail when each new rule is broken in a temporary copy, and run the full verification harness again
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill, and fix its Critical and High findings as new tasks.

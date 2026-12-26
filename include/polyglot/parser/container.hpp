@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <type_traits>
 #include <utility>
 #include <span>
 #include <optional>
@@ -14,6 +15,7 @@
 #include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/elements.hpp>
 
+#include <polyglot/schema/traits/first_member.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 #include <polyglot/schema/traits/wire_size.hpp>
@@ -25,6 +27,32 @@
 
 namespace polyglot::detail
 {
+  // Opening markers
+  // Does an enclosure open behind these bytes, where the element starts? It may also be the one of its first member.
+  template<typename Element>
+  std::expected<bool, err::id> opens(region rest, std::span<const std::uint8_t> before = {})
+  {
+    std::expected<bool, err::id> result = false;
+
+    if constexpr (!std::is_void_v<Element>)
+    {
+      using policy_type = typename Element::size_policy_type;
+
+      result = opens<traits::first_member<Element>>(rest, before);
+
+      if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
+        for (const auto& quote : policy_type::quotes)
+        {
+          const auto found = stands(rest, 0, before, quote.open);
+          if (!found || *found)
+            result = result && *result ? result : found;
+        }
+    }
+
+    return result;
+  }
+  // ===============
+
   // Split policies
   // Each parse_position() overload parses the position at the start of the remaining content and returns the bytes it occupies.
   // process() is declared below and found through region when the templates are instantiated.
@@ -54,41 +82,40 @@ namespace polyglot::detail
   template<auto... Bytes, typename Element>
   std::expected<std::size_t, err::id> parse_position(region rest, const split::delimited<Bytes...>& policy, Element& element)
   {
-    using policy_type = typename Element::size_policy_type;
-
     // The separator stands before the reserved bytes of the container.
     const ending separator{policy.sequence, rest.reserved, rest.endings};
     rest.endings = &separator;
 
     // An opening marker may start with the separator or with an end, so it is tested first.
-    bool enclosed = false;
-    if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
-    {
-      const auto quote = find_quote(rest, policy_type::quotes);
-      if (!quote)
-        return std::unexpected(quote.error());
-
-      enclosed = *quote != nullptr;
-    }
+    const auto enclosed = opens<Element>(rest);
+    if (!enclosed)
+      return std::unexpected(enclosed.error());
 
     // An empty position is omitted: it counts, but its element stays cleared.
-    if (!enclosed)
+    if (!*enclosed)
       if (const auto omitted = ends(rest); !omitted || *omitted)
         return omitted.transform([](bool) { return std::size_t{0}; });
 
     return process(rest, element);
   }
 
-  // Each follows() overload tells whether another position follows the one that ends here. The end of the content is tested first.
-  template<typename SplitPolicy>
+  // Each follows() overload tells whether another position follows the one that ends here. Next is its element, or void behind the last one.
+  // Reserved bytes stand before some ends, so an end may seem to stand inside an enclosure. An opening marker is therefore tested first.
+  template<typename Next, typename SplitPolicy>
   std::expected<bool, err::id> follows(region rest, const SplitPolicy&)
   {
+    if (const auto enclosed = opens<Next>(rest); !enclosed || *enclosed)
+      return enclosed;
+
     return ends(rest).transform(std::logical_not{});
   }
 
-  template<auto... Bytes>
+  template<typename Next, auto... Bytes>
   std::expected<bool, err::id> follows(region rest, const split::delimited<Bytes...>& policy)
   {
+    if (const auto enclosed = opens<Next>(rest, policy.sequence); !enclosed || *enclosed)
+      return enclosed;
+
     if (const auto ended = ends(rest); !ended || *ended)
       return ended.transform(std::logical_not{});
 
@@ -97,6 +124,17 @@ namespace polyglot::detail
       return std::unexpected(err::id::field_invalid_separator);
 
     return separated;
+  }
+
+  // Does the content have a first position? Next is the element of the second one: under a separator, the first may be omitted.
+  template<typename First, typename Next, typename SplitPolicy>
+  std::expected<bool, err::id> starts(region content, const SplitPolicy& policy)
+  {
+    if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
+      if (const auto omitted = opens<Next>(content, policy.sequence); !omitted || *omitted)
+        return omitted;
+
+    return follows<First>(content, split::implicit{});
   }
   // ==============
 
@@ -109,14 +147,17 @@ namespace polyglot::detail
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
   std::expected<std::size_t, err::id> parse_elements(region content, tuple<SizePolicy, SplitPolicy, Fields...>& container)
   {
+    // Behind the last member, there is no element.
+    using elements_type = std::tuple<typename Fields::element_type..., void>;
+
     constexpr bool delimited = traits::is_split_policy_delimited<SplitPolicy>;
 
     content.overflow = err::id::field_invalid_size;
 
     // Empty delimited content has no positions.
     if constexpr (delimited)
-      if (const auto empty = ends(content); !empty || *empty)
-        return std::unexpected(empty ? err::id::container_invalid_count : empty.error());
+      if (const auto started = starts<std::tuple_element_t<0, elements_type>, std::tuple_element_t<1, elements_type>>(content, container.split_policy); !started || !*started)
+        return std::unexpected(started ? err::id::container_invalid_count : started.error());
 
     std::size_t cursor = 0;
 
@@ -126,7 +167,7 @@ namespace polyglot::detail
 
       if constexpr (delimited && Index > 0)
       {
-        const auto separated = follows(content.from(cursor), container.split_policy);
+        const auto separated = follows<std::tuple_element_t<Index, elements_type>>(content.from(cursor), container.split_policy);
         if (!separated || !*separated)
           return separated ? err::id::container_invalid_count : separated.error();
 
@@ -153,7 +194,7 @@ namespace polyglot::detail
       return std::unexpected(*error);
 
     // The members must exhaust the content. Behind a separator, there are further positions.
-    const auto more = follows(content.from(cursor), container.split_policy);
+    const auto more = follows<void>(content.from(cursor), container.split_policy);
     if (!more)
       return std::unexpected(more.error());
 
@@ -171,7 +212,7 @@ namespace polyglot::detail
     std::size_t cursor = 0;
 
     // Empty content has no positions.
-    auto more = follows(content, split::implicit{});
+    auto more = starts<Element, Element>(content, container.split_policy);
     while (more && *more)
     {
       if (container.count == MaxNum)
@@ -187,7 +228,7 @@ namespace polyglot::detail
       cursor += *consumed;
       ++container.count;
 
-      more = follows(content.from(cursor), container.split_policy);
+      more = follows<Element>(content.from(cursor), container.split_policy);
     }
 
     if (!more)

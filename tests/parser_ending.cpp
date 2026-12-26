@@ -36,6 +36,10 @@ namespace
   template<typename Element>
   using single = polyglot::frame<polyglot::field<1, Element>>;
 
+  // Two reserved bytes, such as a checksum, stand before the marker.
+  template<typename Element>
+  using checked = polyglot::frame<polyglot::field<1, Element>, polyglot::field<2, fixed<2>>, polyglot::stop<'\n'>>;
+
   template<typename Element, typename Policy, std::size_t MinNum = 0>
   using items = polyglot::list<Element, MinNum, 4, Policy, split::implicit>;
 
@@ -352,6 +356,102 @@ TEST_CASE("parser ending opens an enclosure before it looks for an end")
   using hashed = polyglot::bytes<size::quotable<hashes>>;
   CHECK(parse<single<separated<hashed, size::terminated<'\n'>, '#'>>>("##a#b!#c\n") == "a#b|c|");
   CHECK(parse<single<items<polyglot::bytes<size::quoted<hashes>>, size::terminated<'#', '\n'>>>>("##a!##b!#\n") == "a|b|");
+}
+
+TEST_CASE("parser ending opens an enclosure before reserved bytes")
+{
+  // The end of the content is looked for behind the two reserved bytes, which is inside these enclosures.
+  using line = checked<items<quoted, size::to_region_end>>;
+  CHECK(parse<line>("\"a\nb\"XY\n") == "a\nb|");
+  CHECK(parse<line>("\"a\"\"b\nc\"XY\n") == "a|b\nc|");
+  CHECK(parse<line>("XY\n").empty());
+
+  using slots = checked<polyglot::list<quotable, 0, 4, size::to_region_end, split::fixed<4>>>;
+  CHECK(parse<slots>("\"a\n\"\"b\n\"XY\n") == "a\n|b\n|");
+
+  using row = checked<separated<quoted, size::to_region_end, ','>>;
+  CHECK(parse<row>("\"a\nb\"XY\n") == "a\nb|");
+  CHECK(parse<row>("\"q\",\"\nb\"XY\n") == "q|\nb|");
+  CHECK(parse<row>(",\"\nb\"XY\n") == "-|\nb|");
+  CHECK(parse<row>("\"q\",,\"\nb\"XY\n") == "q|-|\nb|");
+  CHECK(parse<row>("\"q\",X\n") == "q|");
+
+  using columns = checked<pair<size::to_region_end, quoted, quotable, split::delimited<','>>>;
+  CHECK(parse<columns>("\"a\nb\",cXY\n") == "a\nb|c|");
+  CHECK(parse<columns>("\"a\",\"\nb\"XY\n") == "a|\nb|");
+  CHECK(parse<columns>(",\"\nb\"XY\n") == "-|\nb|");
+}
+
+TEST_CASE("parser ending opens the enclosure of a first member")
+{
+  // A container without a prefix or marker of its own starts with the enclosure of its first member.
+  using setting = pair<size::to_region_end, quoted, rest, split::delimited<'='>>;
+  using settings = checked<separated<setting, size::to_region_end, ';'>>;
+  CHECK(parse<settings>("\"a\nb\"=1;\"\nd\"=2XY\n") == "a\nb|1||\nd|2||");
+
+  using names = checked<separated<items<quoted, size::to_region_end>, size::to_region_end, ';'>>;
+  CHECK(parse<names>("\"a\nb\"\"c\";\"\nd\"XY\n") == "a\nb|c||\nd||");
+
+  // A quotable container without its own enclosure starts like its first member as well.
+  using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
+  using group = pair<size::quotable<brackets>, quoted, rest, split::delimited<'='>>;
+  using groups = checked<separated<group, size::to_region_end, ';'>>;
+  CHECK(parse<groups>("\"a\nb\"=1;[\"\nd\"=2;]XY\n") == "a\nb|1||\nd|2;||");
+}
+
+TEST_CASE("parser ending finds an end behind reserved bytes whatever they mean")
+{
+  std::string result;
+  const auto process = [&]<typename Frame>(std::type_identity<Frame>, std::string_view input)
+  {
+    polyglot::parser parser{make_frame<Frame>(), [&](const auto& data) { result = describe(data.template get<1>()) + '/' + describe(data.template get<2>()); }};
+
+    return parser.process(ascii_bytes(input));
+  };
+
+  using records = polyglot::frame<polyglot::field<1, items<record, size::to_region_end>>, polyglot::field<2, fixed<1>>, polyglot::stop<0>>;
+  CHECK(process(std::type_identity<records>{}, "\x01\0\x02\x55\0"sv) == 2);
+  CHECK(result == "/\x01");
+
+  // The enclosure opens neither at the start nor behind a separator there, so it does not hide its bytes from the search.
+  using row = polyglot::field<1, separated<quotable, size::to_region_end, ','>>;
+  using searched = polyglot::frame<row, polyglot::field<2, fixed<4>>, polyglot::stop<'\n'>>;
+  CHECK(process(std::type_identity<searched>{}, "a,\"x\ny\"1234\n") == 5);
+  CHECK(result == "/a,\"x");
+
+  using counted = polyglot::frame<polyglot::length<1, 2, 1, u8>, row, polyglot::field<2, fixed<4>>, polyglot::stop<'\n'>>;
+  CHECK(process(std::type_identity<counted>{}, "\x0B""a,\"x\ny\"1234\n") == 13);
+  CHECK(result == "a|x\ny|/1234");
+}
+
+TEST_CASE("parser ending keeps neighbouring doubled markers in one enclosure")
+{
+  using doubled = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'"'>>;
+  using elements = polyglot::frame<polyglot::field<1, items<polyglot::bytes<size::quoted<doubled>>, size::to_region_end>>, polyglot::stop<'\n'>>;
+  CHECK(parse<elements>("\"ab\"\"cd\"\n") == "ab\"\"cd|");
+}
+
+TEST_CASE("parser ending waits when its terminator starts an opening marker")
+{
+  // The byte behind the terminator tells whether it opens another enclosure.
+  using marker = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
+  using tags = single<items<polyglot::bytes<size::quoted<marker>>, size::terminated<'<'>>>;
+  using rows = single<separated<polyglot::bytes<size::quoted<marker>>, size::terminated<'<'>, ','>>;
+
+  std::string result;
+  const auto process = [&]<typename Frame>(std::type_identity<Frame>, std::string_view input)
+  {
+    polyglot::parser parser{make_frame<Frame>(), [&](const auto& data) { result = describe(data.template get<1>()); }};
+
+    return parser.process(ascii_bytes(input));
+  };
+
+  CHECK(process(std::type_identity<tags>{}, "<<a><<b><") == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(process(std::type_identity<tags>{}, "<<a><<b><X") == 9);
+  CHECK(result == "a|b|");
+
+  CHECK(process(std::type_identity<rows>{}, "<<a>,<<b><X") == 10);
+  CHECK(result == "a|b|");
 }
 
 TEST_CASE("parser ending hides separators and terminators inside an enclosure")

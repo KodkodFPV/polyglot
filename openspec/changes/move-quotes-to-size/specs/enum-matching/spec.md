@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Cases and surrounding sequences
-Under `size::to_region_end`, a case SHALL NOT contain a sequence that may end the `enumeration`. A case MUST NOT make a position look omitted or ended: in a `delimited` container or a list, it must not start with the separator, nor hold a sequence that may end the container where that end is tested. This does not apply to cases behind a prefix or an opening marker. Zero padding and sequences that start inside a case and end after it are not checked.
+Under `size::to_region_end`, a case SHALL NOT contain a sequence that may end the `enumeration`. A case, also of a first member further in, MUST NOT make a position look omitted or ended: under `delimited` or in a list, it must not start with the separator, nor hold an end where that end is tested. Cases behind a prefix or an opening marker are free of this. Zero padding and sequences that start inside a case and end after it are not checked.
 
 #### Scenario: Terminator of the container
 - **WHEN** a tuple terminated by `\r\n` holds an `enumeration` with the case `OK\r\n` under `size::to_region_end`
@@ -19,6 +19,10 @@ Under `size::to_region_end`, a case SHALL NOT contain a sequence that may end th
 
 #### Scenario: Case that starts with the end of a list
 - **WHEN** a `to_region_end` list of `enumeration` elements with the case `\nA` under `size::matched` precedes `stop<'\n'>`
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Case of a first member
+- **WHEN** an implicit list terminated by `\n` holds fixed tuples whose first member is an `enumeration` with the case `\nA` under `size::matched`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Separator inside a matched case
