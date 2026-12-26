@@ -12,19 +12,31 @@ set_target_properties(polyglot_header_checks PROPERTIES UNITY_BUILD OFF)
 target_link_libraries(polyglot_header_checks PRIVATE polyglot)
 add_dependencies(polyglot_tests polyglot_header_checks)
 
+# Each invalid program is one direct call of the compiler, which only checks it and writes no files.
+# The tests therefore need no build tree of their own and can run in parallel.
+separate_arguments(compile_fail_command NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+list(PREPEND compile_fail_command "${CMAKE_CXX_COMPILER}")
+list(APPEND compile_fail_command ${CMAKE_CXX23_EXTENSION_COMPILE_OPTION} "-I${PROJECT_SOURCE_DIR}/include")
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  list(APPEND compile_fail_command /nologo /Zs)
+else()
+  list(APPEND compile_fail_command -fsyntax-only)
+endif()
+
+# Visual Studio passes the directories of the standard headers only to its own builds.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+  cmake_host_system_information(RESULT windows_kits QUERY WINDOWS_REGISTRY "HKLM/SOFTWARE/Microsoft/Windows Kits/Installed Roots" VALUE KitsRoot10 VIEW 32_64)
+  cmake_path(CONVERT "${windows_kits}" TO_CMAKE_PATH_LIST windows_kits)
+  cmake_path(APPEND windows_kits Include "${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}" ucrt)
+  string(REGEX REPLACE "/bin/[^/]+/[^/]+/[^/]+$" "/include" msvc_include "${CMAKE_CXX_COMPILER}")
+  list(APPEND compile_fail_command "-I${msvc_include}" "-I${windows_kits}")
+endif()
+
 function(polyglot_compile_failure source name diagnostic)
-  add_library(compile_fail_${name} OBJECT EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/compile_fail/${source}.cpp")
-  target_link_libraries(compile_fail_${name} PRIVATE polyglot)
   string(TOUPPER "${name}" macro)
-  target_compile_definitions(compile_fail_${name} PRIVATE POLYGLOT_CASE_${macro})
-  add_test(NAME "compile_fail.${name}" COMMAND "${CMAKE_COMMAND}"
-    "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
-    "-DCONFIG=$<CONFIG>"
-    "-DCASE_NAME=${name}"
-    "-DEXPECTED_DIAGNOSTIC=${diagnostic}"
-    -P "${PROJECT_SOURCE_DIR}/cmake/ExpectCompileFailure.cmake")
-  # Build tools may share bookkeeping files within one build tree.
-  set_tests_properties("compile_fail.${name}" PROPERTIES LABELS compile_fail TIMEOUT 120 RESOURCE_LOCK compile_fail_build)
+  add_test(NAME "compile_fail.${name}" COMMAND ${compile_fail_command} "-DPOLYGLOT_CASE_${macro}" "${PROJECT_SOURCE_DIR}/tests/compile_fail/${source}.cpp")
+  # An error with the diagnostic proves that the compiler rejected the program, and why.
+  set_tests_properties("compile_fail.${name}" PROPERTIES LABELS compile_fail TIMEOUT 120 PASS_REGULAR_EXPRESSION "error[^\n]*(${diagnostic})")
 endfunction()
 
 # Root frame structure, rejected by check::validate_structure.

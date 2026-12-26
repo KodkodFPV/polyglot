@@ -103,7 +103,7 @@ Headers must include their direct dependencies and compile when included on thei
 ## Verification Harness
 A spec scenario without a tag is verified by an automated test; tag every other scenario with the level that proves it. This project has no `[HIL]` or `[manual]` checks.
 - **Build** (zero warnings): `cmake -S . -B build`, then `cmake --build build --config Debug`
-- **Automated tests:** `ctest --test-dir build -C Debug --output-on-failure` (includes the `compile_fail` tests, which check that invalid schemas are rejected)
+- **Automated tests:** `ctest --test-dir build -C Debug -j 16 --output-on-failure` (includes the `compile_fail` tests, which check that invalid schemas are rejected)
 - **`[compile-check]`:** proved by a successful build through a static assertion
 - **Spec gate:** `openspec validate --all --strict --json`
 
