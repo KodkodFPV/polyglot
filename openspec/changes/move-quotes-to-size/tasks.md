@@ -62,13 +62,14 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 
 ## 11. Integration
 
-- [ ] 11.1 Describe quoted fields, the ends of elements, `get` with a buffer, and the doubled escape in `README.md`; verify that it no longer names `split::quoted`, and that the examples compile and run as written
-- [ ] 11.2 Add the examples of `design.md` to `tests/compile_check.cpp` and to a parser test with every split of the frame; verify that each prefix returns `frame_not_ready` and the last call delivers the values
-- [ ] 11.3 Compare every scenario in `specs/` with the tests, and verify that each one has a test or a static assertion
-- [ ] 11.4 Verify that the new tests fail when the rule they protect is broken in a temporary copy of the library: the wait for a longer marker, escape, or ending, the order of the outer end and the separator, the reserved bytes, and the separator after an enclosure
-- [ ] 11.5 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
+- [x] 11.1 Describe quoted fields, the ends of elements, `get` with a buffer, and the doubled escape in `README.md`; verify that it no longer names `split::quoted`, and that the examples compile and run as written
+- [x] 11.2 Add the examples of `design.md` to `tests/compile_check.cpp` and to a parser test with every split of the frame; verify that each prefix returns `frame_not_ready` and the last call delivers the values
+- [x] 11.3 Compare every scenario in `specs/` with the tests, and verify that each one has a test or a static assertion
+- [x] 11.4 Verify that the new tests fail when the rule they protect is broken in a temporary copy of the library: the wait for a longer marker, escape, or ending, the order of the outer end and the separator, the reserved bytes, and the separator after an enclosure
+- [x] 11.5 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill, and fix its Critical and High findings as new tasks.
 - Open a pull request to `main`. After approval, archive the change as the last commit of the branch, before the merge, and merge with a merge commit.
+- While archiving, drop the enclosures from the purpose of `container-splitting`, because a delta cannot change it.

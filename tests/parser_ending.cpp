@@ -275,6 +275,11 @@ TEST_CASE("parser ending waits for the bytes that decide")
   using line = single<items<fixed<1>, size::terminated<'\r', '\n'>>>;
   CHECK(parse<line>("a\r\r\n") == "a|\r|");
   CHECK(parse<line>("\ra\r\n") == "\r|a|");
+
+  // The separator stands inside the terminator, which may start earlier.
+  using row = single<pair<size::terminated<'a', 'b', 'c'>, rest, rest, split::delimited<'b'>>>;
+  CHECK(parse<row>("xbyabc") == "x|y|");
+  CHECK(parse<row>("xabyabc") == "xa|y|");
 }
 
 TEST_CASE("parser ending separates pairs around an enclosure")

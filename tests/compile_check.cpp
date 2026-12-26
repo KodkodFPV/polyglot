@@ -84,6 +84,23 @@ namespace composition_examples
   static_assert((polyglot::check::validate_structure(std::type_identity<packet>{}), true));
   static_assert((polyglot::check::validate_structure(std::type_identity<message>{}), true));
 
+  using text = polyglot::codec::ascii::text;
+  using name = polyglot::field<1, polyglot::value<std::string_view, size::quoted<double_quote>, text>>;
+  using code = polyglot::field<2, polyglot::value<std::uint16_t, size::quotable<double_quote>, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+  using greeting = polyglot::frame<name, polyglot::stop<'\r', '\n'>>;
+  using place = polyglot::frame<polyglot::field<10, polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, name, code>>>;
+  using numbers = polyglot::frame<polyglot::field<10, polyglot::list<rest, 0, 8, size::quoted<double_quote>, split::delimited<','>>>>;
+
+  using key = polyglot::field<1, polyglot::value<std::string_view, size::to_region_end, text>>;
+  using argument = polyglot::field<2, polyglot::value<std::string_view, size::quotable<double_quote>, text>>;
+  using pair = polyglot::tuple<size::to_region_end, split::delimited<'='>, key, argument>;
+  using pairs = polyglot::frame<polyglot::field<10, polyglot::list<pair, 0, 8, size::terminated<'\n'>, split::delimited<';'>>>>;
+
+  static_assert((polyglot::check::validate_structure(std::type_identity<greeting>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<place>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<numbers>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<pairs>{}), true));
+
   static_assert(polyglot::traits::position_id<root_id::records, packet> == 0);
   static_assert(polyglot::traits::position_id<record_id::signal, record> == 1);
 

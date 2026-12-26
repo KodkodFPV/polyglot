@@ -446,3 +446,75 @@ TEST_CASE("parser enclosure waits for the whole region of a plain quotable field
   check_splits<frame>("\x03\"a\"");
   check_splits<frame>("\x01#");
 }
+
+TEST_CASE("parser enclosure reads a row with quoted and quotable members")
+{
+  using code = polyglot::value<std::uint16_t, size::quotable<double_quote>, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using plain_code = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
+
+  std::string title;
+  int number = 0;
+  auto read = [&]<typename First, typename Second>(std::type_identity<First>, std::type_identity<Second>, std::string_view input)
+  {
+    using row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<2, First>, polyglot::field<3, Second>>;
+    using frame = polyglot::frame<polyglot::field<1, row>>;
+
+    check_splits<frame>(input);
+
+    polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+    {
+      std::array<char, 16> buffer{};
+      title = data.template get<1>().template get<2>(buffer).value();
+      number = data.template get<1>().template get<3>().value();
+    }};
+    CHECK(parser.process(ascii_bytes(input)) == input.size());
+  };
+
+  constexpr std::type_identity<name> required;
+  constexpr std::type_identity<text<size::quotable<double_quote>>> optional;
+
+  read(required, std::type_identity<code>{}, "\"my home\",42\n");
+  CHECK(title == "my home");
+  CHECK(number == 42);
+
+  read(required, std::type_identity<code>{}, "\"my home\",\"43\"\n");
+  CHECK(title == "my home");
+  CHECK(number == 43);
+
+  read(required, std::type_identity<plain_code>{}, "\"a,b\",44\n");
+  CHECK(title == "a,b");
+  CHECK(number == 44);
+
+  read(optional, std::type_identity<code>{}, "home,45\n");
+  CHECK(title == "home");
+  CHECK(number == 45);
+
+  read(optional, std::type_identity<code>{}, "\"a,b\",\"46\"\n");
+  CHECK(title == "a,b");
+  CHECK(number == 46);
+}
+
+TEST_CASE("parser enclosure reads a list of pairs with quotable values")
+{
+  using pair = polyglot::tuple<size::to_region_end, split::delimited<'='>, polyglot::field<2, text<size::to_region_end>>, polyglot::field<3, text<size::quotable<double_quote>>>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<pair, 0, 8, size::terminated<'\n'>, split::delimited<';'>>>>;
+
+  constexpr std::string_view input = "a=\"x;y\";b=1\n";
+  check_splits<frame>(input);
+
+  std::string result;
+  polyglot::parser parser{make_frame<frame>(), [&](const polyglot::frame_data<frame>& data)
+  {
+    const auto pairs = data.get<1>();
+    for (std::size_t index = 0; index < pairs.size(); ++index)
+    {
+      std::array<char, 16> buffer{};
+      result += pairs[index].get<2>(buffer).value();
+      result += ':';
+      result += pairs[index].get<3>(buffer).value();
+      result += '|';
+    }
+  }};
+  CHECK(parser.process(ascii_bytes(input)) == input.size());
+  CHECK(result == "a:x;y|b:1|");
+}
