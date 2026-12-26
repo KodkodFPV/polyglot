@@ -30,13 +30,11 @@ In every Red task, run the new tests and confirm that they fail for the expected
 - [x] 5.3 Red: give every `quote` in the tests a closing marker, and add tests for "Different markers", "Markers of different widths", "Opening marker inside an enclosure", and "Opening marker in the text"; add `compile_fail` cases for each empty marker and for one opening marker with two closing ones
 - [x] 5.4 Green: change `quote` to `quote<Open, Close, Escape>`, and use both markers in `find_enclosure()`, `parse_position()`, and the wire sizes; verify that the tests of 5.3 pass
 
-## 6. Escaped text
+## 6. Text without escapes
 
-- [ ] 6.1 Red: add `tests/codec_ascii_escaped_text.cpp` with every scenario of "Escaped text" and "Reading an escaped text", and add a text that holds the other quote, which stays without an escape
-- [ ] 6.2 Green: add `codec::active_quote`, `escaped_view`, and `escaped_text`; verify that the tests of 6.1 pass
-- [ ] 6.3 Red: add parser tests for every scenario of "Quote of an escaped text", for an inner enclosure inside an outer one, and for a field of a message
-- [ ] 6.4 Green: give `split::quote` its static `active_quote`, return the open quote from `find_enclosure()`, and add `detail::set_quote()` at the two places named in `design.md`; verify that the tests of 6.3 pass
-- [ ] 6.5 Describe `escaped_text`, `copy_to()`, and the doubled escape in `README.md`; verify that the examples compile and run as written
+- [x] 6.1 Red: add tests for every scenario of "Text results" and "Escapes in a text", for multi-byte markers and escapes, for padding inside an enclosure, and for nested containers
+- [x] 6.2 Green: keep the quote in every text, set it with `set_quote()` in `parse_position()`, share the search for escapes in `parser/quote.hpp`, and add `get` with an output to `frame_data`; verify that the tests of 6.1 pass
+- [ ] 6.3 Describe `get` with a buffer and the doubled escape in `README.md`; verify that the examples compile and run as written
 
 ## 7. Message IDs
 
@@ -48,7 +46,7 @@ In every Red task, run the new tests and confirm that they fail for the expected
 
 - [ ] 8.1 Add the frame of `design.md` to `tests/compile_check.cpp` and to a parser test with every split of the frame; verify that each prefix returns `frame_not_ready` and the last call delivers the values
 - [ ] 8.2 Compare every scenario in `specs/` with the tests, and verify that each one has a test or a static assertion
-- [ ] 8.3 Verify that the new tests fail when the rule they protect is broken in a temporary copy of the library: the doubled escape, the reset of the quote, the quote of an inner enclosure, the place of the zeros after a sign, and the uniqueness of message IDs
+- [ ] 8.3 Verify that the new tests fail when the rule they protect is broken in a temporary copy of the library: the doubled escape, the escapes in a text, the quote of a text in an inner container, the reset of the quote, the place of the zeros after a sign, and the uniqueness of message IDs
 - [ ] 8.4 Run the full verification harness from `AGENTS.md`: a build with zero warnings, all tests including `compile_fail`, and the strict spec gate
 
 ## Workflow follow-up

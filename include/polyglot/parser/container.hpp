@@ -19,6 +19,7 @@
 #include <polyglot/schema/traits/wire_size.hpp>
 
 #include "region.hpp"
+#include "element.hpp"
 #include "quote.hpp"
 
 
@@ -82,26 +83,27 @@ namespace polyglot::detail
       rest = rest.first(SplitPolicy::size);
     }
 
-    auto enclosed = find_enclosure(rest, policy);
-    if (!enclosed)
-      return std::unexpected(enclosed.error());
-
-    const auto [open, close, size] = *enclosed;
-
-    if (size == 0)
+    const auto* quote = find_quote(rest, policy);
+    if (!quote)
       return parse_position(rest, policy.split_policy, element);
 
+    auto size = find_enclosure(rest, *quote);
+    if (!size)
+      return size;
+
     // A closing marker must end a fixed slot, and meet a separator or the end of delimited content.
-    if (fixed && size != rest.size())
+    if (fixed && *size != rest.size())
       return std::unexpected(err::id::field_invalid_size);
 
     if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
-      if (size != rest.size() && !matches(rest, size, SplitPolicy::sequence))
+      if (*size != rest.size() && !matches(rest, *size, SplitPolicy::sequence))
         return std::unexpected(err::id::field_invalid_separator);
 
-    auto parsed = parse_whole(rest.subspan(open, size - open - close), element);
+    auto parsed = parse_whole(rest.subspan(quote->open.size(), *size - quote->open.size() - quote->close.size()), element);
     if (!parsed)
       return parsed;
+
+    set_quote(element, *quote);
 
     return size;
   }

@@ -57,79 +57,6 @@ An ASCII codec SHALL return `codec_value_out_of_range` whenever its output canno
 - **WHEN** `42` is decoded
 - **THEN** the value is 42
 
-### Requirement: Escaped text
-`codec::ascii::escaped_text` SHALL follow the rules of `text`, but expose the text without the escapes of the quote that it is given. `Escape + Escape` reads as the escape and `Escape + Marker` as the marker, from left to right; any other byte stands for itself. Encoding writes an escape before every marker and every escape. Without a quote, the text is taken as it is.
-
-#### Scenario: Escaped marker and escape
-- **GIVEN** the marker `"` and the escape `\`
-- **WHEN** the text `C:\"x"\` is encoded and the result is decoded
-- **THEN** the bytes are `C:\\\"x\"\\`, and the decoded text is `C:\"x"\`
-
-#### Scenario: Escape equal to the marker
-- **GIVEN** a quote whose marker and escape are both `"`
-- **WHEN** the text `a"b` is encoded and the result is decoded
-- **THEN** the bytes are `a""b`, and the decoded text is `a"b`
-
-#### Scenario: Escape before another character
-- **GIVEN** the marker `"` and the escape `\`
-- **WHEN** `a\n` is decoded, where `\` and `n` are two characters
-- **THEN** the text holds both of them
-
-#### Scenario: Multi-byte marker
-- **GIVEN** the marker `##` and the escape `\`
-- **WHEN** the text `a##b#c` is encoded
-- **THEN** the bytes are `a\##b#c`
-
-#### Scenario: Marker without an escape
-- **GIVEN** a quote with the marker `"` and an empty escape
-- **WHEN** the text `a"b` is encoded
-- **THEN** encoding returns `codec_invalid_character`
-
-#### Scenario: No quote
-- **WHEN** the text `a\\"b` is encoded and decoded without a quote
-- **THEN** it is unchanged in both directions
-
-### Requirement: Quote of an escaped text
-The parser SHALL give `escaped_text` the quote of the innermost enclosure around its field, whether the field itself or a container around it is enclosed. Outside every enclosure it has no quote.
-
-#### Scenario: Quote taken from the wire
-- **GIVEN** a comma-delimited list of `escaped_text` with the markers `"` and `'` and the escape `\` for both
-- **WHEN** the content is `'it\'s',"it's"`
-- **THEN** both elements hold `it's`
-
-#### Scenario: List inside an enclosure
-- **GIVEN** a quoted comma-delimited row that holds a comma-delimited list of `escaped_text`
-- **WHEN** the list is received as `"a\"b,c"`
-- **THEN** its elements are `a"b` and `c`
-
-#### Scenario: Plain element after an enclosed one
-- **GIVEN** a field that was enclosed in the previous frame
-- **WHEN** the next frame carries it as `a\\b` without an enclosure
-- **THEN** the text is `a\\b`
-
-### Requirement: Reading an escaped text
-The value of `escaped_text` SHALL be a view of the received bytes that needs no other memory: it is read character by character and compared with a text. `copy_to(output)` copies the text without its escapes to memory of the application and returns a `std::string_view` of the copy, or `codec_value_out_of_range` if the text does not fit. A plain text converts to such a view.
-
-#### Scenario: Comparison without a copy
-- **GIVEN** the marker `"` and the escape `\`
-- **WHEN** `my \"home\"` is decoded
-- **THEN** the value refers to the input, equals `my "home"`, and yields these nine characters one by one
-
-#### Scenario: Copy of the text
-- **GIVEN** the same quote
-- **WHEN** the value of `a\"b` is copied into three bytes
-- **THEN** the copy is `a"b`, because the escape takes no room
-
-#### Scenario: Output that cannot hold the text
-- **GIVEN** the same quote
-- **WHEN** the value of `a\"b` is copied into two bytes
-- **THEN** copying returns `codec_value_out_of_range`
-
-#### Scenario: Received text under another quote
-- **GIVEN** the markers `"` and `'`, both with the escape `\`
-- **WHEN** the value of `it\'s "x"`, received between `'`, is encoded for `"`
-- **THEN** the bytes are `it's \"x\"`
-
 ## MODIFIED Requirements
 
 ### Requirement: Codec contract
@@ -183,7 +110,7 @@ A codec for sizes SHALL be allowed to declare `max_value(size)`, the largest val
 - **THEN** it is 15
 
 ### Requirement: ASCII text
-`codec::ascii::text` SHALL expose a `std::string_view` into the input. It accepts 7-bit characters followed by optional `0x00` padding. The text MAY be empty, with or without padding. Encoding writes only the characters.
+`codec::ascii::text` SHALL expose a view into the input. It accepts 7-bit characters followed by optional `0x00` padding. The text MAY be empty, with or without padding. Encoding writes only the characters. The codec neither adds nor removes the markers and escapes of an enclosure.
 
 #### Scenario: Padded text
 - **WHEN** `4F 4B 00 00` is decoded
@@ -208,7 +135,7 @@ A codec for sizes SHALL be allowed to declare `max_value(size)`, the largest val
 
 #### Scenario: Text longer than the field
 - **WHEN** four characters are encoded into three bytes
-- **THEN** encoding returns `codec_value_out_of_range` and leaves the output unchanged
+- **THEN** encoding returns `codec_value_out_of_range`
 
 ### Requirement: ASCII decimal integers
 `codec::ascii::decimal<T, Width>` SHALL write the digits after an optional minus sign. Decoding accepts `0x00` only after the digits.

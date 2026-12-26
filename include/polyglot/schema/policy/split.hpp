@@ -65,6 +65,14 @@ namespace polyglot::split
     }
   }
 
+  // The sequences of a quote without its type.
+  struct active_quote
+  {
+    std::span<const std::uint8_t> open;
+    std::span<const std::uint8_t> close;
+    std::span<const std::uint8_t> escape;
+  };
+
   // Open starts an enclosure and Close ends it. Escape makes the Close or Escape after it content; without one, nothing does.
   template<typename Open, typename Close, typename Escape = sequence<>>
     requires detail::is_sequence<Open> && detail::is_sequence<Close> && detail::is_sequence<Escape>
@@ -76,6 +84,8 @@ namespace polyglot::split
     static constexpr storage_type<Open::value.size()>   open   = Open::value;
     static constexpr storage_type<Close::value.size()>  close  = Close::value;
     static constexpr storage_type<Escape::value.size()> escape = Escape::value;
+
+    static constexpr active_quote active{open, close, escape};
 
     static_assert(!Open::value.empty(),                                 "quote: opening marker must not be empty");
     static_assert(!Close::value.empty(),                                "quote: closing marker must not be empty");

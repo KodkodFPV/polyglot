@@ -6,10 +6,12 @@
 #include <concepts>
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <span>
 #include <optional>
 
 #include <polyglot/schema/policy/size.hpp>
+#include <polyglot/schema/policy/split.hpp>
 
 #include <polyglot/schema/traits/size_policy.hpp>
 
@@ -47,6 +49,11 @@ namespace polyglot
     }();
   }
 
+  namespace detail
+  {
+    struct no_quote {};
+  }
+
   template<typename Element, concepts::size_policy Policy, concepts::codec_value<Element> Codec>
     requires concepts::codec_fits<Codec, Policy>
   struct value : size_policy<Policy>
@@ -55,8 +62,18 @@ namespace polyglot
 
     Codec                  codec{};
     std::optional<Element> value;
+
+    // Only a text has it: the quote whose escapes its bytes still hold, or null.
+    [[no_unique_address]] std::conditional_t<std::same_as<Element, std::string_view>, const split::active_quote*, detail::no_quote> quote{};
   };
   // ===================
+
+  namespace concepts
+  {
+    // A value, or a field with one, that its codec reads as text.
+    template<typename T>
+    concept is_text = requires(const T& element) { []<typename Policy, typename Codec>(const value<std::string_view, Policy, Codec>&) {}(element); };
+  }
 
   // Enumeration field
   namespace detail

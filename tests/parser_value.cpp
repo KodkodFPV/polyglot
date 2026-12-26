@@ -170,7 +170,7 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
   CHECK(calls == 0);
 }
 
-TEST_CASE("parser exposes ASCII text values without copying")
+TEST_CASE("parser copies an ASCII text to the buffer of the application")
 {
   using text = polyglot::codec::ascii::text;
   static_assert(std::is_same_v<text::value_type, std::string_view>);
@@ -181,10 +181,14 @@ TEST_CASE("parser exposes ASCII text values without copying")
   polyglot::parser parser{frame{{}}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
-    static_assert(std::is_same_v<decltype(data.get<9>().value()), const std::string_view&>);
-    CHECK(data.get<9>().value().compare("OK") == 0);
-    CHECK(data.get<9>().value().data() == reinterpret_cast<const char*>(valid.data()));
-    REQUIRE(data.get<9>().has_value());
+
+    // The padding takes no room.
+    std::array<char, 2> buffer{};
+    const auto value = data.get<9>(buffer);
+    REQUIRE(value.has_value());
+    CHECK(value->compare("OK") == 0);
+    CHECK(value->data() == buffer.data());
+    CHECK(data.get<9>(std::span{buffer}.first(1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
   }};
 
   CHECK(parser.process(valid) == valid.size());

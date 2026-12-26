@@ -4,32 +4,32 @@
 
 See `proposal.md` for the motivation and `specs/` for the rules. Three facts about the current code shape the approach:
 
-- A codec object is a member of its element, so the parser can prepare it before `decode` runs.
-- `find_enclosure` knows which quote is open, but the codec runs later and possibly deeper, for example in a list inside the enclosure.
+- A codec sees only value bytes, so it cannot know which quote encloses them.
 - `process()` clears an element at every depth before parsing it.
+- An escape stands in the middle of a text, so a text without escapes is not a contiguous part of the input.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- No memory beyond the values that elements store now.
+- No text buffers in the library.
 - One output contract for every codec, whichever size policy its field has.
 - No new parameter in the `parse_content` overloads.
-- A schema without `escaped_text` compiles to the same parsing steps as now.
+- A schema without `text` compiles to the same parsing steps as now.
 
 **Non-Goals:**
 
 - Deciding the interface or the storage of the writer.
-- Undoing the escapes of outer enclosures: only the innermost one applies.
+- Undoing several enclosures around one text: only the innermost one applies.
 
 ## Example
 
 ```cpp
 enum class message { login, status };
 
-using quote = split::quote<split::sequence<'"'>, split::sequence<'\\'>>;
-using escaped = codec::ascii::escaped_text;
-using name = field<id::name, value<escaped::value_type, size::to_region_end, escaped>>;
+using quote = split::quote<split::sequence<'"'>, split::sequence<'"'>, split::sequence<'\\'>>;
+using text = codec::ascii::text;
+using name = field<id::name, value<std::string_view, size::to_region_end, text>>;
 using code = field<id::code, value<std::uint16_t, size::to_region_end, codec::ascii::decimal<std::uint16_t, 4>>>;
 
 using login = content<message::login, match::equals<id::key, key::login>, field<id::row, tuple<size::to_region_end, split::quoted<split::delimited<','>, quote>, name, code>>>;
@@ -37,6 +37,13 @@ using login = content<message::login, match::equals<id::key, key::login>, field<
 
 ```text
 "my \"home\"",0042   -->   name = my "home",  code = 42,  data.id = message::login
+```
+
+```cpp
+const auto row = data.get<id::row>();
+
+row.get<id::name>(buffer); // my "home"
+row.get<id::code>();       // 42
 ```
 
 ## Decisions
@@ -66,61 +73,33 @@ The binary codecs still take their width from the output, because a schema may a
 
 It parses the digits as an unsigned magnitude and applies the sign afterwards. This removes the 19-byte copy and with it the limit on leading zeros.
 
-### The value of `escaped_text` is a view
+### `get` removes the escapes into a buffer of the application
 
 ```cpp
-class escaped_view
-{
-public:
-  constexpr escaped_view(std::string_view text);   // A plain text: nothing to unescape.
-
-  constexpr iterator begin() const;
-  constexpr iterator end() const;
-
-  constexpr std::expected<std::string_view, err::id> copy_to(std::span<char> output) const;
-
-private:
-  std::string_view           m_text;            // The received bytes, escapes included.
-  const codec::active_quote* m_quote = nullptr; // The quote whose escapes they contain.
-};
+template<auto Id>
+std::expected<std::string_view, err::id> get(std::span<char> output) const;
 ```
 
-The iterator skips the escapes, and comparison, `copy_to`, and `encode` all read the text through it. A received text can therefore be encoded for any quote, and a plain text needs no other type.
+The parser gives every codec the interior of an enclosure, so codecs know nothing about quotes. What is left in a text are its escapes, and `get` removes them while it copies the text. `get` without a buffer does not compile for a text, so an application cannot read the escapes by mistake.
 
-Three alternatives were rejected. A buffer in the codec takes memory for the longest text in every list element. Unescaping inside the input breaks the checksum and the reparsing after `frame_not_ready`. A `std::string_view` that keeps the escapes leaves the work to every application.
+The interior does not show which quote enclosed it, and `a\\b` means different texts with and without one. A `value` of type `std::string_view` therefore keeps a pointer to its quote, or null. Every `split::quote` has one static description, so the pointer is always valid.
 
-### The codec keeps the active quote
+After the interior of an enclosure is parsed, `set_quote()` visits the element and its descendants, like `clear()`, and gives the quote to every text without one. Inner enclosures are parsed first, so they win. `clear()` removes the quote of an earlier frame.
 
-```cpp
-namespace polyglot::codec
-{
-  struct active_quote
-  {
-    std::span<const std::uint8_t> marker;
-    std::span<const std::uint8_t> escape;
-  };
-}
+The rule is the same for every text, also outside enclosures. Otherwise the views would have to know at compile time whether any container around them has a `quoted` split.
 
-struct escaped_text
-{
-  using value_type = escaped_view;
+`get` and `find_enclosure` share `escaped_width()`, so both agree on where an escape belongs.
 
-  const active_quote* quote = nullptr;
-};
-```
+Other solutions were rejected:
 
-Every `split::quote` provides one static `active_quote`, so a pointer to it is always valid.
+- A value that keeps its markers needs no stored number, but the application sees them, and codecs need a flag that says who keeps them.
+- The number of the quote in the container takes one byte for each position, but every view must then hand the quote to the views inside it.
+- A view type that skips the escapes is one more text type for the application to learn.
+- A buffer in the codec takes memory for the longest text in every list element.
+- Unescaping inside the input breaks the checksum and the reparsing after `frame_not_ready`.
+- A separate codec for enclosed text compiles in the wrong place without a warning.
 
-`detail::set_quote(element, quote)` visits an element and its descendants, like `clear`, and assigns the quote to every codec that has a `quote` member. The parser calls it in two places:
-
-1. For each frame or message field before it is parsed, with a null pointer. This removes the quote of an earlier frame.
-2. In the `quoted` overload of `parse_position`, after an enclosure is found and before its interior is parsed.
-
-Parsing goes from the outside in, so an inner enclosure replaces the quote of an outer one. `clear` cannot do the first step, because it runs again at every depth and would erase the quote.
-
-Two alternatives were rejected. A quote in the type of the codec repeats the schema and fails when a container accepts several quotes. A quote parameter of `parse_content` would be ignored by almost every overload.
-
-The visit is compiled only for elements that contain such a codec. A custom codec can use the same member.
+The writer will work the same way from the other side: the codec writes plain characters, and the container adds markers and escapes.
 
 ### A quote names its closing marker
 
@@ -133,7 +112,7 @@ Formats such as `[a,b]` cannot be described with one marker. `Close` has no defa
 
 ### The doubled escape is one more branch in `find_enclosure`
 
-`Escape + Escape` is tested before `Escape + Marker`, and `escaped_text` decodes in the same order, so both agree on where an escape belongs. If the escape equals the marker, both tests mean the same bytes and nothing changes.
+`Escape + Escape` is tested before `Escape + Close`. If the escape equals the marker, both tests mean the same bytes and nothing changes.
 
 ### `content` starts with its ID
 
@@ -153,10 +132,10 @@ Nothing includes it, and codecs cover what its stream would do. The minimum CMak
 
 ## Risks / Trade-offs
 
-- **Memory:** an `escaped_text` element stores two pointers more than a `text` element: one in the codec and one in the view.
-- **The value is not a `std::string_view`** → `copy_to` gives one where contiguous text is needed, and `text` remains for fields without escapes.
-- **Repeated work:** every pass over the view tests for escapes again. A text that is read often should be copied once.
-- **Time:** an enclosure around a list visits all `MaxNum` elements to set the quote. The parser already clears them all in the same way.
+- **A copy of every text**, also of one without escapes → the application chooses the size of the buffer, and the copy stays valid after the callback. `bytes` gives the raw bytes without a copy.
+- **Memory:** every text stores one pointer.
+- **Time:** an enclosure around a container visits its elements once more to set the quote.
+- **Nested enclosures:** in `"'a\"b',c"` the inner quote applies to the first element, and the escape of the outer one stays.
 - **`data.id` in a constant expression** may need `std::remove_cvref_t<decltype(data)>::id` on compilers that do not accept a member read through a reference.
-- **Partial markers:** a text that ends with the first bytes of a multi-byte marker, such as `a#` before `##`, closes its enclosure early. The codec does not see the closing marker → the writer must check this.
+- **Partial markers:** a text that ends with the first bytes of a multi-byte marker, such as `a#` before `##`, closes its enclosure early. The writer must check this.
 - **Concurrency:** unchanged. A parser serves one caller at a time.

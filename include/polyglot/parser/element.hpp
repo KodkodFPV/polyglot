@@ -171,7 +171,12 @@ namespace polyglot::detail
   constexpr void clear(Element& element)
   {
     if constexpr (requires { element.value; })
+    {
       element.value.reset();
+
+      if constexpr (concepts::is_text<Element>)
+        element.quote = nullptr;
+    }
     else if constexpr (requires { element.count; })
     {
       element.count = 0;
@@ -181,5 +186,23 @@ namespace polyglot::detail
     }
     else if constexpr (requires { element.elements; })
       std::apply([](auto&... fields) { (clear(fields), ...); }, element.elements);
+  }
+
+  // Gives the quote to every text of a parsed element. A text inside an inner enclosure already has its own.
+  template<typename Element>
+  constexpr void set_quote(Element& element, const split::active_quote& quote)
+  {
+    if constexpr (concepts::is_text<Element>)
+    {
+      if (!element.quote)
+        element.quote = &quote;
+    }
+    else if constexpr (requires { element.count; })
+    {
+      for (auto& child : std::span{element.elements}.first(element.count))
+        set_quote(child, quote);
+    }
+    else if constexpr (requires { element.elements; })
+      std::apply([&](auto&... fields) { (set_quote(fields, quote), ...); }, element.elements);
   }
 }

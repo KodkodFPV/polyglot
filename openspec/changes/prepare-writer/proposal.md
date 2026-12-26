@@ -8,11 +8,11 @@ A writer cannot be built on the current contracts. `encode` does not say how man
 
 - **BREAKING**: `encode` returns `std::expected<std::size_t, err::id>` and writes only the value. The writer will fill the rest of a fixed field with zeros.
 - Codecs with a natural width declare `encoded_size`.
-- `Width`, a parameter of the ASCII number codecs, sets how many bytes a number takes at least, filled with `0` after the sign and prefix. **BREAKING**: it replaces `ZeroPadding`.
+- `Width`, a parameter of the ASCII number codecs, sets the minimum size of a number, filled with `0`. **BREAKING**: it replaces `ZeroPadding`.
 - Every codec reports a value that does not fit as `codec_value_out_of_range`.
 - `hexadecimal` accepts zero bytes after the digits, and `text` accepts an empty value.
 - **BREAKING**: `quote<Open, Close, Escape>` has separate markers, as in `[a,b]`, and a doubled escape is one escape character.
-- A new codec `escaped_text` reads and writes text without its escapes. Its value is a view of the input, so nothing is copied.
+- **BREAKING**: a `text` is read with `get<Id>(buffer)`, which removes its escapes.
 - **BREAKING**: every `content` starts with an ID, which never appears on the wire. The callback reads it as `data.id`.
 - The unused `elib` dependency is removed.
 
@@ -30,10 +30,10 @@ None.
 
 ### Modified Capabilities
 
-- `value-codecs`: the `encode` contract, widths, and `escaped_text`.
+- `value-codecs`: the `encode` contract, widths, and empty text.
 - `container-splitting`: closing markers and the doubled escape.
 - `schema-model`: message IDs.
-- `frame-data-access`: the message ID.
+- `frame-data-access`: the message ID and text without escapes.
 
 ## Impact
 

@@ -2,6 +2,7 @@
 
 #include <polyglot/parser.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
+#include <polyglot/codec/ascii_text.hpp>
 
 #include "ascii.hpp"
 #include "checksum.hpp"
@@ -433,5 +434,25 @@ TEST_CASE("parser reads an open-ended header field before a message")
   }};
 
   CHECK(parser.process(input_type<5>{2, 0x41, 0x42, 1, 9}) == 5);
+  CHECK(calls == 1);
+}
+
+TEST_CASE("parser reads a text of the frame and of its message through one scope")
+{
+  using text = polyglot::value<std::string_view, size::fixed<2>, polyglot::codec::ascii::text>;
+  using message = content<match::equals<header::command, 1>, field<1, text>, field<2, number>>;
+  using frame = polyglot::frame<command, field<header::name, text>, contents<message>>;
+
+  std::size_t calls = 0;
+  polyglot::parser parser{frame{{}, {}, {}}, [&](const frame_data<frame, message>& data)
+  {
+    ++calls;
+
+    std::array<char, 2> buffer{};
+    CHECK(data.get<header::name>(buffer).value().compare("ab") == 0);
+    CHECK(data.get<1>(buffer).value().compare("cd") == 0);
+    CHECK(data.get<2>() == 7);
+  }};
+  CHECK(parser.process(ascii_bytes("\x01" "abcd\x07")) == 6);
   CHECK(calls == 1);
 }
