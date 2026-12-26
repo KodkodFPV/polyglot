@@ -88,6 +88,22 @@ static_assert(traits::message_boundary<0, message, endless_message>.end_field ==
 static_assert(traits::fits<polyglot::bytes<size::dynamic<1, u8>>>(256) && !traits::fits<polyglot::bytes<size::dynamic<1, u8>>>(257));
 static_assert(traits::content_width<size::dynamic<1, u8>>(4) == 3 && traits::content_width<size::terminated<'\r', '\n'>>(4) == 2);
 
+// Markers take a part of a known width. It is unknown whether a quotable element has them.
+using quote = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
+using number = polyglot::value<std::uint8_t, size::quoted<quote>, u8>;
+using optional_number = polyglot::value<std::uint8_t, size::quotable<quote>, u8>;
+static_assert(traits::fits<number>(4) && !traits::fits<number>(1) && !traits::fits<number>(3));
+static_assert(traits::fits<optional_number>(4) && traits::fits<optional_number>(1) && !traits::fits<optional_number>(3));
+static_assert(traits::content_width<size::quoted<quote>>(5) == 2 && traits::content_width<size::quotable<quote>>(5) == traits::unbounded);
+static_assert(traits::measure_element<polyglot::split::implicit, number>().minimum == 4 && !traits::measure_element<polyglot::split::implicit, number>().exact);
+static_assert(traits::measure_element<polyglot::split::implicit, optional_number>().minimum == 1);
+
+// A quotable field takes its end like to_region_end; a quoted one finds it itself.
+using quotable_field = polyglot::field<1, polyglot::bytes<size::quotable<quote>>>;
+using quoted_field = polyglot::field<1, polyglot::bytes<size::quoted<quote>>>;
+static_assert(traits::field_boundary<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>>.end_field == 2 && traits::field_boundary<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>>.reserved == 2);
+static_assert(traits::field_boundary<0, polyglot::frame<quoted_field, pair, polyglot::stop<'!'>>>.end_field == traits::npos);
+
 TEST_CASE("schema traits")
 {
   frame_type frame{{}, {}, {}, {}, {}, {}, {}, {}};

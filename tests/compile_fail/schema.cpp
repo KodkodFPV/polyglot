@@ -16,6 +16,8 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 using byte = polyglot::field<1, polyglot::bytes<size::fixed<1>>>;
 using pair = polyglot::field<2, polyglot::bytes<size::fixed<2>>>;
 using rest = polyglot::field<1, polyglot::bytes<size::to_region_end>>;
+using quote = size::quote<size::sequence<'"'>, size::sequence<'"'>>;
+using quotable = polyglot::field<1, polyglot::bytes<size::quotable<quote>>>;
 using prefixed = polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>;
 
 namespace match = polyglot::match;
@@ -82,6 +84,10 @@ using invalid = frame<polyglot::checksum<std::uint8_t, 1, 0, 1, u8, checksum>, b
 // Root to_region_end boundaries
 #elif defined(POLYGLOT_CASE_TO_REGION_END_UNBOUNDED)
 using invalid = frame<rest>;
+#elif defined(POLYGLOT_CASE_QUOTABLE_UNBOUNDED)
+using invalid = frame<quotable>;
+#elif defined(POLYGLOT_CASE_QUOTABLE_QUOTED_SUFFIX)
+using invalid = frame<quotable, polyglot::field<2, polyglot::bytes<size::quoted<quote>>>, polyglot::stop<'!'>>;
 #elif defined(POLYGLOT_CASE_TO_REGION_END_MULTIPLE)
 using invalid = frame<rest, polyglot::field<2, polyglot::value<std::uint8_t, size::to_region_end, u8>>, polyglot::stop<'!'>>;
 #elif defined(POLYGLOT_CASE_TO_REGION_END_VARIABLE_SUFFIX)

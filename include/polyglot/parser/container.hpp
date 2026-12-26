@@ -83,11 +83,12 @@ namespace polyglot::detail
       rest = rest.first(SplitPolicy::size);
     }
 
-    const auto* quote = find_quote(rest, policy);
+    // The content is complete, so the quote is known.
+    const auto* quote = *find_quote(complete_region(rest), size::quoted<Quotes...>::quotes);
     if (!quote)
       return parse_position(rest, policy.split_policy, element);
 
-    auto size = find_enclosure(rest, *quote);
+    auto size = find_enclosure(complete_region(rest), *quote);
     if (!size)
       return size;
 

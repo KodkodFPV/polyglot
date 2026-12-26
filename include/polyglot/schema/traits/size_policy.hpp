@@ -31,6 +31,22 @@ namespace polyglot::traits
   template<>
   inline constexpr bool is_size_policy_to_region_end<size::to_region_end> = true;
 
+  template<typename SizePolicy>
+  inline constexpr bool is_size_policy_quoted = false;
+
+  template<typename... Quotes>
+  inline constexpr bool is_size_policy_quoted<size::quoted<Quotes...>> = true;
+
+  template<typename SizePolicy>
+  inline constexpr bool is_size_policy_quotable = false;
+
+  template<typename... Quotes>
+  inline constexpr bool is_size_policy_quotable<size::quotable<Quotes...>> = true;
+
+  // Does the end of the element depend on its surroundings?
+  template<typename SizePolicy>
+  inline constexpr bool is_size_policy_open_ended = is_size_policy_to_region_end<SizePolicy> || is_size_policy_quotable<SizePolicy>;
+
   // Not a part of is_size_policy: only an enumeration has the cases that this policy needs.
   template<typename SizePolicy>
   inline constexpr bool is_size_policy_matched = false;
@@ -42,5 +58,6 @@ namespace polyglot::traits
   inline constexpr bool is_size_policy = is_size_policy_fixed<T>      ||
                                          is_size_policy_dynamic<T>    ||
                                          is_size_policy_terminated<T> ||
-                                         is_size_policy_to_region_end<T>;
+                                         is_size_policy_quoted<T>     ||
+                                         is_size_policy_open_ended<T>;
 }

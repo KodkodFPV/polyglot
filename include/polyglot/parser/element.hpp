@@ -19,6 +19,7 @@
 #include <polyglot/schema/traits/size_policy.hpp>
 
 #include "region.hpp"
+#include "quote.hpp"
 
 
 namespace polyglot::detail
@@ -28,8 +29,9 @@ namespace polyglot::detail
   {
     using byte_view = std::span<const std::uint8_t>;
 
-    byte_view   bytes{};
-    std::size_t consumed = 0;
+    byte_view                 bytes{};
+    std::size_t               consumed = 0;
+    const size::active_quote* quote    = nullptr; // The quote of the enclosure around the bytes, or null.
   };
 
   using extent_result = std::expected<extent, err::id>;
@@ -91,6 +93,42 @@ namespace polyglot::detail
       return std::unexpected(bytes.error());
 
     return extent{*bytes, region.end};
+  }
+
+  // The enclosure that the quote opens at the start of the region.
+  inline extent_result enclosed_extent(region region, const size::active_quote& quote)
+  {
+    auto size = find_enclosure(region, quote);
+    if (!size)
+      return std::unexpected(size.error());
+
+    return extent{region.available.first(*size - quote.close.size()).subspan(quote.open.size()), *size, &quote};
+  }
+
+  template<typename... Quotes>
+  extent_result find_extent(region region, const size_policy<size::quoted<Quotes...>>&)
+  {
+    const auto quote = find_quote(region, size::quoted<Quotes...>::quotes);
+    if (!quote)
+      return std::unexpected(quote.error());
+
+    if (!*quote)
+      return std::unexpected(err::id::field_invalid_quote);
+
+    return enclosed_extent(region, **quote);
+  }
+
+  template<typename... Quotes>
+  extent_result find_extent(region region, const size_policy<size::quotable<Quotes...>>&)
+  {
+    const auto quote = find_quote(region, size::quotable<Quotes...>::quotes);
+    if (!quote)
+      return std::unexpected(quote.error());
+
+    if (!*quote)
+      return find_extent(region, size_policy<size::to_region_end>{});
+
+    return enclosed_extent(region, **quote);
   }
 
   template<typename T, typename... Cases>
@@ -190,7 +228,7 @@ namespace polyglot::detail
 
   // Gives the quote to every text of a parsed element. A text inside an inner enclosure already has its own.
   template<typename Element>
-  constexpr void set_quote(Element& element, const split::active_quote& quote)
+  constexpr void set_quote(Element& element, const size::active_quote& quote)
   {
     if constexpr (concepts::is_text<Element>)
     {

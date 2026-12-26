@@ -25,7 +25,7 @@ See `proposal.md` for the motivation and `specs/` for the rules. The work on tex
 ## Examples
 
 ```cpp
-using double_quote = size::quote<sequence<'"'>, sequence<'"'>, sequence<'\\'>>;
+using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
 
 using name = field<id::name, value<std::string_view, size::quoted<double_quote>, text>>;
 using code = field<id::code, value<std::uint16_t, size::quotable<double_quote>, decimal>>;

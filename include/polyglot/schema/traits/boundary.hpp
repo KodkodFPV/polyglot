@@ -57,10 +57,10 @@ namespace polyglot::traits
       constexpr auto length_end = find_length_end<Index, Fields...>();
 
       // Other policies find their own end; a covering length only limits it.
-      if constexpr (!is_size_policy_to_region_end<Policy>)
+      if constexpr (!is_size_policy_open_ended<Policy>)
         return {length_end != npos ? length : npos, 0};
 
-      // to_region_end takes its end from the covering length, then from the marker. The fields before that end
+      // An open-ended field takes its end from the covering length, then from the marker. The fields before that end
       // must have a known size, which is never the case for an npos end.
       if (const auto following = join(within, measure_fields<split::implicit, Fields...>(Index + 1, length_end)); following.exact)
         return {length, following.minimum};

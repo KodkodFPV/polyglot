@@ -14,7 +14,7 @@ namespace split = polyglot::split;
 
 using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 using byte = polyglot::bytes<size::fixed<1>>;
-using quote = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xAA, 0x00>>;
+using quote = size::quote<size::sequence<0xAA, 0x00>, size::sequence<0xAA, 0x00>>;
 
 std::uint8_t checksum(std::span<const std::uint8_t>);
 
@@ -60,24 +60,24 @@ using invalid = polyglot::contents<polyglot::content<match::always>, polyglot::c
 
 // Split policies
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER)
-using invalid = split::quoted<split::implicit, quote, quote>;
+using invalid = size::quoted<quote, quote>;
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_ESCAPE)
-using other_escape = split::quote<split::sequence<0xAAu, '\0'>, split::sequence<0xAAu, '\0'>, split::sequence<0x7D>>;
-using invalid = split::quoted<split::fixed<8>, quote, other_escape>;
+using other_escape = size::quote<size::sequence<0xAAu, '\0'>, size::sequence<0xAAu, '\0'>, size::sequence<0x7D>>;
+using invalid = size::quotable<quote, other_escape>;
 #elif defined(POLYGLOT_CASE_QUOTE_SEPARATOR_MARKER)
 using other = split::quote<split::sequence<0xAA>, split::sequence<0xAA>>;
 using invalid = split::quoted<split::delimited<0xAAu, '\0'>, other, quote>;
 #elif defined(POLYGLOT_CASE_QUOTE_DUPLICATE_MARKER_CLOSE)
-using other_close = split::quote<split::sequence<0xAA, 0x00>, split::sequence<0xBB>>;
-using invalid = split::quoted<split::implicit, quote, other_close>;
+using other_close = size::quote<size::sequence<0xAA, 0x00>, size::sequence<0xBB>>;
+using invalid = size::quoted<quote, other_close>;
 #elif defined(POLYGLOT_CASE_QUOTE_EMPTY_OPEN)
-using invalid = split::quote<split::sequence<>, split::sequence<']'>>;
+using invalid = size::quote<size::sequence<>, size::sequence<']'>>;
 #elif defined(POLYGLOT_CASE_QUOTE_EMPTY_CLOSE)
-using invalid = split::quote<split::sequence<'['>, split::sequence<>>;
+using invalid = size::quote<size::sequence<'['>, size::sequence<>>;
 #elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_MARKER)
-using invalid = split::quote<split::sequence<'#', '#'>, split::sequence<'#', '#'>, split::sequence<'#'>>;
+using invalid = size::quote<size::sequence<'#', '#'>, size::sequence<'#', '#'>, size::sequence<'#'>>;
 #elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_PREFIX)
-using invalid = split::quote<split::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, split::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, split::sequence<0x7D, 0x7E>>;
+using invalid = size::quote<size::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, size::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, size::sequence<0x7D, 0x7E>>;
 #else
 #error Unknown local schema test
 #endif

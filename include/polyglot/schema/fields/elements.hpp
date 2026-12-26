@@ -11,7 +11,6 @@
 #include <optional>
 
 #include <polyglot/schema/policy/size.hpp>
-#include <polyglot/schema/policy/split.hpp>
 
 #include <polyglot/schema/traits/size_policy.hpp>
 
@@ -64,7 +63,7 @@ namespace polyglot
     std::optional<Element> value;
 
     // Only a text has it: the quote whose escapes its bytes still hold, or null.
-    [[no_unique_address]] std::conditional_t<std::same_as<Element, std::string_view>, const split::active_quote*, detail::no_quote> quote{};
+    [[no_unique_address]] std::conditional_t<std::same_as<Element, std::string_view>, const size::active_quote*, detail::no_quote> quote{};
   };
   // ===================
 

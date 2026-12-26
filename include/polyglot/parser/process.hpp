@@ -27,6 +27,9 @@ namespace polyglot::detail
     if (auto failed = parse_content(found->bytes, element))
       return std::unexpected(*failed);
 
+    if (found->quote)
+      set_quote(element, *found->quote);
+
     return found->consumed;
   }
 }

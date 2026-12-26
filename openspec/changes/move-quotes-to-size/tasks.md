@@ -39,10 +39,10 @@ Groups 1 to 6 are implemented and committed. They name scenarios and functions a
 
 ## 7. Quoted size
 
-- [ ] 7.1 Red: add `tests/parser_enclosure.cpp` with the scenarios of "Quoted size", "Interior of an enclosure", "Opening marker", "Closing marker", and "End of an enclosure" that use `quoted` fields, members of a message, implicit containers, and fixed slots, and with `quotable` slots; add `compile_fail` cases for "Quote declarations" and "No independent end"
-- [ ] 7.2 Green: add `size::quote`, `size::quoted`, and `size::quotable`, their `find_extent()` overloads, wire sizes, and the quote of an `extent`, and call `set_quote()` in `process()`; verify that the tests of 7.1 pass
-- [ ] 7.3 Red: add tests for "Incomplete enclosure" with `quoted` fields, with every split of a frame, for multi-byte markers and escapes, and for an escape equal to the marker
-- [ ] 7.4 Green: let the search for an enclosure wait for input that can change its result; verify that the tests of 7.3 pass
+- [x] 7.1 Red: add `tests/parser_enclosure.cpp` with the scenarios of "Quoted size", "Interior of an enclosure", "Opening marker", "Closing marker", and "End of an enclosure" that use `quoted` fields, members of a message, implicit containers, and fixed slots, and with `quotable` slots; add `compile_fail` cases for "Quote declarations" and "No independent end"
+- [x] 7.2 Green: add `size::quote`, `size::quoted`, and `size::quotable`, their `find_extent()` overloads, wire sizes, and the quote of an `extent`, and call `set_quote()` in `process()`; verify that the tests of 7.1 pass
+- [x] 7.3 Red: add tests for "Incomplete enclosure" with `quoted` fields, with every split of a frame, for multi-byte markers and escapes, and for an escape equal to the marker
+- [x] 7.4 Green: let the search for an enclosure wait for input that can change its result; verify that the tests of 7.3 pass
 
 ## 8. Ends of fields and implicit containers
 

@@ -58,6 +58,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/parser_list.cpp
     tests/parser_delimited.cpp
     tests/parser_quoted.cpp
+    tests/parser_enclosure.cpp
     tests/parser_length.cpp
     tests/parser_checksum.cpp
     tests/parser_callback.cpp

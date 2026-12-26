@@ -51,17 +51,18 @@ namespace local_schema_contract
 
   // An opening marker may start with the doubled escape, because no escape is read there.
   using escaped_open = split::quote<split::sequence<'#', '#'>, split::sequence<'!'>, split::sequence<'#'>>;
-  static_assert(sizeof(split::quoted<split::implicit, escaped_open>) > 0);
+  static_assert(sizeof(size::quoted<escaped_open>) > 0);
 
   // A closing marker is only rejected when the whole doubled escape starts it.
   using escape_prefix = split::quote<split::sequence<'#', '"'>, split::sequence<'#', '"'>, split::sequence<'#'>>;
-  static_assert(sizeof(split::quoted<split::implicit, escape_prefix>) > 0);
+  static_assert(sizeof(size::quoted<escape_prefix>) > 0);
 
   static_assert(sizeof(split::quoted<split::implicit, short_type, long_type, other>) > 0);
   static_assert(sizeof(split::quoted<split::fixed<8>, short_type, long_type, other>) > 0);
   static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x01>, short_type, long_type, other>) > 0);
   static_assert(sizeof(split::quoted<split::delimited<0xAA, 0x00, 0x01>, short_type, long_type>) > 0);
   static_assert(sizeof(split::quoted<split::delimited<0x22, 0x00>, same_escape>) > 0);
+  static_assert(sizeof(size::quoted<short_type, long_type, other>) > 0 && sizeof(size::quotable<same_escape>) > 0);
 }
 
 namespace composition_examples

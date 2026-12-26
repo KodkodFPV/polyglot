@@ -52,6 +52,9 @@ foreach(case IN ITEMS to_region_end_unbounded to_region_end_multiple to_region_e
                       to_region_end_length_after to_region_end_length_outside to_region_end_length_variable_suffix)
   polyglot_compile_failure(schema ${case} "to_region_end: requires an independent end and a fixed wire suffix")
 endforeach()
+foreach(case IN ITEMS quotable_unbounded quotable_quoted_suffix)
+  polyglot_compile_failure(schema ${case} "quotable: requires an independent end and a fixed wire suffix")
+endforeach()
 polyglot_compile_failure(schema duplicate_contents "frame: at most one contents is allowed")
 foreach(case IN ITEMS contents_empty_frame matched_empty_frame matched_empty_message matched_empty_message_field)
   polyglot_compile_failure(schema ${case} "frame: must occupy at least one byte")
@@ -100,7 +103,7 @@ foreach(case IN ITEMS contents_repeated_key contents_general_first contents_alwa
   polyglot_compile_failure(schema_local ${case} "contents: a message is unreachable behind an earlier one")
 endforeach()
 foreach(case IN ITEMS quote_duplicate_marker quote_duplicate_marker_escape quote_duplicate_marker_close)
-  polyglot_compile_failure(schema_local ${case} "quoted: opening markers must be unique")
+  polyglot_compile_failure(schema_local ${case} "quote: opening markers must be unique")
 endforeach()
 polyglot_compile_failure(schema_local quote_separator_marker "quoted: separator must differ from every opening marker")
 polyglot_compile_failure(schema_local quote_empty_open "quote: opening marker must not be empty")
@@ -110,11 +113,17 @@ foreach(case IN ITEMS quote_doubled_escape_marker quote_doubled_escape_prefix)
 endforeach()
 
 # Recursive structure, rejected while traversing nested elements.
-foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_variable_suffix quoted_unbounded_base
+foreach(case IN ITEMS nested_variable_suffix nested_remainder_suffix quoted_suffix quoted_variable_suffix quoted_unbounded_base
                       unbounded_tuple unbounded_list implicit_list_remainder quoted_list_remainder)
   polyglot_compile_failure(schema_recursive ${case} "to_region_end: requires an independent end and a fixed wire suffix")
 endforeach()
-foreach(case IN ITEMS fixed_slot_child quoted_fixed_slot_child quoted_slot_too_small quoted_slot_partial_list slot_prefix_too_large
+foreach(case IN ITEMS quotable_variable_suffix quotable_list_remainder)
+  polyglot_compile_failure(schema_recursive ${case} "quotable: requires an independent end and a fixed wire suffix")
+endforeach()
+foreach(case IN ITEMS marker_separator marker_separator_prefix marker_list_terminator marker_tuple_terminator)
+  polyglot_compile_failure(schema_recursive ${case} "quote: separator or terminator must not start with an opening marker")
+endforeach()
+foreach(case IN ITEMS fixed_slot_child quoted_slot_markers quoted_slot_codec quotable_slot_codec quoted_fixed_slot_child quoted_slot_too_small quoted_slot_partial_list slot_prefix_too_large
                       slot_terminator_too_large slot_content_size slot_nested_slots slot_codec_width slot_enum_width)
   polyglot_compile_failure(schema_recursive ${case} "Split fixed: child wire size must fit a complete slot")
 endforeach()

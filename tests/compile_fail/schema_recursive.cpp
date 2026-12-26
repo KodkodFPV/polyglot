@@ -19,6 +19,12 @@ using element = tuple<size::fixed<8>, split::implicit, field<1, rest>, field<2, 
 #elif defined(POLYGLOT_CASE_NESTED_REMAINDER_SUFFIX)
 using suffix = tuple<size::to_region_end, split::implicit, field<1, byte>>;
 using element = tuple<size::fixed<8>, split::implicit, field<1, rest>, field<2, suffix>>;
+#elif defined(POLYGLOT_CASE_QUOTED_SUFFIX)
+using element = tuple<size::fixed<8>, split::implicit, field<1, rest>, field<2, bytes<size::quoted<quote>>>>;
+#elif defined(POLYGLOT_CASE_QUOTABLE_VARIABLE_SUFFIX)
+using element = tuple<size::fixed<8>, split::implicit, field<1, bytes<size::quotable<quote>>>, field<2, dynamic>>;
+#elif defined(POLYGLOT_CASE_QUOTABLE_LIST_REMAINDER)
+using element = list<bytes<size::quotable<quote>>, 1, 2, size::fixed<8>, split::implicit>;
 #elif defined(POLYGLOT_CASE_QUOTED_VARIABLE_SUFFIX)
 using element = tuple<size::fixed<8>, split::quoted<split::implicit, quote>, field<1, rest>, field<2, byte>>;
 #elif defined(POLYGLOT_CASE_QUOTED_UNBOUNDED_BASE)
@@ -34,6 +40,16 @@ using element = list<rest, 1, 2, size::fixed<8>, split::implicit>;
 #elif defined(POLYGLOT_CASE_QUOTED_LIST_REMAINDER)
 using element = list<rest, 2, 2, size::fixed<8>, split::quoted<split::implicit, quote>>;
 
+// Opening markers
+#elif defined(POLYGLOT_CASE_MARKER_SEPARATOR)
+using element = tuple<size::fixed<8>, split::delimited<0xAA, 0x00>, field<1, rest>, field<2, bytes<size::quoted<quote>>>>;
+#elif defined(POLYGLOT_CASE_MARKER_SEPARATOR_PREFIX)
+using element = list<bytes<size::quotable<quote>>, 1, 2, size::fixed<8>, split::delimited<0xAA, 0x00, 0x01>>;
+#elif defined(POLYGLOT_CASE_MARKER_LIST_TERMINATOR)
+using element = list<bytes<size::quoted<quote>>, 1, 2, size::terminated<0xAA, 0x00>, split::implicit>;
+#elif defined(POLYGLOT_CASE_MARKER_TUPLE_TERMINATOR)
+using element = tuple<size::terminated<0xAA, 0x00>, split::delimited<','>, field<1, bytes<size::quoted<quote>>>, field<2, rest>>;
+
 // Exact slot consumption
 #elif defined(POLYGLOT_CASE_FIXED_SLOT_CHILD)
 using element = tuple<size::fixed<8>, split::fixed<8>, field<1, bytes<size::fixed<3>>>>;
@@ -44,6 +60,12 @@ using element = tuple<size::fixed<2>, split::quoted<split::fixed<2>, quote>, fie
 #elif defined(POLYGLOT_CASE_QUOTED_SLOT_PARTIAL_LIST)
 using inner = list<bytes<size::fixed<2>>, 1, 4, size::to_region_end, split::fixed<2>>;
 using element = tuple<size::fixed<5>, split::quoted<split::fixed<5>, quote>, field<1, inner>>;
+#elif defined(POLYGLOT_CASE_QUOTED_SLOT_MARKERS)
+using element = tuple<size::fixed<3>, split::fixed<3>, field<1, bytes<size::quoted<quote>>>>;
+#elif defined(POLYGLOT_CASE_QUOTED_SLOT_CODEC)
+using element = tuple<size::fixed<1>, split::fixed<1>, field<1, value<std::uint8_t, size::quoted<quote>, u8>>>;
+#elif defined(POLYGLOT_CASE_QUOTABLE_SLOT_CODEC)
+using element = tuple<size::fixed<6>, split::fixed<6>, field<1, value<std::uint8_t, size::quotable<quote>, u8>>>;
 #elif defined(POLYGLOT_CASE_SLOT_PREFIX_TOO_LARGE)
 using element = list<bytes<size::dynamic<2, codec::bin::integer_le<std::uint16_t>>>, 1, 1, size::fixed<1>, split::fixed<1>>;
 #elif defined(POLYGLOT_CASE_SLOT_TERMINATOR_TOO_LARGE)

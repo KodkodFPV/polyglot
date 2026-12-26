@@ -15,6 +15,7 @@
 #include <polyglot/schema/frame.hpp>
 
 #include <polyglot/schema/policy/match.hpp>
+#include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
 #include <polyglot/schema/traits/identity.hpp>
@@ -71,6 +72,29 @@ namespace polyglot::check
       else
         return scans<Sequences...>{};
     }
+
+    // An opening marker is tested first, so it hides a sequence that starts with it where the element starts.
+    template<typename Element>
+    consteval bool opens_with(const auto& sequence)
+    {
+      using policy_type = typename Element::size_policy_type;
+
+      if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
+        return std::ranges::any_of(policy_type::quotes, [&](const size::active_quote& quote) { return std::ranges::mismatch(quote.open, sequence).in1 == quote.open.end(); });
+      else
+        return false;
+    }
+
+    // The sequences that the container itself tests for where one of its elements starts.
+    template<typename Element, typename Policy, typename Split, bool TestsEnd, bool Separates>
+    consteval void check_opening_markers()
+    {
+      if constexpr (Separates && traits::is_split_policy_delimited<Split>)
+        static_assert(!opens_with<Element>(Split::sequence), "quote: separator or terminator must not start with an opening marker");
+
+      if constexpr (TestsEnd && traits::is_size_policy_terminated<Policy>)
+        static_assert(!opens_with<Element>(Policy::terminator_sequence), "quote: separator or terminator must not start with an opening marker");
+    }
     // =================
 
     // Traversal section
@@ -83,6 +107,9 @@ namespace polyglot::check
     {
       if constexpr (traits::is_split_policy_fixed<traits::unquoted_split_policy_t<Split>>)
         static_assert((traits::fits_fixed_slot<Fields>(std::type_identity<Split>{}) && ...), "Split fixed: child wire size must fit a complete slot");
+
+      // Without a separator, a tuple tests for its end only after its last member.
+      (check_opening_markers<Fields, Policy, Split, traits::is_split_policy_delimited<Split>, (sizeof...(Fields) > 1)>(), ...);
 
       []<std::size_t... I>(std::index_sequence<I...>)
       {
@@ -97,6 +124,8 @@ namespace polyglot::check
 
       if constexpr (traits::is_split_policy_fixed<base_type>)
         static_assert(traits::fits_fixed_slot<Element>(std::type_identity<Split>{}), "Split fixed: child wire size must fit a complete slot");
+
+      check_opening_markers<Element, Policy, Split, true, (Max > 1)>();
 
       // Without slots, only a sole element can take the whole content.
       constexpr bool end = !traits::is_split_policy_implicit<base_type> || Max == 1;
@@ -125,6 +154,7 @@ namespace polyglot::check
 
       // Size policy
       static_assert(IndependentEnd || !traits::is_size_policy_to_region_end<policy_type>, "to_region_end: requires an independent end and a fixed wire suffix");
+      static_assert(IndependentEnd || !traits::is_size_policy_quotable<policy_type>, "quotable: requires an independent end and a fixed wire suffix");
       static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
 
       if constexpr (traits::is_size_policy_dynamic<policy_type>)
