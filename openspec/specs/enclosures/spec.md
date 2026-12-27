@@ -113,7 +113,7 @@ A `tuple` or `list` with a `quoted` or `quotable` size SHALL have at most one en
 - **THEN** the declaration is valid
 
 ### Requirement: Opening marker
-The longest matching opening marker at the start of an element SHALL open the enclosure. It is tested before every separator and end, also directly behind a separator, but only where another element may start: not behind the last member of a tuple or in a list that already holds `MaxNum` elements. A container without a prefix or an enclosure of its own starts with the marker of its first member. A marker later in an element without an enclosure is ordinary content.
+The longest matching opening marker at the start of an element SHALL open the enclosure. It is tested before every separator and end, also directly behind a separator, but only where another element may start: not behind the last member of a tuple or in a list that already holds `MaxNum` elements. A container without a prefix or an enclosure of its own starts with the marker of its first member, or one behind an empty case. A marker later in an element without an enclosure is ordinary content.
 
 #### Scenario: Longest marker
 - **GIVEN** a comma-delimited row whose members are quotable with `#` and `##`
