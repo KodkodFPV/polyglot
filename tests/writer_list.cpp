@@ -242,3 +242,51 @@ TEST_CASE("writer returns no frame after an exception in fill")
   std::array<std::uint8_t, 16> output{};
   CHECK_THROWS_AS(writer.process(output), std::runtime_error);
 }
+
+TEST_CASE("writer returns no frame if a list function catches the exception of an element")
+{
+  using readings = polyglot::list<polyglot::value<std::uint8_t, size::fixed<1>, u8>, 0, 8, size::dynamic<1, u8>, split::implicit>;
+  using device = polyglot::tuple<size::dynamic<1, u8>, split::implicit, channel_field, polyglot::field<record_id::signal, readings>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<device, 0, 4, size::dynamic<1, u8>, split::implicit>>>;
+
+  // The element of the broken device is left without its prefixes, although the other devices are complete.
+  auto write = [](int broken)
+  {
+    return write_bytes<frame>([&](auto& data)
+    {
+      data.fill(set<1>([&](auto& devices)
+      {
+        for (int id = 1; id <= 3; ++id)
+        {
+          auto read = [&](auto& list)
+          {
+            list.append(id);
+            if (id == broken)
+              throw std::runtime_error{"no reading"};
+          };
+
+          try
+          {
+            devices.append(set<record_id::channel>(id), set<record_id::signal>(read));
+          }
+          catch (const std::runtime_error&)
+          {
+          }
+        }
+      }));
+    });
+  };
+
+  CHECK(write(0) == byte_vector{12, 3, 1, 1, 1, 3, 2, 1, 2, 3, 3, 1, 3});
+  for (int broken = 1; broken <= 3; ++broken)
+    CHECK(write(broken) == std::unexpected(polyglot::err::id::field_omitted));
+}
+
+TEST_CASE("writer reads no more of a range than it needs")
+{
+  std::size_t reads = 0;
+  auto values = std::views::iota(0, 1000) | std::views::transform([&](int i) { ++reads; return i % 10; });
+
+  CHECK(write_text<line_frame<number, 0, 4>>([&](auto& data) { data.fill(set<1>(values)); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reads == 5);
+}

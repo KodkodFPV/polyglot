@@ -88,7 +88,13 @@ void instantiate()
 #elif defined(POLYGLOT_CASE_OMITTED_MEMBER)
   write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(std::nullopt))); });
 #elif defined(POLYGLOT_CASE_OMITTED_FIELD)
+  write<pair_frame>([](auto& data) { data.fill(set<1>(std::nullopt), set<2>(1.5F)); });
+#elif defined(POLYGLOT_CASE_OPTIONAL_FIELD)
   write<pair_frame>([](auto& data) { data.fill(set<1>(std::optional<int>{1}), set<2>(1.5F)); });
+#elif defined(POLYGLOT_CASE_UNKNOWN_MESSAGE_FIELD)
+  write<messages_frame, first_message>([](auto& data) { data.fill(set<2>(1), set<3>(1)); });
+#elif defined(POLYGLOT_CASE_UNLISTED_QUOTES_OMITTED)
+  write<texts_frame>([](auto& data) { data.fill(set<1>([](auto& list) { list.template append<brackets>(std::nullopt); })); });
 #elif defined(POLYGLOT_CASE_UNNAMED_QUOTES)
   write<quoted_frame>([](auto& data) { data.fill(set<1>("a"), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_UNLISTED_QUOTES)

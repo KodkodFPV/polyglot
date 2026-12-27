@@ -110,7 +110,9 @@ Each call to `process()` runs the callback once and writes one frame at the star
 | A span   | It shows exactly the bytes of the frame, inside your output. Send them before you use this part of the output again.         |
 | An error | There is no frame, and the output holds unspecified bytes. The reason is, for example, a value or an output that is too small. |
 
-The error is `codec_value_out_of_range` for a value that does not fit its field and for an output without enough room, and `field_omitted` if the callback has not called `fill`. The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. Pass the result of `set` on directly, because it refers to its value.
+An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`. If the callback has not completed a call of `fill`, for example because it caught an exception, the error is `field_omitted`.
+
+The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
 
 ## Describe the fields
 

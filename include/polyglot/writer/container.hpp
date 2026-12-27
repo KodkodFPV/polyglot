@@ -91,7 +91,10 @@ namespace polyglot
     template<std::size_t Width, typename Quote, typename SplitPolicy, typename Element, typename First, typename... Rest>
     void write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
     {
+      using size_policy_type = typename Element::size_policy_type;
+
       static_assert(traits::is_tuple<Element> || sizeof...(Rest) == 0, "writer: only a tuple takes several arguments");
+      static_assert(std::is_void_v<Quote> || has_quote<size_policy_type, Quote>, "writer: the size policy of the element does not have these quotes");
 
       if constexpr (is_optional<std::remove_cvref_t<First>> && sizeof...(Rest) == 0)
       {
@@ -103,9 +106,6 @@ namespace polyglot
       }
       else
       {
-        using size_policy_type = typename Element::size_policy_type;
-        static_assert(std::is_void_v<Quote> || has_quote<size_policy_type, Quote>, "writer: the size policy of the element does not have these quotes");
-
         // The named quotes stand in place of the size policy.
         using policy_type = std::conditional_t<std::is_void_v<Quote>, size_policy_type, Quote>;
 
@@ -197,10 +197,14 @@ namespace polyglot
       if (m_count > List::max_num)
         return;
 
+      m_output.start_element();
+
       if (m_count > 1)
         detail::write_separator(m_output, split_policy_type{});
 
       detail::write_position<Width, Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
+
+      m_output.finish();
     }
 
     // The number of appended elements, including omitted ones.
@@ -233,7 +237,13 @@ namespace polyglot
         static_assert(std::ranges::input_range<Source>, "writer: a list takes a range, or a function that accepts its list_builder");
 
         for (auto&& element : source)
+        {
           builder.append(std::forward<decltype(element)>(element));
+
+          // One element too many is enough to know that the range does not fit.
+          if (builder.size() > MaxNum)
+            break;
+        }
       }
 
       if (builder.size() < MinNum || builder.size() > MaxNum)

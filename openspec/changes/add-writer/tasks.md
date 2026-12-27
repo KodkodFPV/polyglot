@@ -57,6 +57,14 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 - [x] 8.3 Measure code size and time of the frame from `design.md` with GCC at `-O2` and `-Os`; verify that the table in `design.md` holds the results of the final code, and tell the user about any growth
 - [x] 8.4 Run the whole Verification Harness of `AGENTS.md`; verify zero warnings, that all tests pass, that no existing test file differs except `tests/compile_check.cpp`, and that `openspec validate --all --strict --json` reports no failure
 
+## 9. After the review
+
+- [x] 9.1 Red: extend `tests/writer_list.cpp` with a list function that catches an exception of `append`, also inside an inner list and with quotes, and with a range that is longer than `MaxNum` and counts its reads; add a `compile_fail` case for quotes that the schema does not list together with `std::nullopt`; verify that all of them fail
+- [x] 9.2 Green: let `output` count the parts of a frame that are started but not finished, stop reading a range behind `MaxNum`, and test the named quotes of an omitted position as well; verify that the new tests pass
+- [x] 9.3 Complete the proofs of three scenarios: a frame with every framing field in "One schema for both directions", `std::nullopt` for a field of the frame in "Position that cannot be omitted", and a frame with a message in "Unknown field"; verify that they pass
+- [x] 9.4 Name the errors of a value, of `bytes`, and of a prefix correctly in `README.md`, and say that a result of `set` must not be stored or returned; verify against the tests of these errors
+- [x] 9.5 Run the whole Verification Harness of `AGENTS.md` again; verify zero warnings, that all tests pass, and that `openspec validate --all --strict --json` reports no failure
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill.

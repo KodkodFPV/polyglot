@@ -161,6 +161,26 @@ TEST_CASE("writer forgets the quotes of a frame that an exception has stopped")
   }) == "a\"b;\"c\"");
 }
 
+TEST_CASE("writer returns no frame with quotes that an exception has left open")
+{
+  struct unreadable
+  {
+    operator std::string_view() const { throw std::runtime_error{"no text"}; }
+  };
+
+  using texts = polyglot::list<text<size::quoted<double_quote>>, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<1, texts>, polyglot::field<2, text<size::terminated<';'>>>>;
+
+  CHECK(write_text<frame>([](auto& data)
+  {
+    data.fill(set<2>("a\"b"), set<1>([](polyglot::list_builder<texts>& list)
+    {
+      list.append<double_quote>("c");
+      CHECK_THROWS_AS(list.append<double_quote>(unreadable{}), std::runtime_error);
+    }));
+  }) == std::unexpected(polyglot::err::id::field_omitted));
+}
+
 TEST_CASE("writer puts a list into the named quotes")
 {
   using cells = polyglot::list<number, 0, 4, size::quotable<double_quote, brackets>, split::delimited<'|'>>;

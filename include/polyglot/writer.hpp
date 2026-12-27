@@ -55,7 +55,7 @@ namespace polyglot
       auto keys = detail::make_keys<Frame>(match_policy_type{});
       static_assert((!detail::gives_key<std::remove_cvref_t<Given>, decltype(keys)> && ...), "writer: the message sets this field itself");
 
-      m_output.start();
+      m_output.start_frame();
 
       offsets_type offsets{}; // Where every field starts, and where the last one ends.
       std::apply([&](auto&... key) { write_fields(offsets, given..., key...); }, keys);

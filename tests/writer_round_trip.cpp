@@ -163,7 +163,7 @@ TEST_CASE("parser reads back a written binary frame")
   using state = polyglot::enumeration<int, size::fixed<3>, polyglot::case_str<1, "ON">, polyglot::case_str<2, "OFF">>;
   using length = polyglot::length<2, 7, 2, polyglot::codec::bin::integer_be<std::uint16_t>>;
   using checksum = polyglot::checksum<std::uint8_t, 1, 1, 6, u8, checksum8>;
-  using frame = polyglot::frame<polyglot::start<0xAA, 0x55>, length, field<1, records>, field<2, payload>, field<3, text<size::fixed<6>>>, field<4, level>, field<5, state>, checksum, polyglot::stop<3>>;
+  using frame = polyglot::frame<polyglot::start<0xAA, 0x55>, length, field<1, records>, field<2, payload>, field<3, text<size::fixed<6>>>, field<4, level>, field<5, state>, checksum, polyglot::stop<3>, polyglot::delimiter<0x55, 0xAA>>;
 
   std::vector<record> given_records;
   std::vector<std::uint8_t> bytes;
