@@ -41,8 +41,8 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 6. Widths that the schema fixes
 
-- [ ] 6.1 Red: add `tests/writer_width.cpp` for "Widths fixed by the schema" and "Sole element in a slot", with a text that has an escape and must be padded, and list it in `CMakeLists.txt`; verify that it fails
-- [ ] 6.2 Green: pass the width as a template parameter, calculated with `check::member_width` and `check::content_width`, and add the second parameter of `list_builder`; verify that the new tests pass
+- [x] 6.1 Red: add `tests/writer_width.cpp` for "Widths fixed by the schema" and "Sole element in a slot", with a text that has an escape and must be padded, and list it in `CMakeLists.txt`; verify that it fails
+- [x] 6.2 Green: pass the width as a template parameter, calculated with `check::member_width` and `check::content_width`, and add the second parameter of `list_builder`; verify that the new tests pass
 
 ## 7. Messages
 

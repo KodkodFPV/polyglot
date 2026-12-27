@@ -20,7 +20,7 @@
 
 #include <polyglot/schema/policy/size.hpp>
 
-#include <polyglot/schema/traits/size_policy.hpp>
+#include <polyglot/schema/check/wire_size.hpp>
 
 #include "output.hpp"
 
@@ -121,8 +121,23 @@ namespace polyglot::detail
     }
   }
 
+  // The element that writes a content of this width. A value fills the width as if its size were fixed, if its codec can write that many bytes.
+  template<typename Element, std::size_t Width>
+  struct sized
+  {
+    using type = Element;
+  };
+
+  template<typename T, typename SizePolicy, typename Codec, std::size_t Width>
+    requires (Width != check::unbounded) && requires { typename value<T, size::fixed<Width>, Codec>; }
+  struct sized<value<T, SizePolicy, Codec>, Width>
+  {
+    using type = value<T, size::fixed<Width>, Codec>;
+  };
+
   // Each write_content() overload writes what stands between the prefix or the markers of an element.
-  template<typename Element, typename Value>
+  // Width is the exact width of this content if the schema fixes it, or unbounded.
+  template<std::size_t Width, typename Element, typename Value>
     requires (!concepts::is_divided<Element>)
   void write_content(output& result, const Element&, Value&& value)
   {
@@ -133,17 +148,16 @@ namespace polyglot::detail
     if constexpr (is_text_value<Element>)
     {
       using open_type = polyglot::value<std::string_view, size::to_region_end, typename Element::codec_type>;
-      using size_policy_type = typename Element::size_policy_type;
 
       const auto start = result.position();
       result.write([&](std::span<std::uint8_t> room) { return open_type::encode(*converted, room); });
       escape_text(result, start);
 
-      // Escapes are content, so a fixed size is filled behind them.
-      if constexpr (traits::is_size_policy_fixed<size_policy_type>)
-        result.fill(start, size_policy_type::size);
+      // Escapes are content, so a known width is filled behind them.
+      if constexpr (Width != check::unbounded)
+        result.fill(start, Width);
     }
     else
-      result.write([&](std::span<std::uint8_t> room) { return Element::encode(*converted, room); });
+      result.write([&](std::span<std::uint8_t> room) { return sized<Element, Width>::type::encode(*converted, room); });
   }
 }

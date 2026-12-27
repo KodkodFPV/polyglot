@@ -18,6 +18,8 @@
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
+#include <polyglot/schema/check/wire_size.hpp>
+
 #include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
@@ -84,7 +86,7 @@ namespace polyglot
     inline constexpr bool has_quote<size::quotable<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
 
     // Writes one position of a container. An omitted one holds no bytes, not even those of its size policy.
-    template<typename Quote, typename SplitPolicy, typename Element, typename First, typename... Rest>
+    template<std::size_t Width, typename Quote, typename SplitPolicy, typename Element, typename First, typename... Rest>
     void write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
     {
       static_assert(traits::is_tuple<Element> || sizeof...(Rest) == 0, "writer: only a tuple takes several arguments");
@@ -95,26 +97,34 @@ namespace polyglot
 
         if constexpr (!std::same_as<std::remove_cvref_t<First>, std::nullopt_t>)
           if (first)
-            write_position<Quote>(result, split_policy, element, *std::forward<First>(first));
-      }
-      else if constexpr (!std::is_void_v<Quote>)
-      {
-        static_assert(has_quote<typename Element::size_policy_type, Quote>, "writer: the size policy of the element does not have these quotes");
-
-        write_element(result, Quote{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
+            write_position<Width, Quote>(result, split_policy, element, *std::forward<First>(first));
       }
       else
-        write_element(result, typename Element::size_policy_type{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
+      {
+        using size_policy_type = typename Element::size_policy_type;
+        static_assert(std::is_void_v<Quote> || has_quote<size_policy_type, Quote>, "writer: the size policy of the element does not have these quotes");
+
+        // The named quotes stand in place of the size policy.
+        using policy_type = std::conditional_t<std::is_void_v<Quote>, size_policy_type, Quote>;
+
+        const auto start = result.position();
+        write_element<Width>(result, policy_type{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
+
+        // The element must use every byte of its slot.
+        if constexpr (traits::is_split_policy_fixed<SplitPolicy>)
+          if (result.position() - start != Width)
+            result.fail(err::id::field_invalid_size);
+      }
     }
 
     // Writes one field of a container with the argument that gives it.
-    template<typename SplitPolicy, typename Field, typename... Given>
+    template<std::size_t Width, typename SplitPolicy, typename Field, typename... Given>
     void write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
     {
       auto& field = std::get<find_given<Field, Given...>()>(std::tie(given...));
       using quote_type = typename std::remove_cvref_t<decltype(field)>::quote_type;
 
-      std::apply([&]<typename... Values>(Values&&... values) { write_position<quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
+      std::apply([&]<typename... Values>(Values&&... values) { write_position<Width, quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
     }
 
     // Writes what stands before a position that is not the first one.
@@ -125,7 +135,7 @@ namespace polyglot
         result.copy(SplitPolicy::sequence);
     }
 
-    template<typename SizePolicy, typename SplitPolicy, typename... Fields, typename... Given>
+    template<std::size_t Width, typename SizePolicy, typename SplitPolicy, typename... Fields, typename... Given>
     void write_content(output& result, const tuple<SizePolicy, SplitPolicy, Fields...>&, Given&&... given)
     {
       validate_given<Given...>(std::type_identity<tuple<SizePolicy, SplitPolicy, Fields...>>{});
@@ -135,15 +145,29 @@ namespace polyglot
         if constexpr (Index > 0)
           write_separator(result, SplitPolicy{});
 
-        write_field(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
+        write_field<check::member_width<SplitPolicy, Index, Fields...>(Width)>(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
       };
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});
     }
   }
 
+  namespace detail
+  {
+    // The exact width of every element of a list with this content, or unbounded. Without slots, only a sole element can have one.
+    template<typename List>
+    consteval std::size_t element_width(std::size_t content)
+    {
+      if constexpr (traits::is_split_policy_implicit<typename List::split_policy_type> && List::max_num > 1)
+        return check::unbounded;
+      else
+        return check::member_width<typename List::split_policy_type, 0, typename List::element_type>(content);
+    }
+  }
+
   // Appends the elements of a list, each behind the one before.
-  template<typename List>
+  // Width is the exact width of an element, or unbounded. It is not the default only for a sole element whose list gets its size from the container around it.
+  template<typename List, std::size_t Width = detail::element_width<List>(check::content_width<typename List::size_policy_type>(check::unbounded))>
   class list_builder
   {
   public:
@@ -170,7 +194,7 @@ namespace polyglot
       if (m_count > 1)
         detail::write_separator(m_output, split_policy_type{});
 
-      detail::write_position<Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
+      detail::write_position<Width, Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
     }
 
     // The number of appended elements, including omitted ones.
@@ -189,10 +213,11 @@ namespace polyglot
 
   namespace detail
   {
-    template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy, typename Source>
+    template<std::size_t Width, typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy, typename Source>
     void write_content(output& result, const list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>&, Source&& source)
     {
-      using builder_type = list_builder<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>;
+      using list_type = list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>;
+      using builder_type = list_builder<list_type, element_width<list_type>(Width)>;
 
       builder_type builder{result};
       if constexpr (std::invocable<Source&, builder_type&>)

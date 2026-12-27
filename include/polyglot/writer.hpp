@@ -13,6 +13,7 @@
 #include "error.hpp"
 
 #include "schema/check/structure.hpp"
+#include "schema/check/wire_size.hpp"
 #include "schema/fields/containers.hpp"
 #include "schema/fields/elements.hpp"
 #include "schema/fields/framing.hpp"
@@ -83,7 +84,7 @@ namespace polyglot
     void write(Given&... given)
     {
       if constexpr (traits::is_field<Field>)
-        detail::write_field(m_output, split::implicit{}, Field{}, given...);
+        detail::write_field<check::unbounded>(m_output, split::implicit{}, Field{}, given...);
       else if constexpr (traits::is_length<Field> || traits::is_checksum<Field>)
         m_output.skip(Field::size_policy_type::size);
       else
