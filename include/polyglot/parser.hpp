@@ -26,7 +26,6 @@
 #include "schema/traits/suffix_width.hpp"
 
 #include "parser/container.hpp"
-#include "parser/element.hpp"
 #include "parser/match.hpp"
 #include "parser/reader.hpp"
 #include "parser/size.hpp"

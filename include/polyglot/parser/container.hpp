@@ -15,6 +15,7 @@
 #include <polyglot/schema/policy/split.hpp>
 
 #include <polyglot/schema/traits/openings.hpp>
+#include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 #include <polyglot/schema/traits/suffix_width.hpp>
 
@@ -115,7 +116,7 @@ namespace polyglot::detail
   }
   // ==============
 
-  // Containers
+  // Contents
   // Turns an answer other than the expected one into an error.
   inline std::optional<err::id> require(const std::expected<bool, err::id>& answer, bool expected, err::id error)
   {
@@ -162,6 +163,30 @@ namespace polyglot::detail
   }
 
   // Each parse_content() overload parses the content and moves it to its end.
+  // An element without members interprets its bytes at once, after their end is found.
+  template<typename Element>
+    requires (!concepts::is_divided<Element>)
+  std::optional<err::id> parse_content(reader& content, storage<Element>& result)
+  {
+    const auto bytes = content.take_rest();
+    if (!bytes)
+      return bytes.error();
+
+    // A missing terminator is reported before the errors of the value.
+    if constexpr (traits::is_size_policy_terminated<typename Element::size_policy_type>)
+      if (content.is_finished())
+        return err::id::field_invalid_terminator;
+
+    auto decoded = Element::decode(*bytes);
+    if (!decoded)
+      return decoded.error();
+
+    if constexpr (requires { result.value; })
+      result.value = std::move(*decoded);
+
+    return std::nullopt;
+  }
+
   // The content of a container ends with the known end of the reader, or where a sequence that may end it stands.
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
   std::optional<err::id> parse_content(reader& content, storage<tuple<SizePolicy, SplitPolicy, Fields...>>& result)
@@ -212,5 +237,5 @@ namespace polyglot::detail
   {
     return parse_members(input, split::implicit{}, result.members);
   }
-  // ==========
+  // ========
 }

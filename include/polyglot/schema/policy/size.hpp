@@ -2,9 +2,14 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <limits>
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <span>
+#include <expected>
+
+#include <polyglot/error.hpp>
 
 #include <polyglot/schema/concepts.hpp>
 
@@ -13,6 +18,41 @@ namespace polyglot
 {
   namespace size
   {
+    namespace detail
+    {
+      // Gives Write exactly N bytes of the output, and fills those that it does not write with zeros.
+      template<std::size_t N, typename Write>
+      constexpr std::expected<std::size_t, err::id> write_fixed(std::span<std::uint8_t> output, Write write)
+      {
+        if (output.size() < N)
+          return std::unexpected(err::id::codec_value_out_of_range);
+
+        const auto field = output.first(N);
+        const auto written = write(field);
+        if (!written)
+          return written;
+
+        std::ranges::fill(field.subspan(*written), std::uint8_t{0});
+
+        return N;
+      }
+
+      // Writes the N bytes of a length or of a size prefix.
+      template<std::size_t N, typename Codec>
+      constexpr std::expected<std::size_t, err::id> encode_size(std::size_t value, std::span<std::uint8_t> output)
+      {
+        using size_type = typename Codec::value_type;
+
+        return write_fixed<N>(output, [&](std::span<std::uint8_t> field) -> std::expected<std::size_t, err::id>
+        {
+          if (!std::in_range<size_type>(value))
+            return std::unexpected(err::id::field_invalid_length);
+
+          return Codec{}.encode(static_cast<size_type>(value), field).transform_error([](err::id) { return err::id::field_invalid_length; });
+        });
+      }
+    }
+
     // Fixed size policy
     template<std::size_t N>
       requires (N > 0)
@@ -30,6 +70,23 @@ namespace polyglot
       using codec_type = Codec;
 
       static constexpr std::size_t payload_size_field_size = N;
+
+      // Both functions handle the prefix only.
+      static constexpr std::expected<std::size_t, err::id> decode(std::span<const std::uint8_t> prefix)
+      {
+        const auto decoded = Codec{}.decode(prefix);
+
+        // The prefix and the content must have a possible size together.
+        if (!decoded || std::cmp_greater(*decoded, std::numeric_limits<std::size_t>::max() - N))
+          return std::unexpected(err::id::field_invalid_length);
+
+        return static_cast<std::size_t>(*decoded);
+      }
+
+      static constexpr std::expected<std::size_t, err::id> encode(std::size_t value, std::span<std::uint8_t> output)
+      {
+        return detail::encode_size<N, Codec>(value, output);
+      }
     };
     // ===================
 
