@@ -132,7 +132,7 @@ foreach(case IN ITEMS quotable_variable_suffix quotable_list_remainder)
   polyglot_compile_failure(schema_recursive ${case} "quotable: requires an independent end and a fixed wire suffix")
 endforeach()
 foreach(case IN ITEMS marker_separator marker_separator_prefix marker_list_terminator marker_inherited_terminator marker_tuple_terminator
-                      marker_first_member)
+                      marker_first_member marker_behind_empty_case)
   polyglot_compile_failure(schema_recursive ${case} "quote: separator or terminator must not start with an opening marker")
 endforeach()
 foreach(case IN ITEMS marker_behind_separator marker_second_member)
@@ -161,7 +161,7 @@ foreach(case IN ITEMS case_terminator case_separator case_outer_separator case_s
   polyglot_compile_failure(schema_recursive ${case} "enumeration: case must not contain a sequence that may end it")
 endforeach()
 foreach(case IN ITEMS case_starts_matched case_starts_fixed case_starts_terminated case_starts_list case_starts_slot case_starts_marker
-                      case_starts_first_member case_starts_nested_list)
+                      case_starts_first_member case_starts_behind_empty_case case_starts_nested_list)
   polyglot_compile_failure(schema_recursive ${case} "enumeration: case must not look like an omitted position or the end of a container")
 endforeach()
 polyglot_compile_failure(schema_recursive nested_field_ids "tuple: field IDs must be unique")

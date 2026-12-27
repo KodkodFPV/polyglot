@@ -20,7 +20,7 @@
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
-#include <polyglot/schema/traits/first_member.hpp>
+#include <polyglot/schema/traits/first_members.hpp>
 #include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/position.hpp>
@@ -124,23 +124,20 @@ namespace polyglot::check
     template<typename Element, typename... Endings>
     consteval bool cases_start_with(endings<Endings...> tested)
     {
-      if constexpr (!std::is_void_v<Element>)
+      using policy_type = typename Element::size_policy_type;
+
+      if constexpr (traits::is_size_policy_dynamic<policy_type> || traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
+        return false;
+      else if constexpr (traits::is_enum<Element>)
       {
-        using policy_type = typename Element::size_policy_type;
+        for (const auto& entry : Element::entries)
+          if ((Endings::stands(entry.sequence, Endings::reserved, Endings::reserved) || ...))
+            return true;
 
-        if constexpr (traits::is_size_policy_dynamic<policy_type> || traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
-          return false;
-        else if constexpr (traits::is_enum<Element>)
-        {
-          for (const auto& entry : Element::entries)
-            if ((Endings::stands(entry.sequence, Endings::reserved, Endings::reserved) || ...))
-              return true;
-        }
-        else
-          return cases_start_with<traits::first_member<Element>>(tested);
+        return false;
       }
-
-      return false;
+      else
+        return [&]<typename... Members>(std::type_identity<std::tuple<Members...>>) { return (cases_start_with<Members>(tested) || ...); }(std::type_identity<traits::first_members<Element>>{});
     }
 
     // Does an ending start with these bytes and an opening marker behind them? Where the element starts, the two cannot be told apart.
