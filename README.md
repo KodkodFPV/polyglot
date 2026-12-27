@@ -101,7 +101,7 @@ int main()
 }
 ```
 
-`set<Id>(value)` gives the value of one field. One call of `fill` gives all of them, in any order. A field that is missing, repeated, or unknown does not compile, and neither does a value that would be narrowed. An integer of another type is accepted if its value fits the field.
+`set<Id>(value)` gives the value of one field. One call of `fill` gives all of them, in any order. A field that is missing, repeated, or unknown does not compile, and neither does a value that would be narrowed. An integer or character of another type is accepted if its number fits the field.
 
 Each call to `process()` runs the callback once and writes one frame at the start of the output:
 

@@ -49,6 +49,25 @@ TEST_CASE("writer rejects an integer that its field cannot hold")
   CHECK(write_text<decimal_frame<std::int8_t>>([](auto& data) { data.fill(set<1>(128U)); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 }
 
+TEST_CASE("writer accepts characters by their number")
+{
+  using byte_frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, polyglot::codec::bin::integer_be<std::uint8_t>>>>;
+  auto write = []<typename T>(T value) { return write_bytes<byte_frame>([&](auto& data) { data.fill(set<1>(value)); }); };
+
+  CHECK(write('#') == byte_vector{0x23});
+  CHECK(write(u8'#') == byte_vector{0x23});
+  CHECK(write(L'#') == byte_vector{0x23});
+  CHECK(write(U'\u00E9') == byte_vector{0xE9});
+  CHECK(write(U'\u0416') == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_text<decimal_frame<std::uint16_t>>([](auto& data) { data.fill(set<1>('#')); }) == "35;");
+
+  // The field may hold a character as well.
+  using letter_frame = polyglot::frame<polyglot::field<1, polyglot::enumeration<char, size::fixed<1>, polyglot::case_byte<'A', 'A'>, polyglot::case_byte<'B', 'B'>>>>;
+  CHECK(write_text<letter_frame>([](auto& data) { data.fill(set<1>('B')); }) == "B");
+  CHECK(write_text<letter_frame>([](auto& data) { data.fill(set<1>(66)); }) == "B");
+  CHECK(write_text<letter_frame>([](auto& data) { data.fill(set<1>(1000)); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+}
+
 TEST_CASE("writer accepts every source of a text")
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::string_view, size::terminated<'\n'>, polyglot::codec::ascii::text>>>;

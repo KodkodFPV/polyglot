@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <limits>
 #include <type_traits>
 #include <utility>
 #include <concepts>
@@ -40,20 +41,23 @@ namespace polyglot::detail
     using type = std::span<const std::uint8_t>;
   };
 
-  // The types that std::in_range compares: bool and the character types are none of them.
+  // Integers and characters. A bool is a state and not a number.
   template<typename T>
-  concept comparable_integer = std::integral<T> && !std::same_as<T, bool> && !std::same_as<T, char> && !std::same_as<T, wchar_t> && !std::same_as<T, char8_t> && !std::same_as<T, char16_t> && !std::same_as<T, char32_t>;
+  concept number = std::integral<T> && !std::same_as<T, bool>;
 
   template<typename T, typename Value>
   concept converts_without_narrowing = std::convertible_to<T, Value> && requires(T&& value) { Value{std::forward<T>(value)}; };
 
-  // An integer may have another type than the field, because its value can be tested.
+  // A number may have another type than the field, because its value can be tested.
   template<typename Value, typename T>
   std::expected<Value, err::id> convert(T&& value)
   {
-    if constexpr (comparable_integer<Value> && comparable_integer<std::remove_cvref_t<T>>)
+    if constexpr (number<Value> && number<std::remove_cvref_t<T>>)
     {
-      if (!std::in_range<Value>(value))
+      using limits = std::numeric_limits<Value>;
+
+      // The plus turns a character into an integer, which std::cmp_less needs.
+      if (std::cmp_less(+value, +limits::min()) || std::cmp_greater(+value, +limits::max()))
         return std::unexpected(err::id::codec_value_out_of_range);
 
       return static_cast<Value>(value);
