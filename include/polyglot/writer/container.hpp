@@ -152,10 +152,7 @@ namespace polyglot
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});
     }
-  }
 
-  namespace detail
-  {
     // The fields of a message stand next to each other, like the members of an implicit tuple.
     template<typename MatchPolicy, typename... Fields, typename... Given>
     void write_message(output& result, const content<MatchPolicy, Fields...>&, Given&... given)

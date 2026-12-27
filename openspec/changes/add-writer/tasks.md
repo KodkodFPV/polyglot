@@ -52,10 +52,10 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 8. Integration
 
-- [ ] 8.1 Add `tests/writer_round_trip.cpp` for "One schema for both directions" and list it in `CMakeLists.txt`: with a fixed seed, write random values into several frames that together cover every element, size policy, split policy, and framing field, parse the result, and compare the values; write each frame also into an output of exactly its size and into a shorter one; verify that it passes in less than a second for each frame
-- [ ] 8.2 Add a writer for each frame of `composition_examples` to `tests/compile_check.cpp`; verify that the build passes
-- [ ] 8.3 Measure code size and time of the frame from `design.md` with GCC at `-O2` and `-Os`; verify that the table in `design.md` holds the results of the final code, and tell the user about any growth
-- [ ] 8.4 Run the whole Verification Harness of `AGENTS.md`; verify zero warnings, that all tests pass, that no existing test file differs except `tests/compile_check.cpp`, and that `openspec validate --all --strict --json` reports no failure
+- [x] 8.1 Add `tests/writer_round_trip.cpp` for "One schema for both directions" and list it in `CMakeLists.txt`: with a fixed seed, write random values into several frames that together cover every element, size policy, split policy, and framing field, parse the result, and compare the values; write each frame also into an output of exactly its size and into a shorter one; verify that it passes in less than a second for each frame
+- [x] 8.2 Add a writer for each frame of `composition_examples` to `tests/compile_check.cpp`; verify that the build passes
+- [x] 8.3 Measure code size and time of the frame from `design.md` with GCC at `-O2` and `-Os`; verify that the table in `design.md` holds the results of the final code, and tell the user about any growth
+- [x] 8.4 Run the whole Verification Harness of `AGENTS.md`; verify zero warnings, that all tests pass, that no existing test file differs except `tests/compile_check.cpp`, and that `openspec validate --all --strict --json` reports no failure
 
 ## Workflow follow-up
 

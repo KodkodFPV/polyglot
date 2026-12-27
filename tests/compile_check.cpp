@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <polyglot/parser.hpp>
+#include <polyglot/writer.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/codec/binary_integer_be.hpp>
 #include <polyglot/codec/binary_float_le.hpp>
@@ -105,6 +106,31 @@ namespace composition_examples
   // Target access: a local ID, then a runtime repetition index, then a local ID again.
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>()[2].get<record_id::signal>()), const std::optional<std::int16_t>&>);
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>().size()), std::size_t>);
+
+  using polyglot::set;
+
+  // Writes each of these frames. Together, the calls use every form of an argument.
+  void write_examples(std::span<std::uint8_t> output)
+  {
+    auto write = [&]<typename Frame, typename Callback>(Frame frame, Callback callback)
+    {
+      polyglot::writer writer{frame, callback};
+      static_assert(std::is_same_v<decltype(writer.process(output)), std::expected<std::span<const std::uint8_t>, polyglot::err::id>>);
+      static_cast<void>(writer.process(output));
+    };
+
+    const std::array<std::uint8_t, 2> letters{'a', 'b'};
+
+    write(packet{}, [](polyglot::frame_builder<packet>& data)
+    {
+      data.fill(set<root_id::records>([](polyglot::list_builder<records::element_type>& list) { list.append(set<record_id::channel>(1), set<record_id::signal>(-50)); }));
+    });
+    write(message{}, [&](auto& data) { data.fill(set<10>(set<1, double_quote>(letters), set<2, double_quote>(std::array{letters, letters}), set<3>(std::nullopt))); });
+    write(greeting{}, [](auto& data) { data.fill(set<1, double_quote>("hello")); });
+    write(place{}, [](auto& data) { data.fill(set<10>(set<2>(42), set<1, double_quote>("home"))); });
+    write(numbers{}, [&](auto& data) { data.fill(set<10, double_quote>(std::array{letters, letters})); });
+    write(pairs{}, [](auto& data) { data.fill(set<10>([](auto& list) { list.append(set<1>("key"), set<2, double_quote>("a;b")); })); });
+  }
 }
 
 namespace empty_schema

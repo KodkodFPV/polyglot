@@ -41,7 +41,7 @@ auto fill = [&](auto& data)
 
 ```cpp
 template<auto Id, typename Quote, typename... Values>
-struct given
+struct given_field
 {
   static constexpr auto id = Id;
   using quote_type = Quote;
@@ -67,10 +67,10 @@ Alternatives that were rejected:
 class output
 {
 public:
-  template<typename Write> constexpr void write(Write write);                        // at the position, and moves on
-  constexpr void skip(std::size_t count);                                            // leaves room
-  template<typename Write> constexpr void patch(std::size_t position, Write write);  // fills it later
-  constexpr void fail(err::id error);                                                // keeps the first one
+  template<typename Encode> void write(Encode encode);                        // at the position, and moves on
+  void skip(std::size_t count);                                               // leaves room
+  template<typename Encode> void patch(std::size_t position, Encode encode);  // fills it later
+  void fail(err::id error);                                                   // keeps the first one
 ```
 
 `write` hands the free bytes to an `encode` and moves on by its result. The class knows nothing about the schema.
@@ -88,7 +88,7 @@ The width of an element is a template parameter, calculated with the functions t
 result.write([&](std::span<std::uint8_t> room) { return value<T, size::fixed<Width>, Codec>::encode(converted, room); });
 ```
 
-The field fills itself, a binary codec gets the right width, and the writer calls no codec.
+The field fills itself, a binary codec gets the right width, and the writer calls no codec. Named quotes can leave a width that the codec cannot write, because the schema only promises that one of its quotes fits. The value then keeps its own width, and the test of the slot reports it.
 
 A `list_builder` finds the width of its elements in the type of the list. There is one case where it cannot: an implicit list with `MaxNum` 1 in a region of a known width gives this width to its only element. `list_builder` has a second template parameter for it, which has another value than its default only here.
 
@@ -140,20 +140,20 @@ They mirror `parser/`: the same question has its answer in the file with the sam
 - **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level.
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
 - **A key in mandatory quotes:** a message whose key has the size `quoted` cannot be written. The callback cannot give the key, so it cannot name its quotes, and the writer never chooses them. This does not compile, with the diagnostic for quotes that are not named. A `quotable` key is written without quotes.
-- **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. In all 17 wrong calls that were tried with the prototype, it is the first error of both GCC and MSVC.
+- **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. The `compile_fail` tests find this text with GCC and MSVC.
 - **Memory:** no heap. A `writer` holds only the callback.
-- **Stack:** `output` takes 40 bytes on a 64-bit PC, and a `list_builder` 16. The largest stack frame of the example below is 304 bytes.
-- **Code size and speed:** a prototype with this structure, compared with a hand-written function for the same frame and the same tests of room and values. Measured with GCC 15.2 on a 64-bit PC. The frame has a `start`, a `length`, a terminated list of up to 32 decimals, a `;`-delimited tuple of a quotable text and an `enumeration`, a `checksum`, and a `stop`. The times are the best of 40 runs, for a frame of 50 bytes with two escapes:
+- **Stack:** `output` takes 48 bytes on a 64-bit PC, and a `list_builder` 16. The largest stack frame of the example below is 272 bytes.
+- **Code size and speed:** compared with a hand-written function for the same frame and the same tests of room and values. Measured with GCC 15.2 on a 64-bit PC. The frame has a `start`, a `length`, a terminated list of up to 32 decimals, a `;`-delimited tuple of a quotable text and an `enumeration`, a `checksum`, and a `stop`. The times are the best of 120 runs, for a frame of 50 bytes with two escapes:
 
   | | Hand-written | Writer |
   | :-- | :-- | :-- |
-  | `-O2`: code | 2196 bytes | 4212 bytes |
-  | `-O2`: time | 67 ns | 193 ns |
-  | `-Os`: code | 1044 bytes | 3684 bytes |
-  | `-Os`: time | 151 ns | 405 ns |
+  | `-O2`: code | 2196 bytes | 4160 bytes |
+  | `-O2`: time | 66 ns | 170 ns |
+  | `-Os`: code | 1044 bytes | 3556 bytes |
+  | `-Os`: time | 161 ns | 348 ns |
 
   The parser of this frame takes 10372 and 8660 bytes. Nothing was measured on a microcontroller.
-- **Both directions disagree** → the prototype wrote 300,000 random frames of this schema, and the parser read the same values from all of them, with GCC and MSVC. The tests of the change repeat this for frames that cover the other policies.
+- **Both directions disagree** → `tests/writer_round_trip.cpp` writes random frames that together cover every element, size policy, split policy, and framing field, and the parser must read the same values from all of them.
 - **Concurrency:** `process` keeps its state on the stack. Calls of one writer may overlap only if its callback allows it, and each needs its own output.
 
 ## Found Along the Way

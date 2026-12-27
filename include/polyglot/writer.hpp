@@ -60,7 +60,7 @@ namespace polyglot
       offsets_type offsets{}; // Where every field starts, and where the last one ends.
       std::apply([&](auto&... key) { write_fields(offsets, given..., key...); }, keys);
 
-      // The checksum may cover the length, so the length must be final before.
+      // The checksum may cover the length, so the length comes first.
       if constexpr (constexpr auto position = traits::position_length<Frame>; position != traits::npos)
       {
         using length_type = std::tuple_element_t<position, fields_type>;

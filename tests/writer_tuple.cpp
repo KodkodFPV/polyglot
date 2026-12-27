@@ -94,7 +94,7 @@ TEST_CASE("writer takes a member from an optional value")
   CHECK(write(5) == "12,5,34\n");
   CHECK(write(std::nullopt) == "12,,34\n");
   CHECK(write(70000) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(write_text<numbers>([](auto& data) { data.fill(set<0>(set<1>(12), set<2>(std::optional<std::uint16_t>{5}), set<3>(34))); }) == "12,5,34\n");
+  CHECK(write_text<numbers>([](auto& data) { data.fill(set<0>(set<1>(12), set<2>(std::optional{std::uint16_t{5}}), set<3>(34))); }) == "12,5,34\n");
 }
 
 TEST_CASE("writer returns the first error inside a tuple")
