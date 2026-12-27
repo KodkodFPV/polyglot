@@ -137,6 +137,17 @@ namespace polyglot
         result.copy(SplitPolicy::sequence);
     }
 
+    // The exact width of the position at Index in a content of this size, or unbounded.
+    template<typename SplitPolicy, std::size_t Index, typename... Fields>
+    consteval std::size_t position_width(std::size_t content)
+    {
+      // An only position has no separator beside it.
+      if constexpr (traits::is_split_policy_delimited<SplitPolicy> && sizeof...(Fields) == 1)
+        return content;
+      else
+        return check::member_width<SplitPolicy, Index, Fields...>(content);
+    }
+
     template<std::size_t Width, typename SizePolicy, typename SplitPolicy, typename... Fields, typename... Given>
     void write_content(output& result, const tuple<SizePolicy, SplitPolicy, Fields...>&, Given&&... given)
     {
@@ -147,7 +158,7 @@ namespace polyglot
         if constexpr (Index > 0)
           write_separator(result, SplitPolicy{});
 
-        write_field<check::member_width<SplitPolicy, Index, Fields...>(Width)>(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
+        write_field<position_width<SplitPolicy, Index, Fields...>(Width)>(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
       };
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});
@@ -160,14 +171,14 @@ namespace polyglot
       (write_field<check::unbounded>(result, split::implicit{}, Fields{}, given...), ...);
     }
 
-    // The exact width of every element of a list with this content, or unbounded. Without slots, only a sole element can have one.
+    // The exact width of every element of a list with a content of this size, or unbounded. Without slots, only a sole element can have one.
     template<typename List>
     consteval std::size_t element_width(std::size_t content)
     {
-      if constexpr (traits::is_split_policy_implicit<typename List::split_policy_type> && List::max_num > 1)
-        return check::unbounded;
+      if constexpr (traits::is_split_policy_fixed<typename List::split_policy_type> || List::max_num == 1)
+        return position_width<typename List::split_policy_type, 0, typename List::element_type>(content);
       else
-        return check::member_width<typename List::split_policy_type, 0, typename List::element_type>(content);
+        return check::unbounded;
     }
   }
 

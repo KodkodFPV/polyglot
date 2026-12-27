@@ -66,6 +66,41 @@ TEST_CASE("writer gives a binary value the width of its slot")
   CHECK(write_slot<slot_frame<1, number>>(258) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 }
 
+TEST_CASE("writer gives a binary value the width that a prefix, a terminator, or quotes leave")
+{
+  using be32 = polyglot::codec::bin::integer_be<std::uint32_t>;
+  using prefixed = polyglot::value<std::uint32_t, size::dynamic<1, u8>, be32>;
+  using terminated = polyglot::value<std::uint32_t, size::terminated<';'>, be32>;
+  using enclosed = polyglot::value<std::uint32_t, size::quoted<double_quote, wide_quote>, be32>;
+
+  CHECK(write_slot<slot_frame<4, prefixed>>(258) == byte_vector{3, 0, 1, 2});
+  CHECK(write_slot<slot_frame<4, terminated>>(258) == byte_vector{0, 1, 2, ';'});
+  CHECK(write_slot<slot_frame<5, enclosed>, double_quote>(258) == byte_vector{'"', 0, 1, 2, '"'});
+  CHECK(write_slot<slot_frame<5, enclosed>, wide_quote>(7) == byte_vector{'<', '<', 7, '>', '>'});
+
+  // The remaining width decides which values fit. Quotes that leave no room for a value are reported by the slot.
+  CHECK(write_slot<slot_frame<5, enclosed>, wide_quote>(258) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_slot<slot_frame<4, enclosed>, wide_quote>(7) == invalid_size);
+
+  // Without a known width, the codec decides.
+  CHECK(write_bytes<polyglot::frame<polyglot::field<1, prefixed>>>([](auto& data) { data.fill(set<1>(258)); }) == byte_vector{4, 0, 0, 1, 2});
+}
+
+TEST_CASE("writer gives the only position of a delimited container its size")
+{
+  using tuple = polyglot::tuple<size::fixed<3>, split::delimited<','>, polyglot::field<1, number>>;
+  CHECK(write_bytes<polyglot::frame<polyglot::field<0, tuple>>>([](auto& data) { data.fill(set<0>(set<1>(258))); }) == byte_vector{0, 1, 2});
+
+  using list = polyglot::list<number, 0, 1, size::fixed<3>, split::delimited<','>>;
+  CHECK(write_bytes<polyglot::frame<polyglot::field<1, list>>>([](auto& data) { data.fill(set<1>([](polyglot::list_builder<list>& builder) { builder.append(258); })); }) == byte_vector{0, 1, 2});
+
+  // Several positions share the size, so none of them has a known one.
+  using pair = polyglot::tuple<size::fixed<5>, split::delimited<','>, polyglot::field<1, decimal<size::to_region_end>>, polyglot::field<2, decimal<size::to_region_end>>>;
+  using pair_frame = polyglot::frame<polyglot::field<0, pair>>;
+  CHECK(write_text<pair_frame>([](auto& data) { data.fill(set<0>(set<1>(12), set<2>(34))); }) == "12,34");
+  CHECK(write_text<pair_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(34))); }) == invalid_size);
+}
+
 TEST_CASE("writer rejects an element that does not fill its slot")
 {
   CHECK(write_slot<slot_frame<4, rest>>(std::array<std::uint8_t, 4>{1, 2, 3, 4}) == byte_vector{1, 2, 3, 4});

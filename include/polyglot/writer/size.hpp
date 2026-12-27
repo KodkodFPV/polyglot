@@ -22,11 +22,11 @@
 namespace polyglot::detail
 {
   // The width that is passed on to the content of an element behind a prefix, before a terminator, or in quotes.
-  // A value ends there where its own size says, so only the members of a container need to know it.
+  // The members of a container share it, and a codec with an encoded_size would otherwise write that many bytes. Other values end where they are complete.
   template<typename Element>
   consteval std::size_t inner_width(std::size_t width)
   {
-    return concepts::is_divided<Element> ? width : check::unbounded;
+    return concepts::is_divided<Element> || requires { Element::codec_type::encoded_size; } ? width : check::unbounded;
   }
 
   // Size policies
