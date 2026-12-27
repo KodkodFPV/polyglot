@@ -116,3 +116,29 @@ TEST_CASE("writer writes containers in a message")
 
   CHECK(write_text<frame, numbers>([](auto& data) { data.fill(set<id::raw>(std::array{1, 2, 3})); }) == "#1,2,3\n");
 }
+
+TEST_CASE("writer puts a key into the named quotes")
+{
+  using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>>;
+  using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
+  using decimal = polyglot::codec::ascii::decimal<std::uint8_t>;
+
+  using quoted_key = polyglot::field<1, polyglot::value<std::uint8_t, size::quoted<double_quote, brackets>, decimal>>;
+  using message = polyglot::content<match::equals<1, 7>, byte_field<id::raw>>;
+  using quoted_frame = polyglot::frame<quoted_key, polyglot::contents<message>>;
+  CHECK(write_bytes<quoted_frame, message>([](auto& data) { data.fill(set<1, double_quote>(), set<id::raw>(9)); }) == byte_vector{'"', '7', '"', 9});
+  CHECK(write_bytes<quoted_frame, message>([](auto& data) { data.fill(set<id::raw>(9), set<1, brackets>()); }) == byte_vector{'[', '7', ']', 9});
+
+  // A quotable key can also stand without quotes. The length shows where it ends then.
+  using quotable_key = polyglot::field<1, polyglot::value<std::uint8_t, size::quotable<double_quote>, decimal>>;
+  using quotable_frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, quotable_key, polyglot::contents<message>>;
+  CHECK(write_bytes<quotable_frame, message>([](auto& data) { data.fill(set<1, double_quote>(), set<id::raw>(9)); }) == byte_vector{3, '"', '7', '"', 9});
+  CHECK(write_bytes<quotable_frame, message>([](auto& data) { data.fill(set<id::raw>(9)); }) == byte_vector{1, '7', 9});
+
+  // Only the first of the two keys stands in quotes.
+  enum class verb { get, put };
+  using verb_field = polyglot::field<2, polyglot::enumeration<verb, size::quoted<double_quote>, polyglot::case_str<verb::get, "GET">, polyglot::case_str<verb::put, "PUT">>>;
+  using put = polyglot::content<match::all<match::equals<2, verb::put>, match::equals<id::command, 3>>>;
+  using verb_frame = polyglot::frame<verb_field, byte_field<id::command>, byte_field<id::sequence>, polyglot::contents<put>>;
+  CHECK(write_bytes<verb_frame, put>([](auto& data) { data.fill(set<id::sequence>(5), set<2, double_quote>()); }) == byte_vector{'"', 'P', 'U', 'T', '"', 3, 5});
+}

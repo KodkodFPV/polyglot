@@ -34,6 +34,10 @@ using second_message = polyglot::content<polyglot::match::equals<1, 2>, polyglot
 using foreign_message = polyglot::content<polyglot::match::equals<1, 3>, polyglot::field<2, byte>>;
 using messages_frame = polyglot::frame<polyglot::field<1, byte>, polyglot::contents<first_message, second_message>>;
 
+using quoted_key = polyglot::field<1, polyglot::enumeration<int, size::quoted<double_quote>, polyglot::case_byte<1, 'A'>>>;
+using quoted_key_message = polyglot::content<polyglot::match::equals<1, 1>, polyglot::field<2, quoted_text>>;
+using quoted_key_frame = polyglot::frame<quoted_key, polyglot::contents<quoted_key_message>>;
+
 struct point
 {
   int x;
@@ -119,6 +123,24 @@ void instantiate()
   write<messages_frame, first_message>([](auto& data) { data.fill(set<1>(1), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_CALLBACK_OF_OTHER_MESSAGE)
   write<messages_frame, first_message>([](polyglot::frame_builder<messages_frame, second_message>& data) { data.fill(set<2>(1)); });
+#elif defined(POLYGLOT_CASE_KEY_WITHOUT_QUOTES)
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<2, double_quote>("a")); });
+#elif defined(POLYGLOT_CASE_KEY_WITH_UNLISTED_QUOTES)
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, brackets>(), set<2, double_quote>("a")); });
+#elif defined(POLYGLOT_CASE_KEY_WITH_REPEATED_QUOTES)
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, double_quote>(), set<1, double_quote>(), set<2, double_quote>("a")); });
+#elif defined(POLYGLOT_CASE_GIVEN_KEY_IN_QUOTES)
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, double_quote>(1), set<2, double_quote>("a")); });
+#elif defined(POLYGLOT_CASE_FIELD_WITHOUT_VALUE)
+  write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>(), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_MESSAGE_FIELD_WITHOUT_VALUE)
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, double_quote>(), set<2, double_quote>()); });
+#elif defined(POLYGLOT_CASE_MEMBER_WITHOUT_VALUE)
+  write<row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, quoted_text>>>([](auto& data) { data.fill(set<0>(set<1, double_quote>())); });
+#elif defined(POLYGLOT_CASE_VALUE_AND_QUOTES)
+  write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>("a"), set<1, double_quote>(), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_EMPTY_SET)
+  write<quoted_frame>([](auto& data) { data.fill(set<1>(), set<2>(1)); });
 #else
 #error Unknown negative writer test
 #endif

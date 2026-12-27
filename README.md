@@ -389,6 +389,8 @@ auto written = speed_writer.process<speed>(output); // 02 01 64 00
 
 One writer can also write several messages. Its callback then has an overload for each of them, which takes a `polyglot::frame_builder<message_frame, Message>&`. A message without fields to give still needs the call `fill()`.
 
+If the command had a size with quotes, `set<message_id::command, double_quote>()` without a value would name them next to the other fields. Under `size::quoted`, this is required.
+
 In a text protocol, the start of a line is often the key. An `enumeration` under `size::matched` ends right after its case, so the keys can have different lengths:
 
 ```cpp

@@ -15,11 +15,9 @@
 #include "schema/check/structure.hpp"
 #include "schema/check/wire_size.hpp"
 #include "schema/fields/containers.hpp"
-#include "schema/fields/contents.hpp"
 #include "schema/fields/elements.hpp"
 #include "schema/fields/framing.hpp"
 #include "schema/frame.hpp"
-#include "schema/policy/match.hpp"
 #include "schema/policy/split.hpp"
 #include "schema/traits/identity.hpp"
 #include "schema/traits/position.hpp"
@@ -46,19 +44,16 @@ namespace polyglot
     frame_builder& operator=(const frame_builder&) = delete;
 
     // Writes the whole frame. The arguments give every field of the frame and of the message once, in any order: set<Id>(value).
-    // The fields that select the message have their values already.
+    // The message sets the fields that select it. If one of them must stand in quotes, set<Id, Quote>() names them.
     template<typename... Given>
     void fill(Given&&... given)
     {
       detail::validate_given<Given...>(std::type_identity<Frame>{}, std::type_identity<Message>{});
 
-      auto keys = detail::make_keys<Frame>(match_policy_type{});
-      static_assert((!detail::gives_key<std::remove_cvref_t<Given>, decltype(keys)> && ...), "writer: the message sets this field itself");
-
       m_output.start_frame();
 
-      offsets_type offsets{}; // Where every field starts, and where the last one ends.
-      std::apply([&](auto&... key) { write_fields(offsets, given..., key...); }, keys);
+      std::array<std::size_t, field_count + 1> offsets{}; // Where every field starts, and where the last one ends.
+      [&]<std::size_t... I>(std::index_sequence<I...>) { ((write_field<std::tuple_element_t<I, fields_type>>(given...), offsets[I + 1] = m_output.position()), ...); }(std::make_index_sequence<field_count>{});
 
       // The checksum may cover the length, so the length comes first.
       if constexpr (constexpr auto position = traits::position_length<Frame>; position != traits::npos)
@@ -81,29 +76,26 @@ namespace polyglot
   private:
     using fields_type = typename Frame::fields_type;
 
-    using match_policy_type = typename std::conditional_t<std::is_void_v<Message>, content<match::always>, Message>::match_policy_type;
+    using conditions_type = typename detail::conditions<Message>::type;
 
     static constexpr std::size_t field_count = std::tuple_size_v<fields_type>;
-
-    using offsets_type = std::array<std::size_t, field_count + 1>;
 
   private:
     detail::output& m_output;
 
   private:
-    template<typename... Given>
-    void write_fields(offsets_type& offsets, Given&... given)
-    {
-      [&]<std::size_t... I>(std::index_sequence<I...>) { ((write_field<std::tuple_element_t<I, fields_type>>(given...), offsets[I + 1] = m_output.position()), ...); }(std::make_index_sequence<field_count>{});
-    }
-
     template<typename Field, typename... Given>
     void write_field(Given&... given)
     {
       if constexpr (traits::is_contents<Field>)
         detail::write_message(m_output, Message{}, given...);
       else if constexpr (traits::is_field<Field>)
-        detail::write_field<check::unbounded>(m_output, split::implicit{}, Field{}, given...);
+      {
+        if constexpr (constexpr auto position = detail::find_condition<Field::id>(std::type_identity<conditions_type>{}); position != traits::npos)
+          detail::write_key(m_output, Field{}, std::tuple_element_t<position, conditions_type>{}, given...);
+        else
+          detail::write_field<check::unbounded>(m_output, split::implicit{}, Field{}, given...);
+      }
       else if constexpr (traits::is_length<Field> || traits::is_checksum<Field>)
         m_output.skip(Field::size_policy_type::size);
       else

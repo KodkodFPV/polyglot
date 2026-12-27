@@ -37,7 +37,8 @@ namespace polyglot
     template<auto Id, typename Quote, typename... Values>
     struct given_field
     {
-      static constexpr auto id = Id;
+      static constexpr auto id          = Id;
+      static constexpr bool holds_value = sizeof...(Values) > 0;
 
       using quote_type = Quote;
 
@@ -62,12 +63,12 @@ namespace polyglot
       static_assert((is_declared<std::remove_cvref_t<Given>::id, Containers...> && ...), "writer: no field has this ID");
     }
 
-    // Returns the position of the argument that gives this field.
+    // Returns the position of the argument that names this field, or npos.
     template<typename Field, typename... Given>
     consteval std::size_t find_given()
     {
       constexpr std::array<bool, sizeof...(Given)> found{traits::detail::is_same_id<Field::id, Given::id>()...};
-      static_assert(std::ranges::count(found, true) == 1, "writer: every field must be set exactly once");
+      static_assert(std::ranges::count(found, true) <= 1, "writer: every field must be set exactly once");
 
       return traits::find_position(found);
     }
@@ -127,10 +128,13 @@ namespace polyglot
     template<std::size_t Width, typename SplitPolicy, typename Field, typename... Given>
     bool write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
     {
-      auto& field = std::get<find_given<Field, Given...>()>(std::tie(given...));
-      using quote_type = typename std::remove_cvref_t<decltype(field)>::quote_type;
+      constexpr auto position = find_given<Field, Given...>();
+      static_assert(position != traits::npos, "writer: every field must be set exactly once");
 
-      return std::apply([&]<typename... Values>(Values&&... values) { return write_position<Width, quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
+      using given_type = std::tuple_element_t<position, std::tuple<Given...>>;
+      static_assert(given_type::holds_value, "writer: only a field that the message sets is given without a value");
+
+      return std::apply([&]<typename... Values>(Values&&... values) { return write_position<Width, typename given_type::quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(std::get<position>(std::tie(given...)).values));
     }
 
     // Writes what stands before a position that is not the first one.
@@ -278,9 +282,9 @@ namespace polyglot
   }
 
   // Names a field and gives its value, the fields of its tuple, or the source of its list. Quote names the quotes around it, one of those in the schema.
-  // Pass the result on directly: it refers to its arguments.
+  // Without a value, it only names the quotes of a field that the message sets. Pass the result on directly: it refers to its arguments.
   template<auto Id, typename Quote = void, typename... Values>
-    requires (sizeof...(Values) > 0)
+    requires (sizeof...(Values) > 0 || !std::is_void_v<Quote>)
   [[nodiscard]] constexpr detail::given_field<Id, Quote, Values&&...> set(Values&&... values)
   {
     return {std::forward_as_tuple(std::forward<Values>(values)...)};

@@ -38,7 +38,7 @@ namespace polyglot::detail
   template<std::size_t Width, typename SizePolicy, typename Element, typename... Values>
   void write_element(output& result, const SizePolicy&, const Element& element, Values&&... values)
   {
-    static_assert(!traits::is_size_policy_quoted<SizePolicy>, "writer: a quoted element must name its quotes: set<Id, Quote>(value)");
+    static_assert(!traits::is_size_policy_quoted<SizePolicy>, "writer: a quoted element must name its quotes: set<Id, Quote>(value), or set<Id, Quote>() for a field that the message sets");
 
     write_content<Width>(result, element, std::forward<Values>(values)...);
   }

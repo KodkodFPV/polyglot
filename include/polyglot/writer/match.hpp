@@ -1,16 +1,23 @@
 #pragma once
 
+#include <cstddef>
 #include <type_traits>
 #include <concepts>
+#include <array>
 #include <tuple>
 
+#include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/contents.hpp>
 
 #include <polyglot/schema/policy/match.hpp>
+#include <polyglot/schema/policy/split.hpp>
+
+#include <polyglot/schema/check/wire_size.hpp>
 
 #include <polyglot/schema/traits/position.hpp>
 
 #include "container.hpp"
+#include "output.hpp"
 
 
 namespace polyglot::detail
@@ -32,34 +39,49 @@ namespace polyglot::detail
   }
 
   // Match policies
-  // The value that a message requires for a field of the header, in the type of this field.
-  template<typename Frame, auto Id, auto Value>
-  inline constexpr auto key_value = typename std::tuple_element_t<traits::position_id<Id, Frame>, typename Frame::fields_type>::value_type{Value};
-
-  // Each make_keys() overload returns the fields that the policy requires, as if the callback had given them.
-  template<typename Frame, auto Id, auto Value>
-  auto make_keys(const match::equals<Id, Value>&)
+  // The conditions of a message, each on another field of the header. A frame without contents has no message and no conditions.
+  template<typename Message>
+  struct conditions
   {
-    return std::tuple{set<Id>(key_value<Frame, Id, Value>)};
+    using type = std::tuple<>;
+  };
+
+  template<auto Id, auto Value, typename... Fields>
+  struct conditions<content<match::equals<Id, Value>, Fields...>>
+  {
+    using type = std::tuple<match::equals<Id, Value>>;
+  };
+
+  template<typename... Conditions, typename... Fields>
+  struct conditions<content<match::all<Conditions...>, Fields...>>
+  {
+    using type = std::tuple<Conditions...>;
+  };
+
+  // Returns the position of the condition on this field, or npos.
+  template<auto Id, typename... Conditions>
+  consteval std::size_t find_condition(std::type_identity<std::tuple<Conditions...>>)
+  {
+    return traits::find_position(std::array<bool, sizeof...(Conditions)>{traits::detail::is_same_id<Id, Conditions::id>()...});
   }
 
-  template<typename Frame, typename... Conditions>
-  auto make_keys(const match::all<Conditions...>&)
+  // Writes a field of the header with the value that the message requires. The callback can only name its quotes.
+  template<typename Field, auto Id, auto Value, typename... Given>
+  void write_key(output& result, const Field&, const match::equals<Id, Value>&, Given&...)
   {
-    return std::tuple_cat(make_keys<Frame>(Conditions{})...);
+    using element_type = typename Field::element_type;
+
+    constexpr typename element_type::value_type value{Value};
+
+    if constexpr (constexpr auto position = find_given<Field, Given...>(); position != traits::npos)
+    {
+      using given_type = std::tuple_element_t<position, std::tuple<Given...>>;
+      static_assert(!given_type::holds_value, "writer: the message sets this field itself");
+
+      write_position<check::unbounded, typename given_type::quote_type>(result, split::implicit{}, element_type{}, value);
+    }
+    else
+      write_position<check::unbounded, void>(result, split::implicit{}, element_type{}, value);
   }
-
-  template<typename Frame>
-  auto make_keys(const match::always&)
-  {
-    return std::tuple{};
-  }
-
-  // Is the argument one of these fields?
-  template<typename Given, typename Keys>
-  inline constexpr bool gives_key = false;
-
-  template<typename Given, typename... Keys>
-  inline constexpr bool gives_key<Given, std::tuple<Keys...>> = (traits::detail::is_same_id<Given::id, Keys::id>() || ...);
   // ==============
 }
