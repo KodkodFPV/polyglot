@@ -290,3 +290,31 @@ TEST_CASE("writer reads no more of a range than it needs")
   CHECK(write_text<line_frame<number, 0, 4>>([&](auto& data) { data.fill(set<1>(values)); }) == std::unexpected(polyglot::err::id::container_invalid_count));
   CHECK(reads == 5);
 }
+
+TEST_CASE("writer rejects a list whose only element is omitted")
+{
+  using optional_number = std::optional<int>;
+  auto write = [](const std::vector<optional_number>& values)
+  {
+    const auto from_range = write_text<line_frame<number, 0, 4>>([&](auto& data) { data.fill(set<1>(values)); });
+    const auto from_function = write_text<line_frame<number, 0, 4>>([&](auto& data)
+    {
+      data.fill(set<1>([&](auto& list)
+      {
+        for (const auto& value : values)
+          list.append(value);
+      }));
+    });
+    CHECK(from_range == from_function);
+
+    return from_range;
+  };
+
+  CHECK(write({std::nullopt}) == std::unexpected(polyglot::err::id::container_invalid_count));
+
+  // Other lists show how many positions they have.
+  CHECK(write({}) == "\n");
+  CHECK(write({5}) == "5\n");
+  CHECK(write({std::nullopt, std::nullopt}) == ",\n");
+  CHECK(write({5, std::nullopt}) == "5,\n");
+}

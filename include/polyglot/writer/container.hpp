@@ -87,9 +87,9 @@ namespace polyglot
     template<typename... Quotes, typename Quote>
     inline constexpr bool has_quote<size::quotable<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
 
-    // Writes one position of a container. An omitted one holds no bytes, not even those of its size policy.
+    // Writes one position of a container, and returns whether it holds an element. An omitted one holds no bytes, not even those of its size policy.
     template<std::size_t Width, typename Quote, typename SplitPolicy, typename Element, typename First, typename... Rest>
-    void write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
+    bool write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
     {
       using size_policy_type = typename Element::size_policy_type;
 
@@ -102,7 +102,9 @@ namespace polyglot
 
         if constexpr (!std::same_as<std::remove_cvref_t<First>, std::nullopt_t>)
           if (first)
-            write_position<Width, Quote>(result, split_policy, element, *std::forward<First>(first));
+            return write_position<Width, Quote>(result, split_policy, element, *std::forward<First>(first));
+
+        return false;
       }
       else
       {
@@ -116,17 +118,19 @@ namespace polyglot
         if constexpr (traits::is_split_policy_fixed<SplitPolicy>)
           if (result.position() - start != Width)
             result.fail(err::id::field_invalid_size);
+
+        return true;
       }
     }
 
-    // Writes one field of a container with the argument that gives it.
+    // Writes one field of a container with the argument that gives it, and returns whether it was not omitted.
     template<std::size_t Width, typename SplitPolicy, typename Field, typename... Given>
-    void write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
+    bool write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
     {
       auto& field = std::get<find_given<Field, Given...>()>(std::tie(given...));
       using quote_type = typename std::remove_cvref_t<decltype(field)>::quote_type;
 
-      std::apply([&]<typename... Values>(Values&&... values) { write_position<Width, quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
+      return std::apply([&]<typename... Values>(Values&&... values) { return write_position<Width, quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
     }
 
     // Writes what stands before a position that is not the first one.
@@ -158,7 +162,11 @@ namespace polyglot
         if constexpr (Index > 0)
           write_separator(result, SplitPolicy{});
 
-        write_field<position_width<SplitPolicy, Index, Fields...>(Width)>(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
+        const bool holds_element = write_field<position_width<SplitPolicy, Index, Fields...>(Width)>(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
+
+        // Empty content has no positions at all.
+        if (sizeof...(Fields) == 1 && !holds_element)
+          result.fail(err::id::container_invalid_count);
       };
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});
@@ -213,7 +221,7 @@ namespace polyglot
       if (m_count > 1)
         detail::write_separator(m_output, split_policy_type{});
 
-      detail::write_position<Width, Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
+      m_is_omitted = !detail::write_position<Width, Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
 
       m_output.finish();
     }
@@ -224,12 +232,19 @@ namespace polyglot
       return m_count;
     }
 
+    // Can the list end here? Empty content has no positions, so an only element must not be omitted.
+    bool is_valid() const
+    {
+      return m_count >= List::min_num && m_count <= List::max_num && !(m_count == 1 && m_is_omitted);
+    }
+
   private:
     using split_policy_type = typename List::split_policy_type;
 
   private:
     detail::output& m_output;
-    std::size_t     m_count = 0;
+    std::size_t     m_count      = 0;
+    bool            m_is_omitted = false; // The last element
   };
 
   namespace detail
@@ -257,7 +272,7 @@ namespace polyglot
         }
       }
 
-      if (builder.size() < MinNum || builder.size() > MaxNum)
+      if (!builder.is_valid())
         result.fail(err::id::container_invalid_count);
     }
   }

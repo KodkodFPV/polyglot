@@ -69,8 +69,8 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 - [x] 10.1 Red: extend `tests/writer_width.cpp` with "Integer with a prefix in a slot", the same with a terminator and with quotes, and "Only member of a known size", also for a list; verify that they fail
 - [x] 10.2 Green: pass the remaining width on to a value whose codec has an `encoded_size`, and give the only position of a delimited container its known width; verify that the new tests pass
-- [ ] 10.3 Red: extend `tests/writer_tuple.cpp` and `tests/writer_list.cpp` with "Only position omitted"; verify that they fail
-- [ ] 10.4 Green: return `container_invalid_count` for an only position that is omitted; verify that the new tests pass
+- [x] 10.3 Red: extend `tests/writer_tuple.cpp` and `tests/writer_list.cpp` with "Only position omitted"; verify that they fail
+- [x] 10.4 Green: return `container_invalid_count` for an only position that is omitted; verify that the new tests pass
 - [ ] 10.5 Red: extend `tests/writer_contents.cpp` with "Quotes of a key", for a `quoted` and a `quotable` key and for a key of several fields; add `compile_fail` cases for every part of "Quotes without a value" and for quotes that are named twice; verify that all of them fail
 - [ ] 10.6 Green: accept `set<Id, Quote>()` for a key, and join its quotes with the value of the match policy; describe it in `README.md`; verify that the new tests pass and that the example gives the printed frame
 - [ ] 10.7 Red: extend `tests/writer_value.cpp` with "Character for a number", also for a character that does not fit; verify that it fails

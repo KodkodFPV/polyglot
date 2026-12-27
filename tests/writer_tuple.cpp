@@ -106,3 +106,19 @@ TEST_CASE("writer returns the first error inside a tuple")
   for (std::size_t room = 0; room < 8; ++room)
     CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 }
+
+TEST_CASE("writer rejects a tuple whose only member is omitted")
+{
+  using single = row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, number>>;
+  auto write = [](const std::optional<int>& value) { return write_text<single>([&](auto& data) { data.fill(set<0>(set<1>(value))); }); };
+
+  CHECK(write(5) == "5\n");
+  CHECK(write(std::nullopt) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write_text<single>([](auto& data) { data.fill(set<0>(set<1>(std::nullopt))); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+
+  // The tuple itself can be omitted.
+  using inner = polyglot::tuple<size::to_region_end, split::delimited<'/'>, polyglot::field<1, number>>;
+  using outer = row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, inner>, polyglot::field<2, number>>;
+  CHECK(write_text<outer>([](auto& data) { data.fill(set<0>(set<1>(std::nullopt), set<2>(3))); }) == ",3\n");
+  CHECK(write_text<outer>([](auto& data) { data.fill(set<0>(set<1>(set<1>(std::nullopt)), set<2>(3))); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+}
