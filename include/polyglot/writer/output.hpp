@@ -54,6 +54,12 @@ namespace polyglot::detail
       return m_position;
     }
 
+    // The bytes between two positions.
+    std::span<const std::uint8_t> written(std::size_t from, std::size_t to) const
+    {
+      return m_bytes.subspan(from, to - from);
+    }
+
     void fail(err::id error)
     {
       if (!m_error)

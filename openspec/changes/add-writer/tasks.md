@@ -16,9 +16,9 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 2. Length and checksum
 
-- [ ] 2.1 Red: add `tests/writer_length.cpp` for "Calculated length and checksum" and list it in `CMakeLists.txt`; verify that it fails
-- [ ] 2.2 Green: leave room for both fields and fill them at the end of `fill`, first `length` and then `checksum`; verify that the new tests pass
-- [ ] 2.3 Replace the status note in `README.md`, and add a section "Write a frame" with the frame of "Parse a frame", the results of `process()`, and who owns the buffer; verify that the example compiles and runs as printed
+- [x] 2.1 Red: add `tests/writer_length.cpp` for "Calculated length and checksum" and list it in `CMakeLists.txt`; verify that it fails
+- [x] 2.2 Green: leave room for both fields and fill them at the end of `fill`, first `length` and then `checksum`; verify that the new tests pass
+- [x] 2.3 Replace the status note in `README.md`, and add a section "Write a frame" with the frame of "Parse a frame", the results of `process()`, and who owns the buffer; verify that the example compiles and runs as printed
 
 ## 3. Tuples
 

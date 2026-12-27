@@ -1,10 +1,8 @@
 # polyglot
 
-Polyglot is a C++23, header-only library for describing and parsing text and binary frames. A schema lists the fields of a frame in wire order, and the parser finds their boundaries, decodes their values, and passes each valid frame to a callback.
+Polyglot is a C++23, header-only library for describing, parsing, and writing text and binary frames. A schema lists the fields of a frame in wire order. The parser finds their boundaries, decodes their values, and passes each valid frame to a callback. The writer takes the values from a callback and builds the frame around them.
 
-It never allocates. It copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
-
-> **Status:** Parsing is implemented and covered by tests. Writing frames is not available yet.
+It never allocates. The parser copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
 
 ## Add it to a project
 
@@ -81,6 +79,38 @@ Each call to `process()` parses one frame from the start of its input:
 | Another error     | The frame is invalid and the callback has not run. The application decides how to resynchronize.       |
 
 An invalid schema does not compile. The parser cannot be copied or moved, and its callback must not call `process()` on the same parser.
+
+## Write a frame
+
+The writer takes the same schema. Its callback gives the values, and the writer adds everything else, here the start byte, the length, and the stop byte:
+
+```cpp
+#include <polyglot/writer.hpp>
+
+using polyglot::set;
+
+int main()
+{
+  const std::array<std::uint8_t, 2> letters{0x41, 0x42};
+
+  polyglot::writer writer{frame{}, [&](auto& data) { data.fill(set<1>(letters)); }};
+
+  std::array<std::uint8_t, 64> output;
+  auto written = writer.process(output); // 02 02 41 42 03
+  assert(written && written->size() == 5);
+}
+```
+
+`set<Id>(value)` gives the value of one field. One call of `fill` gives all of them, in any order. A field that is missing, repeated, or unknown does not compile, and neither does a value that would be narrowed. An integer of another type is accepted if its value fits the field.
+
+Each call to `process()` runs the callback once and writes one frame at the start of the output:
+
+| Result   | What to do                                                                                                                   |
+| :------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| A span   | It shows exactly the bytes of the frame, inside your output. Send them before you use this part of the output again.         |
+| An error | There is no frame, and the output holds unspecified bytes. The reason is, for example, a value or an output that is too small. |
+
+The error is `codec_value_out_of_range` for a value that does not fit its field and for an output without enough room, and `field_omitted` if the callback has not called `fill`. The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. Pass the result of `set` on directly, because it refers to its value.
 
 ## Describe the fields
 

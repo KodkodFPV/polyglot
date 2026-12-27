@@ -67,7 +67,8 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/parser_contents.cpp
     tests/parser_partial.cpp
     tests/writer_frame.cpp
-    tests/writer_value.cpp)
+    tests/writer_value.cpp
+    tests/writer_length.cpp)
   target_link_libraries(polyglot_tests PRIVATE polyglot Catch2::Catch2WithMain)
   target_compile_definitions(polyglot_tests PRIVATE
     "POLYGLOT_PROJECT_VERSION=\"${PROJECT_VERSION}\""

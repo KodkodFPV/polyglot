@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <array>
 #include <span>
 #include <expected>
 #include <functional>
@@ -17,6 +18,7 @@
 #include "schema/fields/framing.hpp"
 #include "schema/frame.hpp"
 #include "schema/traits/identity.hpp"
+#include "schema/traits/position.hpp"
 
 #include "writer/container.hpp"
 #include "writer/output.hpp"
@@ -45,7 +47,25 @@ namespace polyglot
       detail::validate_given<Given...>(std::type_identity<Frame>{});
 
       m_output.start();
-      [&]<std::size_t... I>(std::index_sequence<I...>) { (write<std::tuple_element_t<I, fields_type>>(given...), ...); }(std::make_index_sequence<field_count>{});
+
+      std::array<std::size_t, field_count + 1> offsets{}; // Where every field starts, and where the last one ends.
+      [&]<std::size_t... I>(std::index_sequence<I...>) { ((write<std::tuple_element_t<I, fields_type>>(given...), offsets[I + 1] = m_output.position()), ...); }(std::make_index_sequence<field_count>{});
+
+      // The checksum may cover the length, so the length must be final before.
+      if constexpr (constexpr auto position = traits::position_length<Frame>; position != traits::npos)
+      {
+        using length_type = std::tuple_element_t<position, fields_type>;
+
+        m_output.patch(offsets[position], [&](std::span<std::uint8_t> room) { return length_type::encode(offsets[length_type::to + 1] - offsets[length_type::from], room); });
+      }
+
+      if constexpr (constexpr auto position = traits::position_checksum<Frame>; position != traits::npos)
+      {
+        using checksum_type = std::tuple_element_t<position, fields_type>;
+
+        m_output.patch(offsets[position], [&](std::span<std::uint8_t> room) { return checksum_type::encode(checksum_type::calculate(m_output.written(offsets[checksum_type::from], offsets[checksum_type::to + 1])), room); });
+      }
+
       m_output.finish();
     }
 
@@ -63,6 +83,8 @@ namespace polyglot
     {
       if constexpr (traits::is_field<Field>)
         detail::write_field(m_output, Field{}, given...);
+      else if constexpr (traits::is_length<Field> || traits::is_checksum<Field>)
+        m_output.skip(Field::size_policy_type::size);
       else
         m_output.write([](std::span<std::uint8_t> room) { return Field::encode(room); });
     }
