@@ -88,7 +88,7 @@ The width of an element is a template parameter, calculated with the functions t
 result.write([&](std::span<std::uint8_t> room) { return value<T, size::fixed<Width>, Codec>::encode(converted, room); });
 ```
 
-The field fills itself, a binary codec gets the right width, and the writer calls no codec. Named quotes can leave a width that the codec cannot write, because the schema only promises that one of its quotes fits. The value then keeps its own width, and the test of the slot reports it.
+The field fills itself, a binary codec gets the right width, and the writer calls no codec. A prefix, a terminator, or quotes show where a value ends, so a text or a decimal keeps its own width there. A codec with an `encoded_size` always writes that many bytes and could not fit such a slot at all, so it gets the width that is left. Named quotes can leave a width that the codec cannot write, because the schema only promises that one of its quotes fits. The value then keeps its own width, and the test of the slot reports it.
 
 A `list_builder` finds the width of its elements in the type of the list. There is one case where it cannot: an implicit list with `MaxNum` 1 in a region of a known width gives this width to its only element. `list_builder` has a second template parameter for it, which has another value than its default only here.
 
@@ -108,6 +108,8 @@ Alternative that was rejected: writing character by character. The codec would h
 
 - The writer takes the first quotes that do not occur in the text. The application could not foresee the frame, and each text would be searched.
 - The first quotes of the schema are the default. A reader of the callback could not see that there are any.
+
+The writer has the value of a key, but not its quotes. The callback names them with `set<Id, Quote>()`, and `fill` joins both.
 
 ### The message is a template parameter
 
@@ -136,10 +138,10 @@ They mirror `parser/`: the same question has its answer in the file with the sam
 
 ## Risks / Trade-offs
 
-- **A value with a separator gives a wrong frame without an error** → documented in `README.md`. Quotes with an escape are the way out for a `text`.
+- **A value with a separator gives a wrong frame without an error** → documented in `README.md`. Quotes with an escape are the way out for a `text`, if their closing marker has one byte. With a longer one, a text can end like the start of the marker. Of all 3280 texts of up to seven characters from `a`, `>`, and `%`, 820 were not read back from `<<`, `>>`, and `%%`, and 729 of them cannot be written with any placement of the escapes.
+- **A calculated prefix can equal a terminator or a marker around it** → documented in `README.md`. The schema already allows this conflict, and a test would search the written bytes.
 - **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level.
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
-- **A key in mandatory quotes:** a message whose key has the size `quoted` cannot be written. The callback cannot give the key, so it cannot name its quotes, and the writer never chooses them. This does not compile, with the diagnostic for quotes that are not named. A `quotable` key is written without quotes.
 - **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. The `compile_fail` tests find this text with GCC and MSVC.
 - **Memory:** no heap. A `writer` holds only the callback.
 - **Stack:** `output` takes 48 bytes on a 64-bit PC, and a `list_builder` 16. The largest stack frame of the example below is 256 bytes.

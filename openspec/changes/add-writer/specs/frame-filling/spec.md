@@ -48,7 +48,7 @@ The callback SHALL call `fill`, also with no arguments for a frame and message w
 - **THEN** the result is the frame with 2 alone
 
 ### Requirement: Accepted values
-A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its value type without narrowing; for `bytes`, this type is `std::span<const std::uint8_t>`. An integer of another type is accepted as well, and one that the value type cannot hold returns `codec_value_out_of_range`.
+A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its value type without narrowing; for `bytes`, this type is `std::span<const std::uint8_t>`. An integer or character of another type is accepted as well, by its number, and one that the value type cannot hold returns `codec_value_out_of_range`.
 
 #### Scenario: Integer literal
 - **GIVEN** a decimal `value` of the type `std::uint16_t`
@@ -60,6 +60,11 @@ A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its 
 - **WHEN** the `int` 70000 or -1 is given
 - **THEN** the call returns `codec_value_out_of_range`
 
+#### Scenario: Character for a number
+- **GIVEN** a one-byte binary `value` of the type `std::uint8_t`
+- **WHEN** the `char` `#` is given
+- **THEN** the element is `23`, whether `char` is signed or not
+
 #### Scenario: Sources of a text
 - **WHEN** a `text` gets a string literal, a `std::string`, and a `std::string_view` with the same characters
 - **THEN** the three frames are equal
@@ -69,7 +74,7 @@ A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its 
 - **THEN** compilation fails
 
 ### Requirement: Lifetime of given values
-A value SHALL only have to live until the `fill` or `append` that takes it returns. The result of `set` refers to its value, so it MUST be passed on directly. A result that is stored in a variable and given from there does not compile.
+A value SHALL only have to live until the `fill` or `append` that takes it returns. The result of `set` refers to its value, so it MUST be passed on directly. A stored result that is given by its name does not compile.
 
 #### Scenario: Buffer inside the callback
 - **GIVEN** a callback that builds a text in a local array
@@ -167,7 +172,7 @@ A list SHALL have at least `MinNum` and at most `MaxNum` elements, including omi
 - **THEN** the call returns `container_invalid_count`
 
 ### Requirement: Omitted values
-Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit a member or an element, whatever its kind: its position holds no bytes, also no markers, but it counts. A `std::optional` with a value gives that value. Anywhere else, neither of them MUST compile.
+Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit a member or an element, whatever its kind: its position holds no bytes, also no markers, but it counts. A `std::optional` with a value gives that value. If the only position of a container is omitted, `process()` returns `container_invalid_count`, because empty content has no positions. Anywhere else, neither of them MUST compile.
 
 #### Scenario: Omitted member
 - **GIVEN** a comma-delimited tuple of three numbers
@@ -188,12 +193,17 @@ Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit 
 - **WHEN** 1, `std::nullopt`, and 2 are given
 - **THEN** the content is `1,,2`
 
+#### Scenario: Only position omitted
+- **GIVEN** a comma-delimited tuple with one member, and a comma-delimited list with `MinNum` 0
+- **WHEN** the member is omitted, or `std::nullopt` is the only appended element
+- **THEN** the calls return `container_invalid_count`
+
 #### Scenario: Position that cannot be omitted
 - **WHEN** a member of an implicit tuple, or a field of the frame, gets `std::nullopt`
 - **THEN** compilation fails
 
 ### Requirement: Quotes named by the application
-`set<Id, Quote>` and `append<Quote>` SHALL name the quotes around an element, which MUST be among those of its size policy. A `quoted` element that is not omitted MUST name them. A `quotable` element without named quotes is written without an enclosure. The writer never chooses quotes itself. A violation MUST NOT compile.
+`set<Id, Quote>` and `append<Quote>` SHALL name the quotes around an element, which MUST be among those of its size policy. A `quoted` element that is not omitted MUST name them. A `quotable` element without named quotes is written without an enclosure. For a field that the message sets, `set<Id, Quote>()` names them without a value. The writer never chooses quotes itself. A violation MUST NOT compile.
 
 #### Scenario: Choice between two quotes
 - **GIVEN** a quotable text with double quotes and brackets
@@ -218,6 +228,15 @@ Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit 
 - **GIVEN** a comma-delimited tuple of a quoted text and a number
 - **WHEN** the text gets `std::nullopt` without named quotes, and the number is 1
 - **THEN** the content is `,1`
+
+#### Scenario: Quotes of a key
+- **GIVEN** a `quoted` command in double quotes, and a message for command 7 with a one-byte field
+- **WHEN** the callback gives `set<command, double_quote>()` and the field 9
+- **THEN** the frame is `22 37 22 09`
+
+#### Scenario: Quotes without a value
+- **WHEN** `set<Id, Quote>()` names a field that the message does not set, or the quotes of a `quoted` key are not named
+- **THEN** compilation fails
 
 #### Scenario: Quotes that the schema does not list
 - **WHEN** `set` names quotes that the size policy does not have, or names quotes for an element with another size policy

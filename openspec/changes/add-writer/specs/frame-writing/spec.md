@@ -99,7 +99,7 @@ For a frame with `contents`, `process<Message>(output)` SHALL write the message 
 - **THEN** compilation fails
 
 ### Requirement: Key of a written message
-The writer SHALL write every header field that the match policy of the message names, with the value from the policy. The callback MUST NOT give such a field. It gives the other header fields together with the fields of the message.
+The writer SHALL write every header field that the match policy of the message names, with the value from the policy. The callback MUST NOT give a value for such a field, but it names the quotes of a `quoted` one. It gives the other header fields together with the fields of the message.
 
 #### Scenario: Key of two fields
 - **GIVEN** a header with a class, an ID, and a sequence number, and a message that requires class 1 and ID 7
@@ -134,7 +134,7 @@ The writer SHALL put the opening marker of the named quotes before the content o
 - **THEN** the element is `"a\"b"`
 
 ### Requirement: Written escapes
-In a `text`, the writer SHALL put the escape of the innermost enclosure around it before each closing marker and each escape, from left to right, but not before an opening marker. If the quotes have no escape, the text is written as given. Escapes are content: a prefix counts them, and they take room in a fixed size.
+In a `text`, the writer SHALL put the escape of the innermost enclosure around it before each closing marker and each escape, from left to right, but not before an opening marker. If the quotes have no escape, the text is written as given. Escapes are content: a prefix counts them, and they take room in a fixed size. They protect every text only if the closing marker has one byte.
 
 #### Scenario: Marker and escape in a text
 - **GIVEN** the marker `"` and the escape `\`
@@ -150,6 +150,11 @@ In a `text`, the writer SHALL put the escape of the innermost enclosure around i
 - **GIVEN** quotes whose marker and escape are both `"`
 - **WHEN** `a"b` is written
 - **THEN** the element is `"a""b"`
+
+#### Scenario: Text that ends like a longer closing marker
+- **GIVEN** the opening marker `<<`, the closing marker `>>`, and the escape `%%`
+- **WHEN** `a>` is written
+- **THEN** the element is `<<a>>>`, although the parser finds the closing marker one byte earlier
 
 #### Scenario: Text in an enclosed list
 - **GIVEN** a comma-delimited list of `text` in one enclosure, with the marker `"` and the escape `\`
@@ -167,7 +172,7 @@ In a `text`, the writer SHALL put the escape of the innermost enclosure around i
 - **THEN** the element is `"a"b"`
 
 ### Requirement: Values are not searched
-The writer SHALL NOT search values for separators, terminators, or markers, or compare the header with other messages. It writes the values as given, even if the parser would read another frame. The application gives values that fit the schema.
+The writer SHALL NOT search values for separators, terminators, or markers, or compare the header with other messages. It writes the values as given, even if the parser would read another frame. The same holds for a prefix that it calculates: its bytes may equal a terminator or marker of a container around it. The application gives values that fit the schema.
 
 #### Scenario: Separator in a value without quotes
 - **GIVEN** a comma-delimited tuple of a `to_region_end` text and a number, terminated by a newline
@@ -179,13 +184,18 @@ The writer SHALL NOT search values for separators, terminators, or markers, or c
 - **WHEN** an empty text and 42 are written
 - **THEN** the frame is `,42\n`, which the parser reads as an omitted text
 
+#### Scenario: Prefix equal to a terminator
+- **GIVEN** a list terminated by a newline, whose texts have a one-byte prefix
+- **WHEN** a text of ten bytes is written
+- **THEN** the call succeeds, although the prefix `0A` is the terminator
+
 #### Scenario: Header of another message
 - **GIVEN** a message for command 1 and a `match::always` message
 - **WHEN** the second message is written with the command 1
 - **THEN** the call succeeds
 
 ### Requirement: Widths fixed by the schema
-An element in a slot of `split::fixed<N>`, and the content of a container with the size `fixed<N>`, MUST take exactly that width; otherwise `process()` returns `field_invalid_size`. A `to_region_end` `value` whose width the schema fixes in this way SHALL be written like one with the size `fixed` of that width.
+An element in a slot of `split::fixed<N>`, and the content of a container with the size `fixed<N>`, MUST take exactly that width; otherwise `process()` returns `field_invalid_size`. A `to_region_end` `value` whose width the schema fixes in this way SHALL be written like one with the size `fixed` of that width. If its codec has an `encoded_size`, so SHALL a `value` with a prefix, a terminator, or quotes, in the width that they leave.
 
 #### Scenario: Text shorter than its slot
 - **GIVEN** a four-byte slot with a `to_region_end` text
@@ -196,6 +206,16 @@ An element in a slot of `split::fixed<N>`, and the content of a container with t
 - **GIVEN** a three-byte slot with a `to_region_end` value and a 32-bit `integer_be`
 - **WHEN** 258 is written
 - **THEN** the slot is `00 01 02`
+
+#### Scenario: Integer with a prefix in a slot
+- **GIVEN** a four-byte slot, and a value with a one-byte prefix and a 32-bit `integer_be`
+- **WHEN** 258 is written
+- **THEN** the slot is `03 00 01 02`
+
+#### Scenario: Only member of a known size
+- **GIVEN** a comma-delimited tuple with the size `fixed<3>`, whose only member is a `to_region_end` value with a 32-bit `integer_be`
+- **WHEN** 258 is written
+- **THEN** the content is `00 01 02`
 
 #### Scenario: Bytes shorter than their slot
 - **GIVEN** a four-byte slot with `to_region_end` `bytes`

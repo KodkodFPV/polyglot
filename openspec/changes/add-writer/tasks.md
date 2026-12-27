@@ -65,6 +65,19 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 - [x] 9.4 Name the errors of a value, of `bytes`, and of a prefix correctly in `README.md`, and say that a result of `set` must not be stored or returned; verify against the tests of these errors
 - [x] 9.5 Run the whole Verification Harness of `AGENTS.md` again; verify zero warnings, that all tests pass, and that `openspec validate --all --strict --json` reports no failure
 
+## 10. Rules settled after the review
+
+- [ ] 10.1 Red: extend `tests/writer_width.cpp` with "Integer with a prefix in a slot", the same with a terminator and with quotes, and "Only member of a known size", also for a list; verify that they fail
+- [ ] 10.2 Green: pass the remaining width on to a value whose codec has an `encoded_size`, and give the only position of a delimited container its known width; verify that the new tests pass
+- [ ] 10.3 Red: extend `tests/writer_tuple.cpp` and `tests/writer_list.cpp` with "Only position omitted"; verify that they fail
+- [ ] 10.4 Green: return `container_invalid_count` for an only position that is omitted; verify that the new tests pass
+- [ ] 10.5 Red: extend `tests/writer_contents.cpp` with "Quotes of a key", for a `quoted` and a `quotable` key and for a key of several fields; add `compile_fail` cases for every part of "Quotes without a value" and for quotes that are named twice; verify that all of them fail
+- [ ] 10.6 Green: accept `set<Id, Quote>()` for a key, and join its quotes with the value of the match policy; describe it in `README.md`; verify that the new tests pass and that the example gives the printed frame
+- [ ] 10.7 Red: extend `tests/writer_value.cpp` with "Character for a number", also for a character that does not fit; verify that it fails
+- [ ] 10.8 Green: compare the numbers of integers and characters in one way; verify that the new tests pass, also with GCC and `-funsigned-char`
+- [ ] 10.9 Add tests for "Text that ends like a longer closing marker" and "Prefix equal to a terminator", which describe the present behavior, and state both limits in `README.md`; verify that the tests pass
+- [ ] 10.10 Run the whole Verification Harness of `AGENTS.md` again, and measure code size and time as in 8.3; verify zero warnings, that all tests pass, that `openspec validate --all --strict --json` reports no failure, and that `design.md` holds the new numbers
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill.
