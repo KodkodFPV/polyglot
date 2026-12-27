@@ -11,6 +11,7 @@
 
 #include <polyglot/schema/fields/containers.hpp>
 
+#include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
 
 #include <polyglot/schema/traits/identity.hpp>
@@ -25,11 +26,13 @@ namespace polyglot
 {
   namespace detail
   {
-    // The arguments of one set(). It only refers to them.
-    template<auto Id, typename... Values>
+    // The arguments of one set(). It only refers to them. Without named quotes, Quote is void.
+    template<auto Id, typename Quote, typename... Values>
     struct given_field
     {
       static constexpr auto id = Id;
+
+      using quote_type = Quote;
 
       std::tuple<Values...> values;
     };
@@ -37,8 +40,8 @@ namespace polyglot
     template<typename T>
     inline constexpr bool is_given_field = false;
 
-    template<auto Id, typename... Values>
-    inline constexpr bool is_given_field<given_field<Id, Values...>> = true;
+    template<auto Id, typename Quote, typename... Values>
+    inline constexpr bool is_given_field<given_field<Id, Quote, Values...>> = true;
 
     // Checks the arguments that give the fields of the containers.
     template<typename... Given, typename... Containers>
@@ -67,8 +70,17 @@ namespace polyglot
     template<typename T>
     inline constexpr bool is_optional<std::optional<T>> = true;
 
+    template<typename SizePolicy, typename Quote>
+    inline constexpr bool has_quote = false;
+
+    template<typename... Quotes, typename Quote>
+    inline constexpr bool has_quote<size::quoted<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
+
+    template<typename... Quotes, typename Quote>
+    inline constexpr bool has_quote<size::quotable<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
+
     // Writes one position of a container. An omitted one holds no bytes, not even those of its size policy.
-    template<typename SplitPolicy, typename Element, typename First, typename... Rest>
+    template<typename Quote, typename SplitPolicy, typename Element, typename First, typename... Rest>
     void write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
     {
       static_assert(traits::is_tuple<Element> || sizeof...(Rest) == 0, "writer: only a tuple takes several arguments");
@@ -79,7 +91,13 @@ namespace polyglot
 
         if constexpr (!std::same_as<std::remove_cvref_t<First>, std::nullopt_t>)
           if (first)
-            write_position(result, split_policy, element, *std::forward<First>(first));
+            write_position<Quote>(result, split_policy, element, *std::forward<First>(first));
+      }
+      else if constexpr (!std::is_void_v<Quote>)
+      {
+        static_assert(has_quote<typename Element::size_policy_type, Quote>, "writer: the size policy of the element does not have these quotes");
+
+        write_element(result, Quote{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
       }
       else
         write_element(result, typename Element::size_policy_type{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
@@ -90,7 +108,9 @@ namespace polyglot
     void write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
     {
       auto& field = std::get<find_given<Field, Given...>()>(std::tie(given...));
-      std::apply([&]<typename... Values>(Values&&... values) { write_position(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
+      using quote_type = typename std::remove_cvref_t<decltype(field)>::quote_type;
+
+      std::apply([&]<typename... Values>(Values&&... values) { write_position<quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
     }
 
     // Writes what stands before a position that is not the first one.
@@ -118,10 +138,11 @@ namespace polyglot
     }
   }
 
-  // Names a field and gives its value, or the fields of its tuple. Pass the result on directly: it refers to its arguments.
-  template<auto Id, typename... Values>
+  // Names a field and gives its value, or the fields of its tuple. Quote names the quotes around it, one of those in the schema.
+  // Pass the result on directly: it refers to its arguments.
+  template<auto Id, typename Quote = void, typename... Values>
     requires (sizeof...(Values) > 0)
-  [[nodiscard]] constexpr detail::given_field<Id, Values&&...> set(Values&&... values)
+  [[nodiscard]] constexpr detail::given_field<Id, Quote, Values&&...> set(Values&&... values)
   {
     return {std::forward_as_tuple(std::forward<Values>(values)...)};
   }

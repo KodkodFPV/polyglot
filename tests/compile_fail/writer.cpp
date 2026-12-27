@@ -1,9 +1,11 @@
 #include <polyglot/writer.hpp>
 #include <polyglot/codec/binary_float_le.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
+#include <polyglot/codec/ascii_text.hpp>
 
 #include <cstdint>
 #include <array>
+#include <string_view>
 #include <optional>
 
 namespace size = polyglot::size;
@@ -17,6 +19,11 @@ using pair_frame = polyglot::frame<polyglot::field<1, byte>, polyglot::field<2, 
 
 template<typename Policy, typename Split, typename... Fields>
 using row_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<Policy, Split, Fields...>>>;
+
+using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
+using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
+using quoted_text = polyglot::value<std::string_view, size::quoted<double_quote>, polyglot::codec::ascii::text>;
+using quoted_frame = polyglot::frame<polyglot::field<1, quoted_text>, polyglot::field<2, byte>>;
 
 using bytes_frame = row_frame<size::fixed<2>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, byte>>;
 
@@ -67,6 +74,12 @@ void instantiate()
   write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(std::nullopt))); });
 #elif defined(POLYGLOT_CASE_OMITTED_FIELD)
   write<pair_frame>([](auto& data) { data.fill(set<1>(std::optional<int>{1}), set<2>(1.5F)); });
+#elif defined(POLYGLOT_CASE_UNNAMED_QUOTES)
+  write<quoted_frame>([](auto& data) { data.fill(set<1>("a"), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_UNLISTED_QUOTES)
+  write<quoted_frame>([](auto& data) { data.fill(set<1, brackets>("a"), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_QUOTES_WITHOUT_POLICY)
+  write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>("a"), set<2, double_quote>(1)); });
 #else
 #error Unknown negative writer test
 #endif

@@ -289,7 +289,18 @@ polyglot::writer sample_writer{sample_frame{}, [](auto& data)
 
 This writes `7,1/2\n`. Under `split::delimited`, `std::nullopt` or an empty `std::optional` omits a position: with `set<sample_id::point>(std::nullopt)`, the line is `7,\n`.
 
-The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in [quotes](#quotes).
+`set<Id, Quote>` names the quotes around an element, one of those in its size policy. Here is a writer for the row with a name and a code from [Quotes](#quotes):
+
+```cpp
+polyglot::writer place_writer{place_frame{}, [](auto& data)
+{
+  data.fill(set<place_id::row>(set<place_id::name, double_quote>("say \"hi\""), set<place_id::code>(42)));
+}};
+```
+
+This writes `"say \"hi\"",42\n`: in a text, the writer puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The writer never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
+
+The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 
 ## Handle different messages
 

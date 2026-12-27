@@ -28,9 +28,9 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 4. Quotes and escapes
 
-- [ ] 4.1 Red: add `tests/writer_quoted.cpp` for "Choice between two quotes", "Omitted quoted element", "Different markers", "Escaped bytes", "Marker and escape in a text", "Opening marker in a text", "Escape equal to the marker", and "Quotes without an escape", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Quoted element without named quotes" and for both parts of "Quotes that the schema does not list"; verify that all of them fail
-- [ ] 4.2 Green: write the markers of the named quotes, keep the innermost open ones in `output`, and add the escapes of a text in place; verify that the new tests pass, also with an output that has room for exactly the escaped text, and with one byte less
-- [ ] 4.3 Describe `set<Id, Quote>` in the section "Quotes" of `README.md`; verify that the example compiles and gives the printed frame
+- [x] 4.1 Red: add `tests/writer_quoted.cpp` for "Choice between two quotes", "Omitted quoted element", "Different markers", "Escaped bytes", "Marker and escape in a text", "Opening marker in a text", "Escape equal to the marker", and "Quotes without an escape", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Quoted element without named quotes" and for both parts of "Quotes that the schema does not list"; verify that all of them fail
+- [x] 4.2 Green: write the markers of the named quotes, keep the innermost open ones in `output`, and add the escapes of a text in place; verify that the new tests pass, also with an output that has room for exactly the escaped text, and with one byte less
+- [x] 4.3 Describe `set<Id, Quote>` in the section "Quotes" of `README.md`; verify that the example compiles and gives the printed frame
 
 ## 5. Lists
 

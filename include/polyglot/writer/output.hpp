@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <utility>
+#include <algorithm>
 #include <span>
 #include <optional>
 #include <expected>
@@ -9,6 +11,8 @@
 #include <polyglot/error.hpp>
 
 #include <polyglot/schema/fields/elements.hpp>
+
+#include <polyglot/schema/policy/size.hpp>
 
 
 namespace polyglot::detail
@@ -30,6 +34,7 @@ namespace polyglot::detail
     {
       m_position = 0;
       m_error.reset();
+      m_quote = nullptr;
       m_is_finished = false;
     }
 
@@ -57,9 +62,21 @@ namespace polyglot::detail
     }
 
     // The bytes between two positions.
-    std::span<const std::uint8_t> written(std::size_t from, std::size_t to) const
+    std::span<std::uint8_t> written(std::size_t from, std::size_t to) const
     {
       return m_bytes.subspan(from, to - from);
+    }
+
+    // The quotes of the innermost open enclosure, or null.
+    const size::active_quote* quote() const
+    {
+      return m_quote;
+    }
+
+    // Returns the quotes that were set before.
+    const size::active_quote* set_quote(const size::active_quote* quote)
+    {
+      return std::exchange(m_quote, quote);
     }
 
     void fail(err::id error)
@@ -101,6 +118,21 @@ namespace polyglot::detail
       });
     }
 
+    // Fills what was written from this position on with zeros up to the size.
+    void fill(std::size_t start, std::size_t size)
+    {
+      write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, err::id>
+      {
+        const auto used = m_position - start;
+        if (used > size || size - used > room.size())
+          return std::unexpected(err::id::codec_value_out_of_range);
+
+        std::ranges::fill(room.first(size - used), std::uint8_t{0});
+
+        return size - used;
+      });
+    }
+
     // Fills the room that was left at an earlier position.
     template<typename Encode>
     void patch(std::size_t position, Encode encode)
@@ -114,9 +146,10 @@ namespace polyglot::detail
     // ========
 
   private:
-    std::span<std::uint8_t> m_bytes;
-    std::size_t             m_position = 0;
-    std::optional<err::id>  m_error;
-    bool                    m_is_finished = false;
+    std::span<std::uint8_t>   m_bytes;
+    std::size_t               m_position = 0;
+    std::optional<err::id>    m_error;
+    const size::active_quote* m_quote = nullptr;
+    bool                      m_is_finished = false;
   };
 }

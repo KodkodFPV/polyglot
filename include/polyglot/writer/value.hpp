@@ -5,13 +5,22 @@
 #include <type_traits>
 #include <utility>
 #include <concepts>
+#include <algorithm>
+#include <array>
+#include <string_view>
 #include <span>
 #include <expected>
 
 #include <polyglot/error.hpp>
 
+#include <polyglot/parser/cursor.hpp>
+
 #include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/elements.hpp>
+
+#include <polyglot/schema/policy/size.hpp>
+
+#include <polyglot/schema/traits/size_policy.hpp>
 
 #include "output.hpp"
 
@@ -57,6 +66,61 @@ namespace polyglot::detail
     }
   }
 
+  template<typename Element>
+  inline constexpr bool is_text_value = false;
+
+  template<typename SizePolicy, typename Codec>
+  inline constexpr bool is_text_value<value<std::string_view, SizePolicy, Codec>> = true;
+
+  // Puts an escape before every escape and closing marker between start and the position.
+  inline void escape_text(output& result, std::size_t start)
+  {
+    const auto* quote = result.quote();
+    if (!quote || quote->escape.empty())
+      return;
+
+    // Returns the width of the escape or closing marker that stands here, or zero. The whole text has been written, so the answer is known.
+    auto measure = [&](const cursor& text) -> std::size_t
+    {
+      for (const auto sequence : std::array{quote->escape, quote->close})
+        if (text.stands(sequence).value_or(false))
+          return sequence.size();
+
+      return 0;
+    };
+
+    const auto size = result.position() - start;
+
+    std::size_t count = 0;
+    for (cursor text{result.written(start, start + size), size}; !text.is_finished();)
+    {
+      const auto width = measure(text);
+      count += width > 0;
+      text.advance(std::max<std::size_t>(width, 1));
+    }
+
+    result.skip(count * quote->escape.size());
+
+    const auto bytes = result.written(start, result.position());
+    if (bytes.size() == size) // Nothing to escape, or no room for it.
+      return;
+
+    // The text moves to the end of its room and is copied back from there. The target reaches the source only behind the last escape.
+    std::ranges::copy_backward(bytes.first(size), bytes.end());
+
+    auto target = bytes.begin();
+    for (cursor text{bytes.last(size), size}; !text.is_finished();)
+    {
+      const auto width = measure(text);
+      if (width > 0)
+        target = std::ranges::copy(quote->escape, target).out;
+
+      // One by one, because the target may be the source.
+      for (const auto byte : *text.take(std::max<std::size_t>(width, 1)))
+        *target++ = byte;
+    }
+  }
+
   // Each write_content() overload writes what stands between the prefix or the markers of an element.
   template<typename Element, typename Value>
     requires (!concepts::is_divided<Element>)
@@ -66,6 +130,20 @@ namespace polyglot::detail
     if (!converted)
       return result.fail(converted.error());
 
-    result.write([&](std::span<std::uint8_t> room) { return Element::encode(*converted, room); });
+    if constexpr (is_text_value<Element>)
+    {
+      using open_type = polyglot::value<std::string_view, size::to_region_end, typename Element::codec_type>;
+      using size_policy_type = typename Element::size_policy_type;
+
+      const auto start = result.position();
+      result.write([&](std::span<std::uint8_t> room) { return open_type::encode(*converted, room); });
+      escape_text(result, start);
+
+      // Escapes are content, so a fixed size is filled behind them.
+      if constexpr (traits::is_size_policy_fixed<size_policy_type>)
+        result.fill(start, size_policy_type::size);
+    }
+    else
+      result.write([&](std::span<std::uint8_t> room) { return Element::encode(*converted, room); });
   }
 }
