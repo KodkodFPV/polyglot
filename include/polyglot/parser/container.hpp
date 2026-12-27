@@ -16,7 +16,7 @@
 
 #include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
-#include <polyglot/schema/traits/wire_size.hpp>
+#include <polyglot/schema/traits/suffix_width.hpp>
 
 #include "reader.hpp"
 #include "size.hpp"
@@ -141,7 +141,9 @@ namespace polyglot::detail
           return failed;
       }
 
-      auto member = content.before(traits::reserved_width<SplitPolicy, Index, Fields...>());
+      constexpr auto suffix = *traits::member_suffix_width<SplitPolicy, Index, Fields...>();
+
+      auto member = content.before(suffix);
       if (!member)
         return member.error();
 

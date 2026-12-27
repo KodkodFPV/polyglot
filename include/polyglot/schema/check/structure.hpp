@@ -27,8 +27,9 @@
 #include <polyglot/schema/traits/range.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
-#include <polyglot/schema/traits/wire_size.hpp>
-#include <polyglot/schema/traits/boundary.hpp>
+#include <polyglot/schema/traits/suffix_width.hpp>
+
+#include "wire_size.hpp"
 
 
 namespace polyglot::check
@@ -173,7 +174,7 @@ namespace polyglot::check
       using position_type = decltype(position_endings<Split>(Endings{}));
 
       if constexpr (traits::is_split_policy_fixed<Split>)
-        static_assert((traits::fits<Fields>(Split::size) && ...), "Split fixed: child wire size must fit a complete slot");
+        static_assert((fits<Fields>(Split::size) && ...), "Split fixed: child wire size must fit a complete slot");
 
       // Without a separator, a tuple tests for its end only after its last member.
       if constexpr (traits::is_split_policy_delimited<Split>)
@@ -188,7 +189,7 @@ namespace polyglot::check
 
       []<std::size_t... I>(std::index_sequence<I...>)
       {
-        (check_element<traits::independent_end<Split, I, Fields...>(), traits::member_width<Split, I, Fields...>(Size)>(std::type_identity<typename Fields::element_type>{}, element_endings<Split, traits::reserved_width<Split, I, Fields...>()>(position_type{})), ...);
+        (check_element<traits::member_suffix_width<Split, I, Fields...>().has_value(), member_width<Split, I, Fields...>(Size)>(std::type_identity<typename Fields::element_type>{}, element_endings<Split, traits::member_suffix_width<Split, I, Fields...>().value_or(0)>(position_type{})), ...);
       }(std::index_sequence_for<Fields...>{});
     }
 
@@ -198,7 +199,7 @@ namespace polyglot::check
       using position_type = decltype(position_endings<Split>(Endings{}));
 
       if constexpr (traits::is_split_policy_fixed<Split>)
-        static_assert(traits::fits<Element>(Split::size), "Split fixed: child wire size must fit a complete slot");
+        static_assert(fits<Element>(Split::size), "Split fixed: child wire size must fit a complete slot");
 
       check_position<Element>(position_type{});
 
@@ -209,7 +210,7 @@ namespace polyglot::check
       constexpr bool end = !traits::is_split_policy_implicit<Split> || Max == 1;
       constexpr bool known = traits::is_split_policy_fixed<Split> || (Max == 1 && Size != 0);
 
-      check_element<end, known ? traits::member_width<Split, 0, Element>(Size) : traits::unbounded>(std::type_identity<Element>{}, element_endings<Split, 0>(position_type{}));
+      check_element<end, known ? member_width<Split, 0, Element>(Size) : unbounded>(std::type_identity<Element>{}, element_endings<Split, 0>(position_type{}));
     }
 
     // Can the container hold more than one position, so that its separator must occur?
@@ -233,10 +234,10 @@ namespace polyglot::check
       // Size policy
       static_assert(IndependentEnd || !traits::is_size_policy_to_region_end<policy_type>, "to_region_end: requires an independent end and a fixed wire suffix");
       static_assert(IndependentEnd || !traits::is_size_policy_quotable<policy_type>, "quotable: requires an independent end and a fixed wire suffix");
-      static_assert(Width == traits::unbounded || traits::fits<Element>(Width), "Element: must be able to fill the width its container leaves");
+      static_assert(Width == unbounded || fits<Element>(Width), "Element: must be able to fill the width its container leaves");
 
       if constexpr (traits::is_size_policy_dynamic<policy_type>)
-        static_assert(traits::content_size<Element>::size().minimum <= traits::size_limit<policy_type::payload_size_field_size, typename policy_type::codec_type>(), "dynamic: prefix must be able to state the smallest content size");
+        static_assert(content_size<Element>::size().minimum <= size_limit<policy_type::payload_size_field_size, typename policy_type::codec_type>(), "dynamic: prefix must be able to state the smallest content size");
 
       if constexpr (traits::is_enum<Element> && traits::is_size_policy_to_region_end<policy_type>)
         static_assert(!cases_contain<Element>(Endings{}), "enumeration: case must not contain a sequence that may end it");
@@ -246,8 +247,8 @@ namespace polyglot::check
         using split_type = typename Element::split_policy_type;
         using content_type = decltype(content_endings<policy_type>(Endings{}));
 
-        constexpr auto size = traits::content_width<policy_type>(Width);
-        static_assert(size == traits::unbounded || traits::content_size<Element>::accepts(size), "Container: elements must be able to fill the known content size");
+        constexpr auto size = content_width<policy_type>(Width);
+        static_assert(size == unbounded || content_size<Element>::accepts(size), "Container: elements must be able to fill the known content size");
 
         // A single position never needs its separator.
         if constexpr (traits::is_split_policy_delimited<split_type> && separates(std::type_identity<Element>{}))
@@ -258,26 +259,28 @@ namespace polyglot::check
     }
 
     // The marker ends a root field only if the parser searches for it there.
-    template<traits::boundary Boundary, typename... Fields>
-    consteval auto root_endings(std::type_identity<frame<Fields...>>)
+    template<std::size_t Index, typename Frame>
+    consteval auto root_endings()
     {
-      constexpr auto marker = traits::position_marker<frame<Fields...>>;
+      using fields_type = typename Frame::fields_type;
 
-      if constexpr (marker != traits::npos && Boundary.end_field == marker)
-        return endings<ending<std::tuple_element_t<marker, std::tuple<Fields...>>::sequence, Boundary.reserved>>{};
+      constexpr auto suffix = traits::suffix_width<Index, Frame>;
+
+      if constexpr (traits::is_open_ended<std::tuple_element_t<Index, fields_type>> && !traits::is_covered<Index, Frame> && suffix.has_value())
+        return endings<ending<std::tuple_element_t<traits::position_marker<Frame>, fields_type>::sequence, *suffix>>{};
       else
         return endings<>{};
     }
 
     template<typename... Fields>
-    consteval void check_frame_elements(std::type_identity<frame<Fields...>> root)
+    consteval void check_frame_elements(std::type_identity<frame<Fields...>>)
     {
       [&]<std::size_t... I>(std::index_sequence<I...>)
       {
         ([&]
         {
           if constexpr (traits::is_field<Fields>)
-            check_element<traits::field_boundary<I, frame<Fields...>>.end_field != traits::npos, traits::unbounded>(std::type_identity<typename Fields::element_type>{}, root_endings<traits::field_boundary<I, frame<Fields...>>>(root));
+            check_element<traits::suffix_width<I, frame<Fields...>>.has_value(), unbounded>(std::type_identity<typename Fields::element_type>{}, root_endings<I, frame<Fields...>>());
         }(), ...);
       }(std::index_sequence_for<Fields...>{});
     }
@@ -339,15 +342,15 @@ namespace polyglot::check
 
     // The parser reads a message like an implicit tuple in the region of contents.
     template<typename... Fields, typename Policy, typename... Members>
-    consteval void check_message_elements(std::type_identity<frame<Fields...>> root, std::type_identity<content<Policy, Members...>>)
+    consteval void check_message_elements(std::type_identity<frame<Fields...>>, std::type_identity<content<Policy, Members...>>)
     {
-      constexpr auto boundary = traits::field_boundary<traits::position_contents<frame<Fields...>>, frame<Fields...>>;
+      constexpr auto contents = traits::position_contents<frame<Fields...>>;
 
-      using endings_type = decltype(root_endings<boundary>(root));
+      using endings_type = decltype(root_endings<contents, frame<Fields...>>());
 
       [&]<std::size_t... I>(std::index_sequence<I...>)
       {
-        (check_element<boundary.end_field != traits::npos && traits::independent_end<split::implicit, I, Members...>(), traits::unbounded>(std::type_identity<typename Members::element_type>{}, element_endings<split::implicit, traits::reserved_width<split::implicit, I, Members...>()>(endings_type{})), ...);
+        (check_element<traits::suffix_width<contents, frame<Fields...>>.has_value() && traits::member_suffix_width<split::implicit, I, Members...>().has_value(), unbounded>(std::type_identity<typename Members::element_type>{}, element_endings<split::implicit, traits::member_suffix_width<split::implicit, I, Members...>().value_or(0)>(endings_type{})), ...);
       }(std::index_sequence_for<Members...>{});
     }
 
@@ -362,15 +365,15 @@ namespace polyglot::check
         using length_type = std::tuple_element_t<length, std::tuple<Fields...>>;
 
         if constexpr (length_type::from <= contents && contents <= length_type::to)
-          static_assert(traits::detail::join(traits::measure_fields<Fields...>(length_type::from, length_type::to + 1), traits::measure_fields<Members...>(0, sizeof...(Members))).minimum <= traits::size_limit<length_type::size_policy_type::size, typename length_type::codec_type>(), "field length: codec must be able to state the smallest range size");
+          static_assert(join(measure_fields<Fields...>(length_type::from, length_type::to + 1), measure_fields<Members...>(0, sizeof...(Members))).minimum <= size_limit<length_type::size_policy_type::size, typename length_type::codec_type>(), "field length: codec must be able to state the smallest range size");
       }
     }
 
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message(std::type_identity<frame<Fields...>> root, std::type_identity<content<Policy, Members...>> message)
     {
-      constexpr auto frame_size = traits::measure_fields<Fields...>(0, sizeof...(Fields));
-      constexpr auto message_size = traits::measure_fields<Members...>(0, sizeof...(Members));
+      constexpr auto frame_size = measure_fields<Fields...>(0, sizeof...(Fields));
+      constexpr auto message_size = measure_fields<Members...>(0, sizeof...(Members));
 
       static_assert(frame_size.minimum > 0 || message_size.minimum > 0,        "frame: must occupy at least one byte");
       static_assert(polyglot::detail::has_unique_ids<Fields..., Members...>(), "contents: message field IDs must differ from those of the frame");
@@ -437,7 +440,7 @@ namespace polyglot::check
         static_assert(length_range.second < top_field_count, "field length: to must refer to an existing zero-based field position");
 
         using length_type = std::tuple_element_t<pos_length, std::tuple<Fields...>>;
-        static_assert(traits::measure_fields<Fields...>(length_type::from, length_type::to + 1).minimum <= traits::size_limit<length_type::size_policy_type::size, typename length_type::codec_type>(), "field length: codec must be able to state the smallest range size");
+        static_assert(measure_fields<Fields...>(length_type::from, length_type::to + 1).minimum <= size_limit<length_type::size_policy_type::size, typename length_type::codec_type>(), "field length: codec must be able to state the smallest range size");
       }
 
       if constexpr (count_checksum == 1)
@@ -454,7 +457,7 @@ namespace polyglot::check
       detail::check_frame_elements(std::type_identity<frame_type>{});
 
       // The width of contents is unknown here, so each message is checked together with the frame.
-      static_assert(count_contents > 0 || traits::measure_fields<Fields...>(0, top_field_count).minimum > 0, "frame: must occupy at least one byte");
+      static_assert(count_contents > 0 || measure_fields<Fields...>(0, top_field_count).minimum > 0, "frame: must occupy at least one byte");
 
       // Messages
       if constexpr (count_contents == 1)

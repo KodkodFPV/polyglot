@@ -10,13 +10,14 @@
 #include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/range.hpp>
-#include <polyglot/schema/traits/boundary.hpp>
-#include <polyglot/schema/traits/wire_size.hpp>
+#include <polyglot/schema/traits/suffix_width.hpp>
+#include <polyglot/schema/check/wire_size.hpp>
 
 #include "checksum.hpp"
 
 #include <cstdint>
 
+namespace check = polyglot::check;
 namespace size = polyglot::size;
 namespace traits = polyglot::traits;
 
@@ -53,20 +54,30 @@ static_assert(traits::position_id<10, frame_type> == 2);
 static_assert(traits::range<traits::position_length<frame_type>, polyglot::start<'A'>, polyglot::length<3, 4, 1, u8>, polyglot::field<10, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, polyglot::field<12, polyglot::bytes<size::fixed<1>>>, polyglot::field<11, polyglot::bytes<size::to_region_end>>, polyglot::checksum<std::uint8_t, 1, 3, 4, u8, checksum8>, polyglot::stop<'\r'>, polyglot::delimiter<'\n'>>().first == 3);
 
 // A length ends every field it covers; fields outside its range end themselves.
-static_assert(traits::field_boundary<2, frame_type>.end_field == traits::npos);
-static_assert(traits::field_boundary<3, frame_type>.end_field == 1 && traits::field_boundary<3, frame_type>.reserved == 0);
-static_assert(traits::field_boundary<4, frame_type>.end_field == 1 && traits::field_boundary<4, frame_type>.reserved == 0);
-static_assert(traits::field_boundary<5, frame_type>.end_field == traits::npos);
+static_assert(!traits::is_covered<2, frame_type> && traits::suffix_width<2, frame_type> == 0u);
+static_assert(traits::is_covered<3, frame_type> && traits::suffix_width<3, frame_type> == 0u);
+static_assert(traits::is_covered<4, frame_type> && traits::suffix_width<4, frame_type> == 0u);
+static_assert(!traits::is_covered<5, frame_type> && traits::suffix_width<5, frame_type> == 0u);
 
 // A to_region_end field reserves the fixed fields that precede its end; a fixed field reserves nothing.
 using rest = polyglot::field<1, polyglot::bytes<size::to_region_end>>;
 using pair = polyglot::field<2, polyglot::bytes<size::fixed<2>>>;
 using length_bounded = polyglot::frame<polyglot::length<1, 2, 1, u8>, rest, pair, polyglot::stop<'!'>>;
 using marker_bounded = polyglot::frame<rest, pair, polyglot::stop<'!'>>;
-static_assert(traits::field_boundary<1, length_bounded>.end_field == 0 && traits::field_boundary<1, length_bounded>.reserved == 2);
-static_assert(traits::field_boundary<2, length_bounded>.end_field == 0 && traits::field_boundary<2, length_bounded>.reserved == 0);
-static_assert(traits::field_boundary<0, marker_bounded>.end_field == 2 && traits::field_boundary<0, marker_bounded>.reserved == 2);
-static_assert(traits::field_boundary<1, marker_bounded>.end_field == traits::npos);
+static_assert(traits::is_covered<1, length_bounded> && traits::suffix_width<1, length_bounded> == 2u);
+static_assert(traits::is_covered<2, length_bounded> && traits::suffix_width<2, length_bounded> == 0u);
+static_assert(traits::position_marker<marker_bounded> == 2 && !traits::is_covered<0, marker_bounded> && traits::suffix_width<0, marker_bounded> == 2u);
+static_assert(!traits::is_covered<1, marker_bounded> && traits::suffix_width<1, marker_bounded> == 0u);
+
+// A delimiter is the marker only without a stop. Without a marker, or with a field of unknown size before it, there is no end.
+using prefixed = polyglot::field<4, polyglot::bytes<size::dynamic<1, u8>>>;
+static_assert(traits::suffix_width<0, polyglot::frame<rest, pair, polyglot::delimiter<'!'>>> == 2u && traits::suffix_width<0, polyglot::frame<rest, polyglot::stop<'!'>, polyglot::delimiter<'!'>>> == 0u);
+static_assert(!traits::suffix_width<0, polyglot::frame<rest, pair>>.has_value() && !traits::suffix_width<0, polyglot::frame<rest, prefixed, polyglot::stop<'!'>>>.has_value());
+
+// A member of an implicit tuple leaves the fixed members behind it. Every other split gives it a slot of its own.
+static_assert(traits::member_suffix_width<polyglot::split::implicit, 0, rest, pair, pair>() == 4u && traits::member_suffix_width<polyglot::split::implicit, 0, pair, prefixed>() == 0u);
+static_assert(!traits::member_suffix_width<polyglot::split::implicit, 0, rest, prefixed>().has_value());
+static_assert(traits::member_suffix_width<polyglot::split::delimited<','>, 0, rest, prefixed>() == 0u && traits::member_suffix_width<polyglot::split::fixed<2>, 0, rest, prefixed>() == 0u);
 
 // Contents takes its end like a to_region_end field if a message holds one, and otherwise only from a length.
 using message = polyglot::content<polyglot::match::always, rest, pair>;
@@ -80,32 +91,33 @@ using length_message_fixed = polyglot::frame<polyglot::length<1, 2, 1, u8>, fixe
 using marker_message = polyglot::frame<open_contents, triple, polyglot::stop<'!'>>;
 using marker_message_fixed = polyglot::frame<fixed_contents, triple, polyglot::stop<'!'>>;
 using endless_message = polyglot::frame<open_contents, triple>;
-static_assert(traits::field_boundary<1, length_message>.end_field == 0 && traits::field_boundary<1, length_message>.reserved == 3);
-static_assert(traits::field_boundary<1, length_message_only>.end_field == 0 && traits::field_boundary<1, length_message_only>.reserved == 0);
-static_assert(traits::field_boundary<1, length_message_fixed>.end_field == 0 && traits::field_boundary<1, length_message_fixed>.reserved == 0);
-static_assert(traits::field_boundary<0, marker_message>.end_field == 2 && traits::field_boundary<0, marker_message>.reserved == 3);
-static_assert(traits::field_boundary<0, marker_message_fixed>.end_field == traits::npos);
-static_assert(traits::field_boundary<0, endless_message>.end_field == traits::npos);
+static_assert(traits::is_open_ended<open_contents> && !traits::is_open_ended<fixed_contents>);
+static_assert(traits::is_covered<1, length_message> && traits::suffix_width<1, length_message> == 3u);
+static_assert(traits::is_covered<1, length_message_only> && traits::suffix_width<1, length_message_only> == 0u);
+static_assert(traits::is_covered<1, length_message_fixed> && traits::suffix_width<1, length_message_fixed> == 0u);
+static_assert(!traits::is_covered<0, marker_message> && traits::suffix_width<0, marker_message> == 3u);
+static_assert(!traits::is_covered<0, marker_message_fixed> && traits::suffix_width<0, marker_message_fixed> == 0u);
+static_assert(!traits::is_covered<0, endless_message> && !traits::suffix_width<0, endless_message>.has_value());
 
 // A prefix limits the region it can fill, and leaves the rest of a known width to the content.
-static_assert(traits::fits<polyglot::bytes<size::dynamic<1, u8>>>(256) && !traits::fits<polyglot::bytes<size::dynamic<1, u8>>>(257));
-static_assert(traits::content_width<size::dynamic<1, u8>>(4) == 3 && traits::content_width<size::terminated<'\r', '\n'>>(4) == 2);
+static_assert(check::fits<polyglot::bytes<size::dynamic<1, u8>>>(256) && !check::fits<polyglot::bytes<size::dynamic<1, u8>>>(257));
+static_assert(check::content_width<size::dynamic<1, u8>>(4) == 3 && check::content_width<size::terminated<'\r', '\n'>>(4) == 2);
 
 // Markers take a part of a known width. It is unknown whether a quotable element has them.
 using quote = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
 using number = polyglot::value<std::uint8_t, size::quoted<quote>, u8>;
 using optional_number = polyglot::value<std::uint8_t, size::quotable<quote>, u8>;
-static_assert(traits::fits<number>(4) && !traits::fits<number>(1) && !traits::fits<number>(3));
-static_assert(traits::fits<optional_number>(4) && traits::fits<optional_number>(1) && !traits::fits<optional_number>(3));
-static_assert(traits::content_width<size::quoted<quote>>(5) == 2 && traits::content_width<size::quotable<quote>>(5) == traits::unbounded);
-static_assert(traits::measure_element<number>().minimum == 4 && !traits::measure_element<number>().exact);
-static_assert(traits::measure_element<optional_number>().minimum == 1);
+static_assert(check::fits<number>(4) && !check::fits<number>(1) && !check::fits<number>(3));
+static_assert(check::fits<optional_number>(4) && check::fits<optional_number>(1) && !check::fits<optional_number>(3));
+static_assert(check::content_width<size::quoted<quote>>(5) == 2 && check::content_width<size::quotable<quote>>(5) == check::unbounded);
+static_assert(check::measure_element<number>().minimum == 4);
+static_assert(check::measure_element<optional_number>().minimum == 1);
 
 // A quotable field takes its end like to_region_end; a quoted one finds it itself.
 using quotable_field = polyglot::field<1, polyglot::bytes<size::quotable<quote>>>;
 using quoted_field = polyglot::field<1, polyglot::bytes<size::quoted<quote>>>;
-static_assert(traits::field_boundary<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>>.end_field == 2 && traits::field_boundary<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>>.reserved == 2);
-static_assert(traits::field_boundary<0, polyglot::frame<quoted_field, pair, polyglot::stop<'!'>>>.end_field == traits::npos);
+static_assert(traits::is_open_ended<quotable_field> && traits::suffix_width<0, polyglot::frame<quotable_field, pair, polyglot::stop<'!'>>> == 2u);
+static_assert(!traits::is_open_ended<quoted_field> && traits::suffix_width<0, polyglot::frame<quoted_field, pair, polyglot::stop<'!'>>> == 0u);
 
 // An element starts with its own opening markers and those of its first members, unless a prefix or a mandatory marker stands before them.
 using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
