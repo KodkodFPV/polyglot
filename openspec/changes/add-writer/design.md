@@ -113,7 +113,7 @@ The writer has the value of a key, but not its quotes. The callback names them w
 
 ### The message is a template parameter
 
-`process<Message>(output)` names the message by its type. The callback gets `frame_builder<Frame, Message>`, whose `fill` expects the fields of the header and of the message. A field that the match policy names has its value in the type of the policy. `fill` writes it from there and rejects it as an argument.
+`process<Message>(output)` names the message by its type. The callback gets `frame_builder<Frame, Message>`, whose `fill` expects the fields of the header and of the message. A field that the match policy names has its value in the type of the policy. `fill` writes it from there and rejects another value for it.
 
 Alternative that was rejected: a `fill<Message>` inside the callback. Whoever calls `process` knows which message to send, and would have to pass this on to the callback at run time.
 
@@ -144,15 +144,15 @@ They mirror `parser/`: the same question has its answer in the file with the sam
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
 - **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. The `compile_fail` tests find this text with GCC and MSVC.
 - **Memory:** no heap. A `writer` holds only the callback.
-- **Stack:** `output` takes 48 bytes on a 64-bit PC, and a `list_builder` 16. The largest stack frame of the example below is 256 bytes.
+- **Stack:** `output` takes 48 bytes on a 64-bit PC, and a `list_builder` 24. The largest stack frame of the example below is 288 bytes.
 - **Code size and speed:** compared with a hand-written function for the same frame and the same tests of room and values. Measured with GCC 15.2 on a 64-bit PC. The frame has a `start`, a `length`, a terminated list of up to 32 decimals, a `;`-delimited tuple of a quotable text and an `enumeration`, a `checksum`, and a `stop`. The times are the best of 120 runs, for a frame of 50 bytes with two escapes:
 
   | | Hand-written | Writer |
   | :-- | :-- | :-- |
-  | `-O2`: code | 2196 bytes | 4204 bytes |
-  | `-O2`: time | 59 ns | 169 ns |
+  | `-O2`: code | 2196 bytes | 4188 bytes |
+  | `-O2`: time | 60 ns | 163 ns |
   | `-Os`: code | 1044 bytes | 3572 bytes |
-  | `-Os`: time | 138 ns | 362 ns |
+  | `-Os`: time | 137 ns | 343 ns |
 
   The parser of this frame takes 10372 and 8660 bytes. Nothing was measured on a microcontroller.
 - **Both directions disagree** → `tests/writer_round_trip.cpp` writes random frames that together cover every element, size policy, split policy, and framing field, and the parser must read the same values from all of them.

@@ -110,6 +110,12 @@ TEST_CASE("writer escapes sequences of several bytes from left to right")
   CHECK(write_quoted<long_quote>(">>>%%%") == "<<%%>>>%%%%%>>");
 }
 
+TEST_CASE("writer does not protect a text that ends like a longer closing marker")
+{
+  // The parser finds the closing marker one byte earlier.
+  CHECK(write_quoted<long_quote>("a>") == "<<a>>>");
+}
+
 TEST_CASE("writer writes a text as given if its quotes have no escape")
 {
   CHECK(write_quoted<plain_quote>(R"(a"b)") == R"("a"b")");

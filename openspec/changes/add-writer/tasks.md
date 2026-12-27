@@ -75,8 +75,8 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 - [x] 10.6 Green: accept `set<Id, Quote>()` for a key, and join its quotes with the value of the match policy; describe it in `README.md`; verify that the new tests pass and that the example gives the printed frame
 - [x] 10.7 Red: extend `tests/writer_value.cpp` with "Character for a number", also for a character that does not fit; verify that it fails
 - [x] 10.8 Green: compare the numbers of integers and characters in one way; verify that the new tests pass, also with GCC and `-funsigned-char`
-- [ ] 10.9 Add tests for "Text that ends like a longer closing marker" and "Prefix equal to a terminator", which describe the present behavior, and state both limits in `README.md`; verify that the tests pass
-- [ ] 10.10 Run the whole Verification Harness of `AGENTS.md` again, and measure code size and time as in 8.3; verify zero warnings, that all tests pass, that `openspec validate --all --strict --json` reports no failure, and that `design.md` holds the new numbers
+- [x] 10.9 Add tests for "Text that ends like a longer closing marker" and "Prefix equal to a terminator", which describe the present behavior, and state both limits in `README.md`; verify that the tests pass
+- [x] 10.10 Run the whole Verification Harness of `AGENTS.md` again, and measure code size and time as in 8.3; verify zero warnings, that all tests pass, that `openspec validate --all --strict --json` reports no failure, and that `design.md` holds the new numbers
 
 ## Workflow follow-up
 

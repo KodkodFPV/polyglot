@@ -322,6 +322,11 @@ This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `
 
 The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 
+Two cases remain even then:
+
+- Quotes protect every text only if their closing marker has one byte. With `>>`, a text that ends with `>` closes them one byte too early.
+- A binary prefix can equal a terminator or marker of the container around it. The prefix of a ten-byte text is `0A`, which ends a list that is terminated by `\n`.
+
 ## Handle different messages
 
 Often the framing and header of a protocol stay the same, while the payload depends on the message. Here a frame starts with the length of its payload and a command byte, which says what the payload means:

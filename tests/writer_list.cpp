@@ -318,3 +318,12 @@ TEST_CASE("writer rejects a list whose only element is omitted")
   CHECK(write({std::nullopt, std::nullopt}) == ",\n");
   CHECK(write({5, std::nullopt}) == "5,\n");
 }
+
+TEST_CASE("writer does not compare a prefix with the terminator around it")
+{
+  using prefixed = polyglot::value<std::string_view, size::dynamic<1, u8>, polyglot::codec::ascii::text>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<prefixed, 0, 4, size::terminated<'\n'>, split::implicit>>>;
+
+  // Ten bytes have the prefix 0A.
+  CHECK(write_text<frame>([](auto& data) { data.fill(set<1>(std::array{"abcdefghij"})); }) == "\nabcdefghij\n");
+}
