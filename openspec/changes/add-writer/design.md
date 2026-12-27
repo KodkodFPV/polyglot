@@ -1,0 +1,159 @@
+# Design
+
+## Context
+
+See `proposal.md` for the motivation and `specs/` for the behavior. The writer can use what the schema already has:
+
+| Part | What it gives the writer |
+| :-- | :-- |
+| `Element::encode`, `size::dynamic::encode` | the bytes of one value, marker, `length`, `checksum`, or prefix, or an error |
+| `checksum::calculate` | the value for the bytes in the range |
+| `check::member_width`, `check::content_width` | the width of a member, if the schema fixes it |
+| `traits::position_id`, `traits::position_length`, ... | where a field stands |
+
+Missing are the order of the fields, the bytes between them, and a way for the application to give its values.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One pass: a value goes from the application straight into the output. Nothing is stored in between.
+- A forgotten field is an error of the compiler.
+- The same knowledge as the parser: no second list of field kinds, widths, or error rules.
+
+**Non-Goals:**
+
+- A guarantee that the parser reads back what was written. `Values are not searched` in the spec says who is responsible.
+- The speed of a hand-written function.
+
+## Decisions
+
+### One call gives all fields
+
+```cpp
+auto fill = [&](auto& data)
+{
+  data.fill(set<id::name, brackets>(name), set<id::point>(set<id::y>(2), set<id::x>(1)), set<id::numbers>(append_numbers));
+};
+```
+
+`set` returns the ID, the quotes, and references to its arguments:
+
+```cpp
+template<auto Id, typename Quote, typename... Values>
+struct given
+{
+  static constexpr auto id = Id;
+  using quote_type = Quote;
+
+  std::tuple<Values...> values;
+};
+```
+
+`fill` knows all IDs at once, so it can test them with a `static_assert`. It then walks through the schema, and takes for each field the argument with its ID. The application may therefore use any order, while the bytes are written from the first to the last.
+
+- The references are valid until the end of the full expression, which is the call of `fill`. A result of `set` that arrives as an lvalue is rejected, because its value may be gone.
+- Lists are the exception, because their length is known only at run time. A list takes a function, which is called when its turn comes, and which writes with `append`.
+
+Alternatives that were rejected:
+
+- A storage like that of the parser, filled first and written afterwards. It needs memory for `MaxNum` elements of each list, and the values must outlive the callback.
+- One `set` call for each field, without storage. The calls must follow the schema, and a forgotten one is found only at run time.
+- A chain of `set` calls whose type states the next field. The compiler finds a forgotten field, but the callback must return the end of the chain, the order is fixed, and an error gives long messages.
+
+### One `output` for the whole frame
+
+```cpp
+class output
+{
+public:
+  template<typename Write> constexpr void write(Write write);                        // at the position, and moves on
+  constexpr void skip(std::size_t count);                                            // leaves room
+  template<typename Write> constexpr void patch(std::size_t position, Write write);  // fills it later
+  constexpr void fail(err::id error);                                                // keeps the first one
+```
+
+`write` hands the free bytes to an `encode` and moves on by its result. The class knows nothing about the schema.
+
+- **The first error stays in `output`**, and nothing is written after it. The functions of the application return nothing, so `append` could only report an error that they would have to pass on. The writer reads it once, at the end.
+- **Room is left for a prefix, `length`, and `checksum`**, because their values follow from later bytes. Their widths are fixed. First every prefix is filled, when its element ends, then `length`, then `checksum`, which may cover all of them.
+
+Alternative that was rejected: measuring the frame first and writing it in a second pass. Each function for a list would run twice, and would have to append the same elements both times.
+
+### Widths at compile time
+
+The width of an element is a template parameter, calculated with the functions that the schema check uses. If it is known, a `to_region_end` value is written as the same `value` with the policy `size::fixed<Width>`:
+
+```cpp
+result.write([&](std::span<std::uint8_t> room) { return value<T, size::fixed<Width>, Codec>::encode(converted, room); });
+```
+
+The field fills itself, a binary codec gets the right width, and the writer calls no codec.
+
+A `list_builder` finds the width of its elements in the type of the list. There is one case where it cannot: an implicit list with `MaxNum` 1 in a region of a known width gives this width to its only element. `list_builder` has a second template parameter for it, which has another value than its default only here.
+
+Alternative that was rejected: a width at run time. `value::encode` takes the width of a binary number from its type, so the writer would have to call the codec itself.
+
+### Escapes are added in place
+
+A text is first written by its `encode`, which also tests its characters. If it holds something to escape, it is moved to the end of the room that it needs, and copied back to the front with the escapes. The target never passes the source, so this needs no second buffer. A fixed width is filled with zeros after that, because escapes belong to the content.
+
+`output` keeps a pointer to the innermost open quotes, because a text in an enclosed list needs those of the list. `write_element` sets it at the opening marker and restores it behind the closing one.
+
+Alternative that was rejected: writing character by character. The codec would have to know quotes, or be called for each character.
+
+### Quotes are named and never chosen
+
+`set<Id, Quote>` takes a type from the schema, so the choice costs nothing at run time. Alternatives that were rejected:
+
+- The writer takes the first quotes that do not occur in the text. The application could not foresee the frame, and each text would be searched.
+- The first quotes of the schema are the default. A reader of the callback could not see that there are any.
+
+### The message is a template parameter
+
+`process<Message>(output)` names the message by its type. The callback gets `frame_builder<Frame, Message>`, whose `fill` expects the fields of the header and of the message. A field that the match policy names has its value in the type of the policy. `fill` writes it from there and rejects it as an argument.
+
+Alternative that was rejected: a `fill<Message>` inside the callback. Whoever calls `process` knows which message to send, and would have to pass this on to the callback at run time.
+
+### An interrupted `fill` gives no frame
+
+`fill` marks the frame as complete in its last step, and takes the mark back in its first one. Otherwise a callback that catches an exception of its own list function would send a frame that ends in the middle. A further `fill` also resets the position, the error, and the open quotes.
+
+### Files
+
+| File | Contents |
+| :-- | :-- |
+| `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, the message and its key, `length`, `checksum` |
+| `writer/container.hpp` | `set`, `list_builder`; positions, separators, the field for an ID |
+| `writer/size.hpp` | what each size policy puts around the content |
+| `writer/value.hpp` | converts a given value and writes it; escapes |
+| `writer/output.hpp` | class `output` |
+
+They mirror `parser/`: the same question has its answer in the file with the same name. As there, the functions for elements and containers call each other, and the depth is that of the schema.
+
+`writer/value.hpp` uses `cursor::stands` from `parser/cursor.hpp` to compare sequences. The class knows only bytes, so it stays where it is.
+
+## Risks / Trade-offs
+
+- **A value with a separator gives a wrong frame without an error** → documented in `README.md`. Quotes with an escape are the way out for a `text`.
+- **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level.
+- **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
+- **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. In all 17 wrong calls that were tried with the prototype, it is the first error of both GCC and MSVC.
+- **Memory:** no heap. A `writer` holds only the callback.
+- **Stack:** `output` takes 40 bytes on a 64-bit PC, and a `list_builder` 16. The largest stack frame of the example below is 304 bytes.
+- **Code size and speed:** a prototype with this structure, compared with a hand-written function for the same frame and the same tests of room and values. Measured with GCC 15.2 on a 64-bit PC. The frame has a `start`, a `length`, a terminated list of up to 32 decimals, a `;`-delimited tuple of a quotable text and an `enumeration`, a `checksum`, and a `stop`. The times are the best of 40 runs, for a frame of 50 bytes with two escapes:
+
+  | | Hand-written | Writer |
+  | :-- | :-- | :-- |
+  | `-O2`: code | 2196 bytes | 4212 bytes |
+  | `-O2`: time | 67 ns | 193 ns |
+  | `-Os`: code | 1044 bytes | 3684 bytes |
+  | `-Os`: time | 151 ns | 405 ns |
+
+  The parser of this frame takes 10372 and 8660 bytes. Nothing was measured on a microcontroller.
+- **Both directions disagree** → the prototype wrote 300,000 random frames of this schema, and the parser read the same values from all of them, with GCC and MSVC. The tests of the change repeat this for frames that cover the other policies.
+- **Concurrency:** `process` keeps its state on the stack. Calls of one writer may overlap only if its callback allows it, and each needs its own output.
+
+## Found Along the Way
+
+- `traits::is_covered` in `schema/traits/suffix_width.hpp` gives the MSVC warning C4189 (`length` is not referenced) in an application that compiles with `/W4`. The build of this project does not use `/W4`, so it stays clean.

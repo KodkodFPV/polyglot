@@ -1,0 +1,62 @@
+# Tasks
+
+Each group adds one part of the writer with its tests, its `compile_fail` cases, and its part of `README.md`. Names in quotes are requirements or scenarios of the delta specs.
+
+- Existing headers, tests, and `compile_fail` cases stay as they are, except where a task names them.
+- A scenario that ends with "compilation fails" is a case in `tests/compile_fail/writer.cpp`, registered in `cmake/CompileChecks.cmake` with its diagnostic. Every such diagnostic starts with `writer:`, except where the schema check rejects the frame.
+- A Red task is done when its tests fail for the expected reason: a missing header or function, a wrong result, or a diagnostic that does not appear.
+- A Green task is done when its new tests and all earlier ones pass. Run them in parallel, as `AGENTS.md` says.
+
+## 1. Frames of plain fields
+
+- [ ] 1.1 Red: add `tests/writer_frame.cpp` for "One written frame per call", "Callback for every frame", "Callback without fill", "Second fill", "Buffer inside the callback", "Content too large for the prefix", and "Errors of a writer call"; add `tests/writer_value.cpp` for "Integer literal", "Integer that does not fit", and "Sources of a text"; list both in `CMakeLists.txt`; verify that the build fails because `polyglot/writer.hpp` is missing
+- [ ] 1.2 Red: add `compile_fail` cases for "Missing field", "Repeated field", "Unknown field", "Narrowing floating-point value", "Stored result of set", "Schema that the parser rejects", and "Unsuitable writer callback"; verify that they fail
+- [ ] 1.3 Green: add `writer.hpp`, `writer/output.hpp`, `writer/value.hpp`, `writer/size.hpp`, and `writer/container.hpp` with `set`, for fields directly in the frame with every size policy except quotes, and for `start`, `stop`, and `delimiter`; verify that the tests of 1.1 and 1.2 pass and that nothing in `writer/` calls a codec
+- [ ] 1.4 Replace the status note in `README.md`, add a section "Write a frame" with the frame of "Parse a frame", the results of `process()`, and who owns the buffer, and let `AGENTS.md` refer to the specs instead of calling the API of the writer undecided; verify that the example compiles and runs as printed
+
+## 2. Length and checksum
+
+- [ ] 2.1 Red: add `tests/writer_length.cpp` for "Calculated length and checksum" and list it in `CMakeLists.txt`; verify that it fails
+- [ ] 2.2 Green: leave room for both fields and fill them at the end of `fill`, first `length` and then `checksum`; verify that the new tests pass
+
+## 3. Tuples
+
+- [ ] 3.1 Red: add `tests/writer_tuple.cpp` for "Tuple in a tuple", "Fields in another order", "Separators and a terminator", "Separator in a value without quotes", "Empty value without quotes", "Omitted member", and "Optional value", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Missing member" and for both parts of "Position that cannot be omitted"; verify that all of them fail
+- [ ] 3.2 Green: write the members of a tuple in the order of the schema, with separators and omitted positions; verify that the new tests pass
+- [ ] 3.3 Describe nested `set` and `std::nullopt` in `README.md`, and that the writer does not search values for separators; verify that the example compiles and gives the printed frame
+
+## 4. Quotes and escapes
+
+- [ ] 4.1 Red: add `tests/writer_quoted.cpp` for "Choice between two quotes", "Omitted quoted element", "Different markers", "Escaped bytes", "Marker and escape in a text", "Opening marker in a text", "Escape equal to the marker", and "Quotes without an escape", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Quoted element without named quotes" and for both parts of "Quotes that the schema does not list"; verify that all of them fail
+- [ ] 4.2 Green: write the markers of the named quotes, keep the innermost open ones in `output`, and add the escapes of a text in place; verify that the new tests pass, also with an output that has room for exactly the escaped text, and with one byte less
+- [ ] 4.3 Describe `set<Id, Quote>` in the section "Quotes" of `README.md`; verify that the example compiles and gives the printed frame
+
+## 5. Lists
+
+- [ ] 5.1 Red: add `tests/writer_list.cpp` for "Range of numbers", "Function with a loop", "Named function", "Empty list", "List of tuples", "List in each element", "Number of appended elements", "Omitted element", "Omitted container", "Prefix of a list", "Buffer reused for each element", and "Fill stopped by an exception", and list it in `CMakeLists.txt`; verify that it fails
+- [ ] 5.2 Red: extend `tests/writer_quoted.cpp` with "Quotes of a container", "Quotes of an element", "Enclosure around a list", "Text in an enclosed list", and "Escape behind a prefix"; add `compile_fail` cases for "Incomplete element", "Range of structures", and "Range for quoted elements"; verify that all of them fail
+- [ ] 5.3 Green: add `list_builder` and both sources of a list to `writer/container.hpp`, and mark the frame as complete only at the end of `fill`; verify that the new tests pass
+- [ ] 5.4 Describe both sources of a list in `README.md`, with a named function that takes `list_builder<List>&` and names quotes in `append`; verify that the example compiles and gives the printed frame
+
+## 6. Widths that the schema fixes
+
+- [ ] 6.1 Red: add `tests/writer_width.cpp` for "Widths fixed by the schema" and "Sole element in a slot", with a text that has an escape and must be padded, and list it in `CMakeLists.txt`; verify that it fails
+- [ ] 6.2 Green: pass the width as a template parameter, calculated with `check::member_width` and `check::content_width`, and add the second parameter of `list_builder`; verify that the new tests pass
+
+## 7. Messages
+
+- [ ] 7.1 Red: add `tests/writer_contents.cpp` for "Message by its type", "Overload for each message", "Key of two fields", "Message without conditions", "Message without fields to give", and "Header of another message", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Message of another frame", "Missing message name", and "Key given by the callback"; verify that all of them fail
+- [ ] 7.2 Green: add `process<Message>` and `frame_builder<Frame, Message>`, and write the key from the match policy; verify that the new tests pass
+- [ ] 7.3 Describe `process<Message>` in the section "Handle different messages" of `README.md`; verify that the example compiles and gives the printed frame
+
+## 8. Integration
+
+- [ ] 8.1 Add `tests/writer_round_trip.cpp` for "One schema for both directions" and list it in `CMakeLists.txt`: with a fixed seed, write random values into several frames that together cover every element, size policy, split policy, and framing field, parse the result, and compare the values; write each frame also into an output of exactly its size and into a shorter one; verify that it passes in less than a second for each frame
+- [ ] 8.2 Add a writer for each frame of `composition_examples` to `tests/compile_check.cpp`; verify that the build passes
+- [ ] 8.3 Measure code size and time of the frame from `design.md` with GCC at `-O2` and `-Os`; verify that the table in `design.md` holds the results of the final code, and tell the user about any growth
+- [ ] 8.4 Run the whole Verification Harness of `AGENTS.md`; verify zero warnings, that all tests pass, that no existing test file differs except `tests/compile_check.cpp`, and that `openspec validate --all --strict --json` reports no failure
+
+## Workflow follow-up
+
+- Run a fresh read-only review with the `sdd-change-review` skill.
+- Open the pull request, and archive the change as the last commit after approval.
