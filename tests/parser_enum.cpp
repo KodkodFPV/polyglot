@@ -9,12 +9,14 @@
 #include <cstdint>
 #include <cstddef>
 #include <initializer_list>
+#include <utility>
 #include <array>
 #include <string_view>
 #include <span>
 #include <optional>
 #include <expected>
 #include <string>
+#include <vector>
 
 namespace size = polyglot::size;
 using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
@@ -300,6 +302,36 @@ TEST_CASE("parser matched enumeration uses its empty case when no other one can 
   CHECK(parser.process(ascii_bytes("\r\n")) == 2);
   CHECK(received == 0);
   CHECK(text.empty());
+}
+
+TEST_CASE("parser matched enumeration with an empty case lets the next member open its enclosure")
+{
+  using key = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<0, "">>>;
+  using text = polyglot::field<8, polyglot::bytes<size::quoted<size::quote<size::sequence<'"'>, size::sequence<'"'>>>>>;
+  using item = polyglot::tuple<size::to_region_end, polyglot::split::implicit, key, text>;
+  using items = polyglot::list<item, 0, 3, size::to_region_end, polyglot::split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<1, items>, polyglot::field<2, polyglot::bytes<size::fixed<2>>>, polyglot::stop<'\n'>>;
+  std::vector<std::pair<int, std::string>> received;
+  std::string suffix;
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) {
+    received.clear();
+    for (std::size_t i = 0; i < data.get<1>().size(); ++i)
+      received.emplace_back(data.get<1>()[i].get<7>().value(), ascii_text(data.get<1>()[i].get<8>().value()));
+    suffix = ascii_text(data.get<2>().value());
+  }};
+
+  // The stop inside an enclosure stands two bytes behind the start of its element, like the one behind the last field.
+  CHECK(parser.process(ascii_bytes("\"a\nb\"XY\n")) == 8);
+  CHECK(received == std::vector<std::pair<int, std::string>>{{0, "a\nb"}});
+  CHECK(suffix == "XY");
+
+  CHECK(parser.process(ascii_bytes("A\"q\",\"\nb\"XY\n")) == 12);
+  CHECK(received == std::vector<std::pair<int, std::string>>{{1, "q"}, {0, "\nb"}});
+  CHECK(suffix == "XY");
+
+  // Without a marker, the list still ends before the reserved bytes.
+  CHECK(parser.process(ascii_bytes("XY\n")) == 3);
+  CHECK(received.empty());
 }
 
 TEST_CASE("parser list of matched enumerations ends when an empty case makes no progress")

@@ -319,6 +319,11 @@ namespace enum_cases
   static_assert(valid_element<tuple<size::terminated<','>, split::implicit, field<1, comma>, field<2, byte>>>());
   static_assert(valid_element<list<enumeration<int, size::dynamic<1, u8>, case_str<1, ",A">>, 0, 4, size::terminated<','>, split::implicit>>());
   static_assert(valid_element<list<enumeration<int, size::quoted<size::quote<size::sequence<'"'>, size::sequence<'"'>>>, case_str<1, ",A">>, 0, 4, size::terminated<'\n'>, split::delimited<','>>>());
+  // Without an empty case, the member behind the enumeration never starts the position.
+  using letter = field<1, enumeration<int, size::matched, case_str<1, "A">>>;
+  using text = field<2, bytes<size::quoted<size::quote<size::sequence<'"'>, size::sequence<'"'>>>>>;
+  static_assert(valid_element<list<tuple<size::to_region_end, split::implicit, letter, text>, 0, 4, size::terminated<'"'>, split::delimited<','>>>());
+  static_assert(valid_element<tuple<size::terminated<'\n'>, split::delimited<','>, field<1, tuple<size::to_region_end, split::implicit, letter, field<2, enumeration<int, size::matched, case_str<1, ",B">>>>>, field<2, rest>>>());
   // A part of a sequence that ends the element is not a conflict.
   static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::implicit, field<1, enumeration<int, size::to_region_end, case_str<1, "OK\r">, case_str<0, "">>>>>());
   // Padding to the fixed width keeps distinct representations distinct.

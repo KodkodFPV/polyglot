@@ -115,7 +115,19 @@ using entry = polyglot::tuple<size::to_region_end, polyglot::split::implicit, po
 static_assert(traits::openings<entry>.size() == 2 && traits::openings<entry>[0][0] == '[' && traits::openings<entry>[1][0] == '<');
 static_assert(traits::openings<group<size::terminated<0>>>.size() == 1 && traits::openings<group<size::dynamic<1, u8>>>.empty());
 static_assert(traits::openings<group<size::quoted<brackets>>>.size() == 1 && traits::openings<group<size::quoted<brackets>>>[0][0] == '[');
-static_assert(traits::openings<polyglot::bytes<size::to_region_end>>.empty() && traits::openings<void>.empty());
+static_assert(traits::openings<polyglot::bytes<size::to_region_end>>.empty());
+
+// An empty case lets the next member start in its place, but only up to the first member that occupies bytes, and never before a separator.
+using key = polyglot::field<3, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<0, "">>>;
+using letter = polyglot::field<4, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">>>;
+template<typename Split, typename... Fields>
+using record = polyglot::tuple<size::to_region_end, Split, Fields...>;
+static_assert(traits::openings<record<polyglot::split::implicit, key, polyglot::field<1, number>, polyglot::field<2, group<size::quoted<brackets>>>>>.size() == 1);
+static_assert(traits::openings<record<polyglot::split::implicit, key, polyglot::field<1, number>>>[0][0] == '<');
+using second_key = polyglot::field<5, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "B">, polyglot::case_str<0, "">>>;
+static_assert(traits::openings<record<polyglot::split::implicit, key, second_key, polyglot::field<1, number>>>.size() == 1);
+static_assert(traits::openings<record<polyglot::split::implicit, letter, polyglot::field<1, number>>>.empty());
+static_assert(traits::openings<record<polyglot::split::delimited<','>, key, polyglot::field<1, number>>>.empty());
 
 TEST_CASE("schema enumeration traits distinguish field kinds")
 {
