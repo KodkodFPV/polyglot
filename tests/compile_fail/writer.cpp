@@ -25,6 +25,16 @@ using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
 using quoted_text = polyglot::value<std::string_view, size::quoted<double_quote>, polyglot::codec::ascii::text>;
 using quoted_frame = polyglot::frame<polyglot::field<1, quoted_text>, polyglot::field<2, byte>>;
 
+using pair_tuple = polyglot::tuple<size::fixed<2>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, byte>>;
+using pairs_frame = polyglot::frame<polyglot::field<1, polyglot::list<pair_tuple, 0, 4, size::dynamic<1, u8>, split::implicit>>>;
+using texts_frame = polyglot::frame<polyglot::field<1, polyglot::list<quoted_text, 0, 4, size::terminated<'\n'>, split::delimited<','>>>>;
+
+struct point
+{
+  int x;
+  int y;
+};
+
 using bytes_frame = row_frame<size::fixed<2>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, byte>>;
 
 std::array<std::uint8_t, 64> output;
@@ -80,6 +90,14 @@ void instantiate()
   write<quoted_frame>([](auto& data) { data.fill(set<1, brackets>("a"), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_QUOTES_WITHOUT_POLICY)
   write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>("a"), set<2, double_quote>(1)); });
+#elif defined(POLYGLOT_CASE_INCOMPLETE_ELEMENT)
+  write<pairs_frame>([](auto& data) { data.fill(set<1>([](auto& list) { list.append(set<1>(1)); })); });
+#elif defined(POLYGLOT_CASE_RANGE_OF_STRUCTURES)
+  write<pairs_frame>([](auto& data) { data.fill(set<1>(std::array{point{1, 2}})); });
+#elif defined(POLYGLOT_CASE_RANGE_WITHOUT_QUOTES)
+  write<texts_frame>([](auto& data) { data.fill(set<1>(std::array{"a", "b"})); });
+#elif defined(POLYGLOT_CASE_LIST_SOURCE)
+  write<pairs_frame>([](auto& data) { data.fill(set<1>(5)); });
 #else
 #error Unknown negative writer test
 #endif

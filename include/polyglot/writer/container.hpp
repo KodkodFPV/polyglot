@@ -5,9 +5,13 @@
 #include <utility>
 #include <concepts>
 #include <algorithm>
+#include <ranges>
 #include <array>
 #include <optional>
+#include <functional>
 #include <tuple>
+
+#include <polyglot/error.hpp>
 
 #include <polyglot/schema/fields/containers.hpp>
 
@@ -138,7 +142,75 @@ namespace polyglot
     }
   }
 
-  // Names a field and gives its value, or the fields of its tuple. Quote names the quotes around it, one of those in the schema.
+  // Appends the elements of a list, each behind the one before.
+  template<typename List>
+  class list_builder
+  {
+  public:
+    explicit list_builder(detail::output& output)
+      : m_output{output}
+    {
+
+    }
+
+    list_builder(const list_builder&) = delete;
+    list_builder& operator=(const list_builder&) = delete;
+
+    // Takes the same arguments as set.
+    template<typename Quote = void, typename... Values>
+      requires (sizeof...(Values) > 0)
+    void append(Values&&... values)
+    {
+      ++m_count;
+
+      // The list has too many elements, and the frame will not be used.
+      if (m_count > List::max_num)
+        return;
+
+      if (m_count > 1)
+        detail::write_separator(m_output, split_policy_type{});
+
+      detail::write_position<Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
+    }
+
+    // The number of appended elements, including omitted ones.
+    std::size_t size() const
+    {
+      return m_count;
+    }
+
+  private:
+    using split_policy_type = typename List::split_policy_type;
+
+  private:
+    detail::output& m_output;
+    std::size_t     m_count = 0;
+  };
+
+  namespace detail
+  {
+    template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy, typename Source>
+    void write_content(output& result, const list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>&, Source&& source)
+    {
+      using builder_type = list_builder<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>;
+
+      builder_type builder{result};
+      if constexpr (std::invocable<Source&, builder_type&>)
+        static_cast<void>(std::invoke(source, builder));
+      else
+      {
+        static_assert(std::ranges::input_range<Source>, "writer: a list takes a range, or a function that accepts its list_builder");
+
+        for (auto&& element : source)
+          builder.append(std::forward<decltype(element)>(element));
+      }
+
+      if (builder.size() < MinNum || builder.size() > MaxNum)
+        result.fail(err::id::container_invalid_count);
+    }
+  }
+
+  // Names a field and gives its value, the fields of its tuple, or the source of its list. Quote names the quotes around it, one of those in the schema.
   // Pass the result on directly: it refers to its arguments.
   template<auto Id, typename Quote = void, typename... Values>
     requires (sizeof...(Values) > 0)

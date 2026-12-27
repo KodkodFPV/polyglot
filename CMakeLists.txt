@@ -70,7 +70,8 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/writer_value.cpp
     tests/writer_length.cpp
     tests/writer_tuple.cpp
-    tests/writer_quoted.cpp)
+    tests/writer_quoted.cpp
+    tests/writer_list.cpp)
   target_link_libraries(polyglot_tests PRIVATE polyglot Catch2::Catch2WithMain)
   target_compile_definitions(polyglot_tests PRIVATE
     "POLYGLOT_PROJECT_VERSION=\"${PROJECT_VERSION}\""

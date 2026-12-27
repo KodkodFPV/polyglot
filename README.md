@@ -300,6 +300,24 @@ polyglot::writer place_writer{place_frame{}, [](auto& data)
 
 This writes `"say \"hi\"",42\n`: in a text, the writer puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The writer never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
 
+A `list` takes a range of values, such as a `std::array` or a `std::vector`, or a function that appends the elements:
+
+```cpp
+using quoted_text = polyglot::value<std::string_view, size::quoted<double_quote>, polyglot::codec::ascii::text>;
+using name_list = polyglot::list<quoted_text, 0, 8, size::terminated<'\n'>, split::delimited<','>>;
+using name_frame = polyglot::frame<polyglot::field<1, name_list>>;
+
+void append_names(polyglot::list_builder<name_list>& list)
+{
+  for (const std::string_view name : {"home", "my car"})
+    list.append<double_quote>(name);
+}
+
+polyglot::writer name_writer{name_frame{}, [](auto& data) { data.fill(set<1>(append_names)); }};
+```
+
+This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes.
+
 The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 
 ## Handle different messages

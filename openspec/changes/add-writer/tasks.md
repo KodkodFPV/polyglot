@@ -34,10 +34,10 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 5. Lists
 
-- [ ] 5.1 Red: add `tests/writer_list.cpp` for "Range of numbers", "Function with a loop", "Named function", "Empty list", "List of tuples", "List in each element", "Number of appended elements", "Omitted element", "Omitted container", "Prefix of a list", "Buffer reused for each element", and "Fill stopped by an exception", and list it in `CMakeLists.txt`; verify that it fails
-- [ ] 5.2 Red: extend `tests/writer_quoted.cpp` with "Quotes of a container", "Quotes of an element", "Enclosure around a list", "Text in an enclosed list", and "Escape behind a prefix"; add `compile_fail` cases for "Incomplete element", "Range of structures", and "Range for quoted elements"; verify that all of them fail
-- [ ] 5.3 Green: add `list_builder` and both sources of a list to `writer/container.hpp`, and mark the frame as complete only at the end of `fill`; verify that the new tests pass
-- [ ] 5.4 Describe both sources of a list in `README.md`, with a named function that takes `list_builder<List>&` and names quotes in `append`; verify that the example compiles and gives the printed frame
+- [x] 5.1 Red: add `tests/writer_list.cpp` for "Range of numbers", "Function with a loop", "Named function", "Empty list", "List of tuples", "List in each element", "Number of appended elements", "Omitted element", "Omitted container", "Prefix of a list", "Buffer reused for each element", and "Fill stopped by an exception", and list it in `CMakeLists.txt`; verify that it fails
+- [x] 5.2 Red: extend `tests/writer_quoted.cpp` with "Quotes of a container", "Quotes of an element", "Enclosure around a list", "Text in an enclosed list", and "Escape behind a prefix"; add `compile_fail` cases for "Incomplete element", "Range of structures", and "Range for quoted elements"; verify that all of them fail
+- [x] 5.3 Green: add `list_builder` and both sources of a list to `writer/container.hpp`, and mark the frame as complete only at the end of `fill`; verify that the new tests pass
+- [x] 5.4 Describe both sources of a list in `README.md`, with a named function that takes `list_builder<List>&` and names quotes in `append`; verify that the example compiles and gives the printed frame
 
 ## 6. Widths that the schema fixes
 

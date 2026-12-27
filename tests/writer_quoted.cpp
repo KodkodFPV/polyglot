@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <array>
 #include <string_view>
 #include <optional>
 #include <expected>
@@ -158,4 +159,46 @@ TEST_CASE("writer forgets the quotes of a frame that an exception has stopped")
     CHECK_THROWS_AS(data.fill(set<1>("x"), set<2, double_quote>(unreadable{})), std::runtime_error);
     data.fill(set<1>("a\"b"), set<2, double_quote>("c"));
   }) == "a\"b;\"c\"");
+}
+
+TEST_CASE("writer puts a list into the named quotes")
+{
+  using cells = polyglot::list<number, 0, 4, size::quotable<double_quote, brackets>, split::delimited<'|'>>;
+  using frame = row_frame<polyglot::field<1, cells>, polyglot::field<2, number>>;
+
+  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1, brackets>(std::array{1, 6}), set<2>(3))); }) == "[1|6],3\n");
+  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1>(std::array{1, 6}), set<2>(3))); }) == "1|6,3\n");
+
+  using enclosed = polyglot::frame<polyglot::field<1, polyglot::list<number, 0, 4, size::quoted<double_quote>, split::delimited<','>>>>;
+  CHECK(write_text<enclosed>([](auto& data) { data.fill(set<1, double_quote>(std::array{1, 2, 3})); }) == "\"1,2,3\"");
+}
+
+TEST_CASE("writer puts each element into its named quotes")
+{
+  using texts = polyglot::list<text<size::quoted<double_quote, brackets>>, 0, 4, size::terminated<'\n'>, split::delimited<','>>;
+  using frame = polyglot::frame<polyglot::field<1, texts>>;
+
+  CHECK(write_text<frame>([](auto& data)
+  {
+    data.fill(set<1>([](polyglot::list_builder<texts>& list)
+    {
+      list.append<brackets>("a,b");
+      list.append<brackets>("c");
+      list.append<double_quote>("d]");
+      list.append(std::nullopt);
+    }));
+  }) == "[a,b],[c],\"d]\",\n");
+}
+
+TEST_CASE("writer escapes the texts of an enclosed list")
+{
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<text<size::to_region_end>, 0, 4, size::quoted<double_quote>, split::delimited<','>>>>;
+  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == R"("a\"b,c")");
+}
+
+TEST_CASE("writer counts escapes in a prefix")
+{
+  using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<text<size::dynamic<1, u8>>, 0, 4, size::quoted<double_quote>, split::implicit>>>;
+  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == "\"\x04" "a\\\"b\x01" "c\"");
 }
