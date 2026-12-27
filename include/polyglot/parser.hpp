@@ -23,7 +23,7 @@
 #include "schema/fields/framing.hpp"
 #include "schema/check/structure.hpp"
 #include "schema/traits/position.hpp"
-#include "schema/traits/boundary.hpp"
+#include "schema/traits/suffix_width.hpp"
 
 #include "parser/container.hpp"
 #include "parser/element.hpp"
@@ -134,34 +134,32 @@ namespace polyglot
     template<std::size_t Index>
     std::expected<detail::reader, err::id> make_reader(byte_view data, const offsets_type& offsets) const
     {
-      constexpr auto boundary = traits::field_boundary<Index, Frame>;
+      constexpr auto suffix = *traits::suffix_width<Index, Frame>;
 
       const auto input = data.subspan(offsets[Index]);
 
-      if constexpr (boundary.end_field == traits::npos)
-        return detail::reader{input};
-      else
+      if constexpr (traits::is_covered<Index, Frame>)
       {
-        using end_type = std::tuple_element_t<boundary.end_field, fields_type>;
+        constexpr auto position = traits::position_length<Frame>;
+        constexpr auto from = std::tuple_element_t<position, fields_type>::from;
 
-        if constexpr (boundary.end_field == traits::position_length<Frame>)
-        {
-          const auto size = *std::get<boundary.end_field>(m_storage.members).value;
-          const auto used = offsets[Index] - offsets[end_type::from];
+        const auto size = *std::get<position>(m_storage.members).value;
+        const auto used = offsets[Index] - offsets[from];
 
-          // The fields already parsed inside the declared range take a part of it, and its end must be a possible offset.
-          if (used > size || size > std::numeric_limits<std::size_t>::max() - offsets[end_type::from])
-            return std::unexpected(err::id::field_invalid_length);
+        // The fields already parsed inside the declared range take a part of it, and its end must be a possible offset.
+        if (used > size || size > std::numeric_limits<std::size_t>::max() - offsets[from])
+          return std::unexpected(err::id::field_invalid_length);
 
-          return detail::reader{input, size - used, err::id::field_invalid_length}.before(boundary.reserved);
-        }
-        else
-        {
-          static constexpr detail::ending marker{end_type::sequence};
-
-          return detail::reader{input, detail::reader::unbounded, err::id::field_invalid_length}.until(marker).and_then([](const detail::reader& region) { return region.before(boundary.reserved); });
-        }
+        return detail::reader{input, size - used, err::id::field_invalid_length}.before(suffix);
       }
+      else if constexpr (traits::is_open_ended<std::tuple_element_t<Index, fields_type>>)
+      {
+        static constexpr detail::ending marker{std::tuple_element_t<traits::position_marker<Frame>, fields_type>::sequence};
+
+        return detail::reader{input, detail::reader::unbounded, err::id::field_invalid_length}.until(marker).and_then([](const detail::reader& region) { return region.before(suffix); });
+      }
+      else
+        return detail::reader{input};
     }
 
     // Checks the length as soon as its range is complete, and the checksum after the last field.
