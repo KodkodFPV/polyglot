@@ -3,11 +3,19 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <concepts>
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <tuple>
 
+#include <polyglot/schema/fields/containers.hpp>
+
+#include <polyglot/schema/policy/split.hpp>
+
+#include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/position.hpp>
+#include <polyglot/schema/traits/split_policy.hpp>
 
 #include "output.hpp"
 #include "size.hpp"
@@ -53,18 +61,64 @@ namespace polyglot
       return traits::find_position(found);
     }
 
-    // Writes one field with the argument that gives it.
-    template<typename Field, typename... Given>
-    void write_field(output& result, const Field&, Given&... given)
-    {
-      using element_type = typename Field::element_type;
+    template<typename T>
+    inline constexpr bool is_optional = std::same_as<T, std::nullopt_t>;
 
+    template<typename T>
+    inline constexpr bool is_optional<std::optional<T>> = true;
+
+    // Writes one position of a container. An omitted one holds no bytes, not even those of its size policy.
+    template<typename SplitPolicy, typename Element, typename First, typename... Rest>
+    void write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
+    {
+      static_assert(traits::is_tuple<Element> || sizeof...(Rest) == 0, "writer: only a tuple takes several arguments");
+
+      if constexpr (is_optional<std::remove_cvref_t<First>> && sizeof...(Rest) == 0)
+      {
+        static_assert(traits::is_split_policy_delimited<SplitPolicy>, "writer: only a position of a delimited container can be omitted");
+
+        if constexpr (!std::same_as<std::remove_cvref_t<First>, std::nullopt_t>)
+          if (first)
+            write_position(result, split_policy, element, *std::forward<First>(first));
+      }
+      else
+        write_element(result, typename Element::size_policy_type{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
+    }
+
+    // Writes one field of a container with the argument that gives it.
+    template<typename SplitPolicy, typename Field, typename... Given>
+    void write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
+    {
       auto& field = std::get<find_given<Field, Given...>()>(std::tie(given...));
-      std::apply([&]<typename... Values>(Values&&... values) { write_element(result, typename element_type::size_policy_type{}, element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
+      std::apply([&]<typename... Values>(Values&&... values) { write_position(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(field.values));
+    }
+
+    // Writes what stands before a position that is not the first one.
+    template<typename SplitPolicy>
+    void write_separator(output& result, const SplitPolicy&)
+    {
+      if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
+        result.copy(SplitPolicy::sequence);
+    }
+
+    template<typename SizePolicy, typename SplitPolicy, typename... Fields, typename... Given>
+    void write_content(output& result, const tuple<SizePolicy, SplitPolicy, Fields...>&, Given&&... given)
+    {
+      validate_given<Given...>(std::type_identity<tuple<SizePolicy, SplitPolicy, Fields...>>{});
+
+      auto write = [&]<std::size_t Index>()
+      {
+        if constexpr (Index > 0)
+          write_separator(result, SplitPolicy{});
+
+        write_field(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
+      };
+
+      [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});
     }
   }
 
-  // Names a field and gives its value. Pass the result on directly: it refers to the value.
+  // Names a field and gives its value, or the fields of its tuple. Pass the result on directly: it refers to its arguments.
   template<auto Id, typename... Values>
     requires (sizeof...(Values) > 0)
   [[nodiscard]] constexpr detail::given_field<Id, Values&&...> set(Values&&... values)

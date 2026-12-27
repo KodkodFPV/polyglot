@@ -8,6 +8,8 @@
 
 #include <polyglot/error.hpp>
 
+#include <polyglot/schema/fields/elements.hpp>
+
 
 namespace polyglot::detail
 {
@@ -80,6 +82,11 @@ namespace polyglot::detail
         m_position += *size;
       else
         fail(size.error());
+    }
+
+    void copy(std::span<const std::uint8_t> bytes)
+    {
+      write([&](std::span<std::uint8_t> room) { return copy_bytes(bytes, room); });
     }
 
     // Leaves room for bytes that depend on later ones.

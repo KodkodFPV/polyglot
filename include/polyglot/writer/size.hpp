@@ -5,8 +5,6 @@
 #include <utility>
 #include <span>
 
-#include <polyglot/schema/fields/elements.hpp>
-
 #include <polyglot/schema/policy/size.hpp>
 
 #include "output.hpp"
@@ -40,7 +38,7 @@ namespace polyglot::detail
   void write_element(output& result, const size::terminated<Bytes...>&, const Element& element, Values&&... values)
   {
     write_content(result, element, std::forward<Values>(values)...);
-    result.write([](std::span<std::uint8_t> room) { return copy_bytes(size::terminated<Bytes...>::terminator_sequence, room); });
+    result.copy(size::terminated<Bytes...>::terminator_sequence);
   }
   // =============
 }

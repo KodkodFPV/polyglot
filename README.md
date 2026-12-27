@@ -267,6 +267,30 @@ The result is a `std::expected<std::string_view, polyglot::err::id>`. Its error 
 
 `frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback. A text in your own buffer stays valid.
 
+## Give the values
+
+For a `tuple`, `set` takes the `set` of every member, again in any order. This line holds a time and a point:
+
+```cpp
+enum class sample_id { line, time, point, x, y };
+
+template<sample_id Id>
+using decimal_field = polyglot::field<Id, polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+
+using point = polyglot::field<sample_id::point, polyglot::tuple<size::to_region_end, split::delimited<'/'>, decimal_field<sample_id::x>, decimal_field<sample_id::y>>>;
+using sample_line = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, decimal_field<sample_id::time>, point>;
+using sample_frame = polyglot::frame<polyglot::field<sample_id::line, sample_line>>;
+
+polyglot::writer sample_writer{sample_frame{}, [](auto& data)
+{
+  data.fill(set<sample_id::line>(set<sample_id::time>(7), set<sample_id::point>(set<sample_id::x>(1), set<sample_id::y>(2))));
+}};
+```
+
+This writes `7,1/2\n`. Under `split::delimited`, `std::nullopt` or an empty `std::optional` omits a position: with `set<sample_id::point>(std::nullopt)`, the line is `7,\n`.
+
+The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in [quotes](#quotes).
+
 ## Handle different messages
 
 Often the framing and header of a protocol stay the same, while the payload depends on the message. Here a frame starts with the length of its payload and a command byte, which says what the payload means:

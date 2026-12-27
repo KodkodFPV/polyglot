@@ -22,9 +22,9 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 3. Tuples
 
-- [ ] 3.1 Red: add `tests/writer_tuple.cpp` for "Tuple in a tuple", "Fields in another order", "Separators and a terminator", "Separator in a value without quotes", "Empty value without quotes", "Omitted member", and "Optional value", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Missing member" and for both parts of "Position that cannot be omitted"; verify that all of them fail
-- [ ] 3.2 Green: write the members of a tuple in the order of the schema, with separators and omitted positions; verify that the new tests pass
-- [ ] 3.3 Describe nested `set` and `std::nullopt` in `README.md`, and that the writer does not search values for separators; verify that the example compiles and gives the printed frame
+- [x] 3.1 Red: add `tests/writer_tuple.cpp` for "Tuple in a tuple", "Fields in another order", "Separators and a terminator", "Separator in a value without quotes", "Empty value without quotes", "Omitted member", and "Optional value", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Missing member" and for both parts of "Position that cannot be omitted"; verify that all of them fail
+- [x] 3.2 Green: write the members of a tuple in the order of the schema, with separators and omitted positions; verify that the new tests pass
+- [x] 3.3 Describe nested `set` and `std::nullopt` in `README.md`, and that the writer does not search values for separators; verify that the example compiles and gives the printed frame
 
 ## 4. Quotes and escapes
 

@@ -4,14 +4,21 @@
 
 #include <cstdint>
 #include <array>
+#include <optional>
 
 namespace size = polyglot::size;
+namespace split = polyglot::split;
 using polyglot::set;
 
 using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 using byte = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
 using number = polyglot::value<float, size::fixed<4>, polyglot::codec::bin::float_le<float>>;
 using pair_frame = polyglot::frame<polyglot::field<1, byte>, polyglot::field<2, number>>;
+
+template<typename Policy, typename Split, typename... Fields>
+using row_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<Policy, Split, Fields...>>>;
+
+using bytes_frame = row_frame<size::fixed<2>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, byte>>;
 
 std::array<std::uint8_t, 64> output;
 
@@ -42,6 +49,24 @@ void instantiate()
   write<polyglot::frame<polyglot::field<1, polyglot::bytes<size::to_region_end>>>>([](auto& data) { data.fill(set<1>(output)); });
 #elif defined(POLYGLOT_CASE_WRITER_CALLBACK)
   write<pair_frame>([](int) {});
+#elif defined(POLYGLOT_CASE_MISSING_MEMBER)
+  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1))); });
+#elif defined(POLYGLOT_CASE_UNKNOWN_MEMBER)
+  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(2), set<0>(3))); });
+#elif defined(POLYGLOT_CASE_STORED_MEMBER)
+  write<bytes_frame>([](auto& data)
+  {
+    auto stored = set<2>(2);
+    data.fill(set<0>(set<1>(1), stored));
+  });
+#elif defined(POLYGLOT_CASE_PLAIN_MEMBERS)
+  write<bytes_frame>([](auto& data) { data.fill(set<0>(1, 2)); });
+#elif defined(POLYGLOT_CASE_SEVERAL_VALUES)
+  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1, 2), set<2>(3))); });
+#elif defined(POLYGLOT_CASE_OMITTED_MEMBER)
+  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(std::nullopt))); });
+#elif defined(POLYGLOT_CASE_OMITTED_FIELD)
+  write<pair_frame>([](auto& data) { data.fill(set<1>(std::optional<int>{1}), set<2>(1.5F)); });
 #else
 #error Unknown negative writer test
 #endif

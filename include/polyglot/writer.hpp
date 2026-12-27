@@ -17,6 +17,7 @@
 #include "schema/fields/elements.hpp"
 #include "schema/fields/framing.hpp"
 #include "schema/frame.hpp"
+#include "schema/policy/split.hpp"
 #include "schema/traits/identity.hpp"
 #include "schema/traits/position.hpp"
 
@@ -82,7 +83,7 @@ namespace polyglot
     void write(Given&... given)
     {
       if constexpr (traits::is_field<Field>)
-        detail::write_field(m_output, Field{}, given...);
+        detail::write_field(m_output, split::implicit{}, Field{}, given...);
       else if constexpr (traits::is_length<Field> || traits::is_checksum<Field>)
         m_output.skip(Field::size_policy_type::size);
       else
