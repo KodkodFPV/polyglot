@@ -123,10 +123,11 @@ Alternative that was rejected: a `fill<Message>` inside the callback. Whoever ca
 
 | File | Contents |
 | :-- | :-- |
-| `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, the message and its key, `length`, `checksum` |
-| `writer/container.hpp` | `set`, `list_builder`; positions, separators, the field for an ID |
+| `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, `length`, `checksum` |
+| `writer/container.hpp` | `set`, `list_builder`; positions, separators, the field for an ID, the fields of a message |
 | `writer/size.hpp` | what each size policy puts around the content |
 | `writer/value.hpp` | converts a given value and writes it; escapes |
+| `writer/match.hpp` | the key that the match policy of a message requires |
 | `writer/output.hpp` | class `output` |
 
 They mirror `parser/`: the same question has its answer in the file with the same name. As there, the functions for elements and containers call each other, and the depth is that of the schema.
@@ -138,6 +139,7 @@ They mirror `parser/`: the same question has its answer in the file with the sam
 - **A value with a separator gives a wrong frame without an error** → documented in `README.md`. Quotes with an escape are the way out for a `text`.
 - **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level.
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
+- **A key in mandatory quotes:** a message whose key has the size `quoted` cannot be written. The callback cannot give the key, so it cannot name its quotes, and the writer never chooses them. This does not compile, with the diagnostic for quotes that are not named. A `quotable` key is written without quotes.
 - **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. In all 17 wrong calls that were tried with the prototype, it is the first error of both GCC and MSVC.
 - **Memory:** no heap. A `writer` holds only the callback.
 - **Stack:** `output` takes 40 bytes on a 64-bit PC, and a `list_builder` 16. The largest stack frame of the example below is 304 bytes.

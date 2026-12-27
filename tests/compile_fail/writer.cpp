@@ -29,6 +29,11 @@ using pair_tuple = polyglot::tuple<size::fixed<2>, split::implicit, polyglot::fi
 using pairs_frame = polyglot::frame<polyglot::field<1, polyglot::list<pair_tuple, 0, 4, size::dynamic<1, u8>, split::implicit>>>;
 using texts_frame = polyglot::frame<polyglot::field<1, polyglot::list<quoted_text, 0, 4, size::terminated<'\n'>, split::delimited<','>>>>;
 
+using first_message = polyglot::content<polyglot::match::equals<1, 1>, polyglot::field<2, byte>>;
+using second_message = polyglot::content<polyglot::match::equals<1, 2>, polyglot::field<2, byte>>;
+using foreign_message = polyglot::content<polyglot::match::equals<1, 3>, polyglot::field<2, byte>>;
+using messages_frame = polyglot::frame<polyglot::field<1, byte>, polyglot::contents<first_message, second_message>>;
+
 struct point
 {
   int x;
@@ -39,11 +44,11 @@ using bytes_frame = row_frame<size::fixed<2>, split::implicit, polyglot::field<1
 
 std::array<std::uint8_t, 64> output;
 
-template<typename Frame, typename Callback>
+template<typename Frame, typename Message = void, typename Callback>
 void write(Callback callback)
 {
   polyglot::writer writer{Frame{}, callback};
-  static_cast<void>(writer.process(output));
+  static_cast<void>(writer.template process<Message>(output));
 }
 
 void instantiate()
@@ -98,6 +103,16 @@ void instantiate()
   write<texts_frame>([](auto& data) { data.fill(set<1>(std::array{"a", "b"})); });
 #elif defined(POLYGLOT_CASE_LIST_SOURCE)
   write<pairs_frame>([](auto& data) { data.fill(set<1>(5)); });
+#elif defined(POLYGLOT_CASE_FOREIGN_MESSAGE)
+  write<messages_frame, foreign_message>([](auto& data) { data.fill(set<2>(1)); });
+#elif defined(POLYGLOT_CASE_UNNAMED_MESSAGE)
+  write<messages_frame>([](auto& data) { data.fill(set<2>(1)); });
+#elif defined(POLYGLOT_CASE_MESSAGE_WITHOUT_CONTENTS)
+  write<pair_frame, first_message>([](auto& data) { data.fill(set<1>(1), set<2>(1.5F)); });
+#elif defined(POLYGLOT_CASE_GIVEN_KEY)
+  write<messages_frame, first_message>([](auto& data) { data.fill(set<1>(1), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_CALLBACK_OF_OTHER_MESSAGE)
+  write<messages_frame, first_message>([](polyglot::frame_builder<messages_frame, second_message>& data) { data.fill(set<2>(1)); });
 #else
 #error Unknown negative writer test
 #endif

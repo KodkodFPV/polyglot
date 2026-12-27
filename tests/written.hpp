@@ -10,18 +10,18 @@
 #include <vector>
 
 // Writes one frame into an output of this size and returns a copy of its bytes.
-template<typename Frame, typename Callback>
+template<typename Frame, typename Message = void, typename Callback>
 std::expected<std::vector<std::uint8_t>, polyglot::err::id> write_bytes(Callback callback, std::size_t size = 512)
 {
   std::vector<std::uint8_t> output(size);
   polyglot::writer writer{Frame{}, callback};
 
-  return writer.process(output).transform([](std::span<const std::uint8_t> frame) { return std::vector<std::uint8_t>(frame.begin(), frame.end()); });
+  return writer.template process<Message>(output).transform([](std::span<const std::uint8_t> frame) { return std::vector<std::uint8_t>(frame.begin(), frame.end()); });
 }
 
 // The same for a frame of characters.
-template<typename Frame, typename Callback>
+template<typename Frame, typename Message = void, typename Callback>
 std::expected<std::string, polyglot::err::id> write_text(Callback callback, std::size_t size = 512)
 {
-  return write_bytes<Frame>(callback, size).transform([](const std::vector<std::uint8_t>& frame) { return std::string(frame.begin(), frame.end()); });
+  return write_bytes<Frame, Message>(callback, size).transform([](const std::vector<std::uint8_t>& frame) { return std::string(frame.begin(), frame.end()); });
 }

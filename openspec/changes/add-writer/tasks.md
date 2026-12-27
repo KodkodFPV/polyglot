@@ -46,9 +46,9 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 7. Messages
 
-- [ ] 7.1 Red: add `tests/writer_contents.cpp` for "Message by its type", "Overload for each message", "Key of two fields", "Message without conditions", "Message without fields to give", and "Header of another message", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Message of another frame", "Missing message name", and "Key given by the callback"; verify that all of them fail
-- [ ] 7.2 Green: add `process<Message>` and `frame_builder<Frame, Message>`, and write the key from the match policy; verify that the new tests pass
-- [ ] 7.3 Describe `process<Message>` in the section "Handle different messages" of `README.md`; verify that the example compiles and gives the printed frame
+- [x] 7.1 Red: add `tests/writer_contents.cpp` for "Message by its type", "Overload for each message", "Key of two fields", "Message without conditions", "Message without fields to give", and "Header of another message", and list it in `CMakeLists.txt`; add `compile_fail` cases for "Message of another frame", "Missing message name", and "Key given by the callback"; verify that all of them fail
+- [x] 7.2 Green: add `process<Message>` and `frame_builder<Frame, Message>`, and write the key from the match policy; verify that the new tests pass
+- [x] 7.3 Describe `process<Message>` in the section "Handle different messages" of `README.md`; verify that the example compiles and gives the printed frame
 
 ## 8. Integration
 

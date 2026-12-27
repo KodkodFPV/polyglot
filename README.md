@@ -376,6 +376,17 @@ The first `content` that matches is parsed. If none does, `process()` returns `c
 
 In `length` and `checksum`, `contents` counts as one position, whichever message it carries. `to_region_end` works in a message as it does directly in the frame.
 
+To write a message, name it in the call. The writer sets the fields that its match policy requires, here the command, so `fill` gives only the others:
+
+```cpp
+polyglot::writer speed_writer{message_frame{}, [](auto& data) { data.fill(set<message_id::speed>(100)); }};
+
+std::array<std::uint8_t, 64> output;
+auto written = speed_writer.process<speed>(output); // 02 01 64 00
+```
+
+One writer can also write several messages. Its callback then has an overload for each of them, which takes a `polyglot::frame_builder<message_frame, Message>&`. A message without fields to give still needs the call `fill()`.
+
 In a text protocol, the start of a line is often the key. An `enumeration` under `size::matched` ends right after its case, so the keys can have different lengths:
 
 ```cpp

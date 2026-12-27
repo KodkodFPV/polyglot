@@ -14,6 +14,7 @@
 #include <polyglot/error.hpp>
 
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/contents.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
@@ -49,15 +50,16 @@ namespace polyglot
     template<auto Id, typename Quote, typename... Values>
     inline constexpr bool is_given_field<given_field<Id, Quote, Values...>> = true;
 
+    template<auto Id, typename... Containers>
+    inline constexpr bool is_declared = ((traits::position_id<Id, Containers> != traits::npos) || ...);
+
     // Checks the arguments that give the fields of the containers.
     template<typename... Given, typename... Containers>
     consteval void validate_given(std::type_identity<Containers>...)
     {
       static_assert((is_given_field<std::remove_cvref_t<Given>> && ...), "writer: fields are given as set<Id>(value)");
       static_assert((!std::is_lvalue_reference_v<Given> && ...), "writer: the result of set must be passed on directly, because it refers to its values");
-
-      auto is_declared = []<auto Id>() { return ((traits::position_id<Id, Containers> != traits::npos) || ...); };
-      static_assert((is_declared.template operator()<std::remove_cvref_t<Given>::id>() && ...), "writer: no field has this ID");
+      static_assert((is_declared<std::remove_cvref_t<Given>::id, Containers...> && ...), "writer: no field has this ID");
     }
 
     // Returns the position of the argument that gives this field.
@@ -154,6 +156,13 @@ namespace polyglot
 
   namespace detail
   {
+    // The fields of a message stand next to each other, like the members of an implicit tuple.
+    template<typename MatchPolicy, typename... Fields, typename... Given>
+    void write_message(output& result, const content<MatchPolicy, Fields...>&, Given&... given)
+    {
+      (write_field<check::unbounded>(result, split::implicit{}, Fields{}, given...), ...);
+    }
+
     // The exact width of every element of a list with this content, or unbounded. Without slots, only a sole element can have one.
     template<typename List>
     consteval std::size_t element_width(std::size_t content)
