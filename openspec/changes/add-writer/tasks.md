@@ -9,15 +9,16 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 1. Frames of plain fields
 
-- [ ] 1.1 Red: add `tests/writer_frame.cpp` for "One written frame per call", "Callback for every frame", "Callback without fill", "Second fill", "Buffer inside the callback", "Content too large for the prefix", and "Errors of a writer call"; add `tests/writer_value.cpp` for "Integer literal", "Integer that does not fit", and "Sources of a text"; list both in `CMakeLists.txt`; verify that the build fails because `polyglot/writer.hpp` is missing
-- [ ] 1.2 Red: add `compile_fail` cases for "Missing field", "Repeated field", "Unknown field", "Narrowing floating-point value", "Stored result of set", "Schema that the parser rejects", and "Unsuitable writer callback"; verify that they fail
-- [ ] 1.3 Green: add `writer.hpp`, `writer/output.hpp`, `writer/value.hpp`, `writer/size.hpp`, and `writer/container.hpp` with `set`, for fields directly in the frame with every size policy except quotes, and for `start`, `stop`, and `delimiter`; verify that the tests of 1.1 and 1.2 pass and that nothing in `writer/` calls a codec
-- [ ] 1.4 Replace the status note in `README.md`, add a section "Write a frame" with the frame of "Parse a frame", the results of `process()`, and who owns the buffer, and let `AGENTS.md` refer to the specs instead of calling the API of the writer undecided; verify that the example compiles and runs as printed
+- [x] 1.1 Red: add `tests/writer_frame.cpp` for "One written frame per call", "Callback for every frame", "Callback without fill", "Second fill", "Buffer inside the callback", "Content too large for the prefix", and "Errors of a writer call"; add `tests/writer_value.cpp` for "Integer literal", "Integer that does not fit", and "Sources of a text"; list both in `CMakeLists.txt`; verify that the build fails because `polyglot/writer.hpp` is missing
+- [x] 1.2 Red: add `compile_fail` cases for "Missing field", "Repeated field", "Unknown field", "Narrowing floating-point value", "Stored result of set", "Schema that the parser rejects", and "Unsuitable writer callback"; verify that they fail
+- [x] 1.3 Green: add `writer.hpp`, `writer/output.hpp`, `writer/value.hpp`, `writer/size.hpp`, and `writer/container.hpp` with `set`, for fields directly in the frame with every size policy except quotes, and for `start`, `stop`, and `delimiter`; verify that the tests of 1.1 and 1.2 pass and that nothing in `writer/` calls a codec
+- [x] 1.4 Let `AGENTS.md` say how the writer is built instead of calling its API undecided; verify that no other document calls it undecided
 
 ## 2. Length and checksum
 
 - [ ] 2.1 Red: add `tests/writer_length.cpp` for "Calculated length and checksum" and list it in `CMakeLists.txt`; verify that it fails
 - [ ] 2.2 Green: leave room for both fields and fill them at the end of `fill`, first `length` and then `checksum`; verify that the new tests pass
+- [ ] 2.3 Replace the status note in `README.md`, and add a section "Write a frame" with the frame of "Parse a frame", the results of `process()`, and who owns the buffer; verify that the example compiles and runs as printed
 
 ## 3. Tuples
 

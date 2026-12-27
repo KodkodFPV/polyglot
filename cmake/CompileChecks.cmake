@@ -176,3 +176,13 @@ foreach(codec IN ITEMS decimal hexadecimal binary)
   polyglot_compile_failure(api zero_width_${codec} "Codec ascii::${codec}: width must be positive")
 endforeach()
 polyglot_compile_failure(api zero_width_float "Codec ascii::floating_point: width must be positive")
+
+# Writer API
+foreach(case IN ITEMS missing_field repeated_field)
+  polyglot_compile_failure(writer ${case} "writer: every field must be set exactly once")
+endforeach()
+polyglot_compile_failure(writer unknown_field "writer: no field has this ID")
+polyglot_compile_failure(writer narrowing_value "writer: value must convert to the type of its field without narrowing")
+polyglot_compile_failure(writer stored_set "writer: the result of set must be passed on directly")
+polyglot_compile_failure(writer writer_rejected_schema "to_region_end: requires an independent end and a fixed wire suffix")
+polyglot_compile_failure(writer writer_callback "writer: callback must accept the frame_builder")

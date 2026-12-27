@@ -55,7 +55,7 @@
 - `parser` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
 - Keep byte slicing and field placement in the framing layer; codecs see only value bytes.
 - The framing core does not interpret `bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
-- The writer must use the same `frame` schema and caller-owned storage. Its API is not decided; do not present a tentative signature as an established contract.
+- The writer uses the same `frame` schema as the parser and writes in one pass into caller-owned storage. Do not add a storage for given values or a second pass.
 
 ## Header includes
 
