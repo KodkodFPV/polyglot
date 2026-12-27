@@ -125,4 +125,44 @@ namespace polyglot::detail
   {
     return std::get<traits::position_id<Id, Container>>(container.members);
   }
+
+  // Clearing an omitted or unreached position must not leave an earlier result visible.
+  template<typename Element>
+  constexpr void clear(storage<Element>& result)
+  {
+    if constexpr (requires { result.value; })
+    {
+      result.value.reset();
+
+      if constexpr (is_text<storage<Element>>)
+        result.quote = nullptr;
+    }
+    else if constexpr (requires { result.count; })
+    {
+      result.count = 0;
+
+      for (auto& child : result.elements)
+        clear(child);
+    }
+    else if constexpr (requires { result.members; })
+      std::apply([](auto&... members) { (clear(members), ...); }, result.members);
+  }
+
+  // Gives the quote to every text of a parsed result. A text inside an inner enclosure already has its own.
+  template<typename Element>
+  constexpr void set_quote(storage<Element>& result, const size::active_quote& quote)
+  {
+    if constexpr (is_text<storage<Element>>)
+    {
+      if (!result.quote)
+        result.quote = &quote;
+    }
+    else if constexpr (requires { result.count; })
+    {
+      for (auto& child : std::span{result.elements}.first(result.count))
+        set_quote(child, quote);
+    }
+    else if constexpr (requires { result.members; })
+      std::apply([&](auto&... members) { (set_quote(members, quote), ...); }, result.members);
+  }
 }

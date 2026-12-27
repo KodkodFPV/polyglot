@@ -5,12 +5,18 @@
 #include <type_traits>
 #include <utility>
 #include <concepts>
+#include <algorithm>
 #include <array>
 #include <span>
+#include <expected>
+
+#include <polyglot/error.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 
 #include <polyglot/schema/concepts.hpp>
+
+#include "elements.hpp"
 
 
 namespace polyglot
@@ -21,6 +27,19 @@ namespace polyglot
   struct start : size_policy<size::fixed<sizeof...(Bytes)>>
   {
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
+
+    static constexpr std::expected<void, err::id> decode(std::span<const std::uint8_t> input)
+    {
+      if (!std::ranges::equal(input, sequence))
+        return std::unexpected(err::id::field_invalid_start);
+
+      return {};
+    }
+
+    static constexpr std::expected<std::size_t, err::id> encode(std::span<std::uint8_t> output)
+    {
+      return detail::copy_bytes(sequence, output);
+    }
   };
   // ===========
 
@@ -30,6 +49,19 @@ namespace polyglot
   struct stop : size_policy<size::fixed<sizeof...(Bytes)>>
   {
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
+
+    static constexpr std::expected<void, err::id> decode(std::span<const std::uint8_t> input)
+    {
+      if (!std::ranges::equal(input, sequence))
+        return std::unexpected(err::id::field_invalid_stop);
+
+      return {};
+    }
+
+    static constexpr std::expected<std::size_t, err::id> encode(std::span<std::uint8_t> output)
+    {
+      return detail::copy_bytes(sequence, output);
+    }
   };
   // ===========
 
@@ -39,6 +71,19 @@ namespace polyglot
   struct delimiter : size_policy<size::fixed<sizeof...(Bytes)>>
   {
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
+
+    static constexpr std::expected<void, err::id> decode(std::span<const std::uint8_t> input)
+    {
+      if (!std::ranges::equal(input, sequence))
+        return std::unexpected(err::id::field_invalid_delimiter);
+
+      return {};
+    }
+
+    static constexpr std::expected<std::size_t, err::id> encode(std::span<std::uint8_t> output)
+    {
+      return detail::copy_bytes(sequence, output);
+    }
   };
   // ==============
 
@@ -53,6 +98,20 @@ namespace polyglot
     static constexpr std::size_t to = To;
 
     static_assert(From <= To, "length: from must not follow to");
+
+    static constexpr std::expected<std::size_t, err::id> decode(std::span<const std::uint8_t> input)
+    {
+      const auto decoded = Codec{}.decode(input);
+      if (!decoded || !std::in_range<std::size_t>(*decoded))
+        return std::unexpected(err::id::field_invalid_length);
+
+      return static_cast<std::size_t>(*decoded);
+    }
+
+    static constexpr std::expected<std::size_t, err::id> encode(std::size_t value, std::span<std::uint8_t> output)
+    {
+      return size::detail::encode_size<N, Codec>(value, output);
+    }
   };
   // ============
 
@@ -84,6 +143,16 @@ namespace polyglot
     static constexpr auto        calculate = Calculate;
 
     static_assert(From <= To, "checksum: from must not follow to");
+
+    static constexpr std::expected<Value, err::id> decode(std::span<const std::uint8_t> input)
+    {
+      return Codec{}.decode(input).transform_error([](err::id) { return err::id::checksum_invalid; });
+    }
+
+    static constexpr std::expected<std::size_t, err::id> encode(Value value, std::span<std::uint8_t> output)
+    {
+      return size::detail::write_fixed<N>(output, [&](std::span<std::uint8_t> field) { return Codec{}.encode(value, field).transform_error([](err::id) { return err::id::checksum_invalid; }); });
+    }
   };
   // ==============
 }

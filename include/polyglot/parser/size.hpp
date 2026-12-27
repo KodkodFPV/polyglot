@@ -2,8 +2,6 @@
 
 #include <cstdint>
 #include <cstddef>
-#include <limits>
-#include <utility>
 #include <span>
 #include <optional>
 #include <expected>
@@ -14,9 +12,9 @@
 
 #include <polyglot/schema/traits/size_policy.hpp>
 
+#include "quote.hpp"
 #include "reader.hpp"
 #include "storage.hpp"
-#include "element.hpp"
 
 
 namespace polyglot::detail
@@ -46,19 +44,11 @@ namespace polyglot::detail
   template<std::size_t N, typename Codec, typename Element>
   std::optional<err::id> parse_element(reader& input, const size::dynamic<N, Codec>&, storage<Element>& result)
   {
-    const auto prefix = input.take(N);
-    if (!prefix)
-      return prefix.error();
+    const auto count = input.take(N).and_then(size::dynamic<N, Codec>::decode);
+    if (!count)
+      return count.error();
 
-    const auto decoded = Codec{}.decode(*prefix);
-    if (!decoded || !std::in_range<std::size_t>(*decoded))
-      return err::id::field_invalid_length;
-
-    const auto size = static_cast<std::size_t>(*decoded);
-    if (size > std::numeric_limits<std::size_t>::max() - N)
-      return err::id::field_invalid_length;
-
-    return parse_complete(input.take(size), result);
+    return parse_complete(input.take(*count), result);
   }
 
   template<auto... Bytes, typename Element>
@@ -115,7 +105,7 @@ namespace polyglot::detail
         return err::id::field_invalid_quote;
     }
 
-    if (const auto failed = parse_complete(input.take_enclosure(**quote), result))
+    if (const auto failed = parse_complete(take_enclosure(input, **quote), result))
       return failed;
 
     set_quote(result, **quote);
