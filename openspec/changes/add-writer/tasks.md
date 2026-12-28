@@ -98,6 +98,10 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 - [x] 14.1 Red: let every callback of the tests return the result of `fill`; add a test for "Error of the callback" and `compile_fail` cases for both parts of "Callback without fill"; remove the tests of exceptions, because callbacks throw none, and of a second `fill`; verify that the build fails
 - [x] 14.2 Green: let `fill` return the frame and `process` return the result of the callback; describe it in `README.md`; verify that all tests pass, that random schemas give the same bytes as before, and that `design.md` holds the new numbers
 
+## 15. Names
+
+- [x] 15.1 Rename `writer/size.hpp` and `parser/size.hpp` to `size_policy.hpp`, because each function in them belongs to one size policy; verify that all tests pass and that nothing names the old files
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill.

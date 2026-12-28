@@ -25,7 +25,7 @@
 
 #include "given.hpp"
 #include "output.hpp"
-#include "size.hpp"
+#include "size_policy.hpp"
 
 
 namespace polyglot
