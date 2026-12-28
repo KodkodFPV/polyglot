@@ -320,7 +320,7 @@ polyglot::writer name_writer{name_frame{}, [](auto& data) { data.fill(set<1>(app
 
 This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes, and a string literal is no range here, because it ends with a zero.
 
-The function must not call `fill`. If the list holds at most one element and gets its size from the container around it, the function takes `auto& list`, because the builder has another type then.
+The function must not call `fill`. It must also let an exception that leaves `append` pass, because the element is incomplete then, and the writer does not notice it. Catch such an exception around `fill`: no frame is returned then. If the list holds at most one element and gets its size from the container around it, the function takes `auto& list`, because the builder has another type then.
 
 The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 

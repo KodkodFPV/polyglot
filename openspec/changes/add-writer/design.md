@@ -119,7 +119,9 @@ Alternative that was rejected: a `fill<Message>` inside the callback. Whoever ca
 
 ### An interrupted `fill` gives no frame
 
-`output` counts the parts that are started but not finished: the frame itself and each appended element. An exception leaves them open, and `process()` then returns no frame. Otherwise a callback that catches an exception would send a frame that ends in the middle, and a list function that catches one around `append` would leave an element without its prefix. A further `fill` starts the count again, and also resets the position, the error, and the open quotes.
+The `output` lives only inside `fill`, and the last step of `fill` records its result. Before that, the result is `field_omitted`. A callback without `fill`, an exception that the callback catches, and a further `fill` therefore need no state and no reset.
+
+Alternative that was rejected: `output` lives as long as the call of `process`, and counts the parts that are started but not finished. It also found an element that was left incomplete because the function of a list caught an exception of `append`. This rare case did not justify a state that every `append` has to keep. The spec forbids it instead.
 
 ### Files
 
@@ -142,19 +144,19 @@ Alternative that was rejected: a `fill<Message>` inside the callback. Whoever ca
 - **Quotes in quotes:** an escape protects a text only from the innermost quotes, so the closing marker of outer ones in it ends them too early → documented in `README.md`.
 - **A calculated prefix or checksum can equal a terminator or a marker** → documented in `README.md`. The schema already allows this conflict, and a test would search the written bytes. With an 8-bit sum before `stop<3>`, 1970 of 100,000 random texts of seven letters were not read back. With a `length` over the text, all of them were.
 - **A text codec that fills its field itself:** it gets the width of its field, except in quotes with an escape. There, the text is written without a width, because its escapes take a part of it, and the rest is filled with zeros.
-- **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level. The function can also call `fill` of the frame, which the spec forbids. `process()` mostly reports it as `field_omitted`, but not if an exception stops the inner call.
+- **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level. The function can also call `fill` of the frame, or catch an exception of `append` and go on. The spec forbids both, because the frame is then wrong without an error → documented in `README.md`.
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
 - **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. The `compile_fail` tests find this text with GCC and MSVC.
 - **Memory:** no heap. A `writer` holds only the callback.
-- **Stack:** `output` takes 48 bytes on a 64-bit PC, and a `list_builder` 24. The largest stack frame of the example below is 304 bytes.
+- **Stack:** `output` takes 40 bytes on a 64-bit PC, and a `list_builder` 24. The largest stack frame of the example below is 304 bytes.
 - **Code size and speed:** compared with a hand-written function for the same frame and the same tests of room and values. Measured with GCC 15.2 on a 64-bit PC. The frame has a `start`, a `length`, a terminated list of up to 32 decimals, a `;`-delimited tuple of a quotable text and an `enumeration`, a `checksum`, and a `stop`. The times are the best of 120 runs, for a frame of 50 bytes with two escapes:
 
   | | Hand-written | Writer |
   | :-- | :-- | :-- |
-  | `-O2`: code | 2196 bytes | 4048 bytes |
-  | `-O2`: time | 60 ns | 154 ns |
-  | `-Os`: code | 1044 bytes | 3636 bytes |
-  | `-Os`: time | 131 ns | 320 ns |
+  | `-O2`: code | 2196 bytes | 4128 bytes |
+  | `-O2`: time | 60 ns | 155 ns |
+  | `-Os`: code | 1044 bytes | 3860 bytes |
+  | `-Os`: time | 132 ns | 296 ns |
 
   The parser of this frame takes 10372 and 8660 bytes. Nothing was measured on a microcontroller.
 - **Both directions disagree** → `tests/writer_round_trip.cpp` writes random frames that together cover every element, size policy, split policy, and framing field, and the parser must read the same values from all of them.

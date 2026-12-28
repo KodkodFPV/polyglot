@@ -89,6 +89,10 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 - [x] 12.3 State in the specs and in `README.md`: the other conflicts that the writer does not search for, that a value must not stand in the output, that `fill` must not be called inside the function of a list, which binary member of a delimited container cannot be written, and when a function takes `auto&`; verify each statement with a test or an existing one
 - [x] 12.4 Run the whole Verification Harness of `AGENTS.md` again, and measure code size and time as in 8.3; verify zero warnings, that all tests pass, that `openspec validate --all --strict --json` reports no failure, and that `design.md` holds the new numbers
 
+## 13. No state between the calls of `fill`
+
+- [x] 13.1 Create the `output` inside `fill`, and record the result in its last step, instead of counting the open parts of a frame; remove the two tests of an exception that a list function catches, and state in the spec and in `README.md` that it must not; verify that all other tests pass unchanged, and that `design.md` holds the new numbers
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill.

@@ -28,39 +28,16 @@ namespace polyglot::detail
 
     }
 
-    // Frame
-    // The frame and each appended element are started and finished. An exception leaves them open, even if the application catches it.
-    void start_frame()
-    {
-      m_position = 0;
-      m_error.reset();
-      m_quote = nullptr;
-      m_open = 1;
-    }
-
-    void start_element()
-    {
-      ++m_open;
-    }
-
-    void finish()
-    {
-      --m_open;
-    }
-
+    // State
+    // The bytes of the finished frame, or the first error.
     std::expected<std::span<const std::uint8_t>, err::id> frame() const
     {
       if (m_error)
         return std::unexpected(*m_error);
 
-      if (m_open != 0)
-        return std::unexpected(err::id::field_omitted);
-
       return m_bytes.first(m_position);
     }
-    // =====
 
-    // State
     std::size_t position() const
     {
       return m_position;
@@ -155,6 +132,5 @@ namespace polyglot::detail
     std::size_t               m_position = 0;
     std::optional<err::id>    m_error;
     const size::active_quote* m_quote = nullptr;
-    std::size_t               m_open = 1; // Parts of the frame that are not finished. Before the first call of fill, this is the frame itself.
   };
 }

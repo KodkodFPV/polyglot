@@ -173,14 +173,10 @@ namespace polyglot
       if (m_count > List::max_num)
         return;
 
-      m_output.start_element();
-
       if (m_count > 1)
         detail::write_separator<split_policy_type>(m_output);
 
       m_is_omitted = !detail::write_position<split_policy_type, typename List::element_type, Width, Quote>(m_output, std::forward<Values>(values)...);
-
-      m_output.finish();
     }
 
     // The number of appended elements, including omitted ones.

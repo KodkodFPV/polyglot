@@ -27,7 +27,7 @@ Defines how the callback of a writer gives the values of a frame: fields by thei
 - **THEN** compilation fails
 
 ### Requirement: Call of fill
-The callback SHALL call `fill`, also with no arguments for a frame and message without fields to give. Without a completed call, `process()` returns `field_omitted`. A further call replaces the frame of the earlier one. The function of a list MUST NOT call `fill`.
+The callback SHALL call `fill`, also with no arguments for a frame and message without fields to give. Without a completed call, `process()` returns `field_omitted`. A further call replaces the frame of the earlier one. The function of a list MUST NOT call `fill`, nor catch an exception that leaves `append`, because the element is incomplete then.
 
 #### Scenario: Callback without fill
 - **WHEN** the callback returns without calling `fill`
