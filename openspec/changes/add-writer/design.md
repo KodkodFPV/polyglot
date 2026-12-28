@@ -139,15 +139,14 @@ Alternatives that were rejected:
 | File | Contents |
 | :-- | :-- |
 | `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, the message and its key, `length`, `checksum` |
-| `writer/given.hpp` | `set`; the checks of its results, the argument for an ID |
-| `writer/container.hpp` | `list_builder`; positions, separators, the members of a tuple |
+| `writer/given.hpp` | what the application gives: `set`, the checks of its results, the argument for an ID, the conversion of a value |
+| `writer/container.hpp` | the content of a value, a tuple, and a list; `list_builder`; positions and separators |
 | `writer/size_policy.hpp` | what each size policy puts around the content |
-| `writer/value.hpp` | converts a given value and writes it; escapes |
-| `writer/output.hpp` | class `output` |
+| `writer/output.hpp` | class `output`: the bytes, the first error, the open quotes, and escapes |
 
 `size_policy.hpp` and `container.hpp` have the same names as in `parser/`, because both sides follow the schema there. The functions for elements and containers call each other, and the depth is that of the schema. The rest follows the work of the writer and has no counterpart. An earlier version mirrored the parser further: it passed split policies as arguments, although only the parser has overloads for them, and it had a `match.hpp` for the work of `frame_builder`.
 
-`writer/value.hpp` uses `cursor::stands` from `parser/cursor.hpp` to compare sequences. The class knows only bytes, so it stays where it is. Which sequences need an escape, and in which order both sides look for them, is stated once, in `size::active_quote::escapable`. A shared function for the search was tried and rejected: it made the code of the writer 5 % larger at `-O2`, and 7 % at `-Os`.
+`writer/output.hpp` uses `cursor::stands` from `parser/cursor.hpp` to compare sequences. The class knows only bytes, so it stays where it is. Which sequences need an escape, and in which order both sides look for them, is stated once, in `size::active_quote::escapable`. A shared function for the search was tried and rejected: it made the code of the writer 5 % larger at `-O2`, and 7 % at `-Os`.
 
 ## Risks / Trade-offs
 
@@ -164,10 +163,10 @@ Alternatives that were rejected:
 
   | | Hand-written | Writer |
   | :-- | :-- | :-- |
-  | `-O2`: code | 2196 bytes | 3980 bytes |
-  | `-O2`: time | 59 ns | 156 ns |
-  | `-Os`: code | 1044 bytes | 3748 bytes |
-  | `-Os`: time | 135 ns | 296 ns |
+  | `-O2`: code | 2196 bytes | 4044 bytes |
+  | `-O2`: time | 61 ns | 156 ns |
+  | `-Os`: code | 1044 bytes | 3732 bytes |
+  | `-Os`: time | 138 ns | 309 ns |
 
   The parser of this frame takes 10372 and 8660 bytes. Nothing was measured on a microcontroller.
 - **Both directions disagree** → `tests/writer_round_trip.cpp` writes random frames that together cover every element, size policy, split policy, and framing field, and the parser must read the same values from all of them.

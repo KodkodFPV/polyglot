@@ -1,11 +1,16 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <type_traits>
 #include <utility>
+#include <concepts>
 #include <algorithm>
 #include <array>
+#include <expected>
 #include <tuple>
+
+#include <polyglot/error.hpp>
 
 #include <polyglot/schema/traits/position.hpp>
 
@@ -52,6 +57,35 @@ namespace polyglot
       static_assert(std::ranges::count(found, true) <= 1, "writer: every field must be set exactly once");
 
       return traits::find_position(found);
+    }
+
+    // Integers and characters. A bool is a state and not a number.
+    template<typename T>
+    concept number = std::integral<T> && !std::same_as<T, bool>;
+
+    template<typename T, typename Value>
+    concept converts_without_narrowing = std::convertible_to<T, Value> && requires(T&& value) { Value{std::forward<T>(value)}; };
+
+    // A number may have another type than the field, because its value can be tested.
+    template<typename Value, typename T>
+    std::expected<Value, err::id> convert(T&& value)
+    {
+      if constexpr (number<Value> && number<std::remove_cvref_t<T>>)
+      {
+        using limits = std::numeric_limits<Value>;
+
+        // The plus turns a character into an integer, which std::cmp_less needs.
+        if (std::cmp_less(+value, +limits::min()) || std::cmp_greater(+value, +limits::max()))
+          return std::unexpected(err::id::codec_value_out_of_range);
+
+        return static_cast<Value>(value);
+      }
+      else
+      {
+        static_assert(converts_without_narrowing<T, Value>, "writer: value must convert to the type of its field without narrowing");
+
+        return Value(std::forward<T>(value));
+      }
     }
   }
 

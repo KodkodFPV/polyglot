@@ -16,7 +16,6 @@
 #include <polyglot/schema/traits/size_policy.hpp>
 
 #include "output.hpp"
-#include "value.hpp"
 
 
 namespace polyglot::detail
@@ -32,7 +31,7 @@ namespace polyglot::detail
   // Size policies
   // Each write_element() overload writes the content of an element, and around it what the size policy requires.
   // Width is the exact width of the whole element if the schema fixes it, or unbounded.
-  // The write_content() overloads for containers are declared later and found through the output when the templates are instantiated.
+  // The write_content() overloads are declared later and found through the output when the templates are instantiated.
 
   // Nothing stands around the content. Without named quotes, this includes a quotable element.
   template<std::size_t Width, typename SizePolicy, typename Element, typename... Values>

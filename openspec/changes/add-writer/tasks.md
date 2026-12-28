@@ -101,6 +101,7 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 ## 15. Names
 
 - [x] 15.1 Rename `writer/size.hpp` and `parser/size.hpp` to `size_policy.hpp`, because each function in them belongs to one size policy; verify that all tests pass and that nothing names the old files
+- [x] 15.2 Remove `writer/value.hpp`, which held four different things: move the conversion of a value to `given.hpp`, escapes to `output`, and the content of a value to `container.hpp`, and let `bytes` declare its `value_type`; verify that all tests pass unchanged
 
 ## Workflow follow-up
 

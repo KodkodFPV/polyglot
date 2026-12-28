@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstdint>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
 #include <concepts>
 #include <ranges>
 #include <string_view>
+#include <span>
 #include <optional>
 #include <functional>
 #include <tuple>
@@ -13,6 +15,7 @@
 #include <polyglot/error.hpp>
 
 #include <polyglot/schema/fields/containers.hpp>
+#include <polyglot/schema/fields/elements.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
@@ -102,6 +105,56 @@ namespace polyglot
     {
       if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
         result.copy(SplitPolicy::sequence);
+    }
+
+    template<typename Element>
+    inline constexpr bool is_text_value = false;
+
+    template<typename SizePolicy, typename Codec>
+    inline constexpr bool is_text_value<value<std::string_view, SizePolicy, Codec>> = true;
+
+    // The element that writes a content of this width. A value fills the width as if its size were fixed, if its codec can write that many bytes.
+    template<typename Element, std::size_t Width>
+    struct sized
+    {
+      using type = Element;
+    };
+
+    template<typename T, typename SizePolicy, typename Codec, std::size_t Width>
+      requires (Width != check::unbounded) && requires { typename value<T, size::fixed<Width>, Codec>; }
+    struct sized<value<T, SizePolicy, Codec>, Width>
+    {
+      using type = value<T, size::fixed<Width>, Codec>;
+    };
+
+    // Each write_content() overload writes what stands between the prefix or the markers of an element.
+    // Width is the exact width of this content if the schema fixes it, or unbounded.
+    template<std::size_t Width, typename Element, typename Value>
+      requires (!concepts::is_divided<Element>)
+    void write_content(output& result, const Element&, Value&& value)
+    {
+      // Unqualified, the call would also find a function of the application, in the namespace of the value.
+      const auto converted = detail::convert<typename Element::value_type>(std::forward<Value>(value));
+      if (!converted)
+        return result.fail(converted.error());
+
+      // In quotes with an escape, a known width is filled only behind the escapes, because they are content.
+      if constexpr (is_text_value<Element>)
+        if (result.has_escape())
+        {
+          using open_type = polyglot::value<std::string_view, size::to_region_end, typename Element::codec_type>;
+
+          const auto start = result.position();
+          result.write([&](std::span<std::uint8_t> room) { return open_type::encode(*converted, room); });
+          result.escape(start);
+
+          if constexpr (Width != check::unbounded)
+            result.fill(start, Width);
+
+          return;
+        }
+
+      result.write([&](std::span<std::uint8_t> room) { return sized<Element, Width>::type::encode(*converted, room); });
     }
 
     // The exact width of the position at Index in a content of this size, or unbounded.

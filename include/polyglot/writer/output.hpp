@@ -10,6 +10,8 @@
 
 #include <polyglot/error.hpp>
 
+#include <polyglot/parser/cursor.hpp>
+
 #include <polyglot/schema/fields/elements.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
@@ -49,13 +51,13 @@ namespace polyglot::detail
       return m_bytes.subspan(from, to - from);
     }
 
-    // The quotes of the innermost open enclosure, or null.
-    const size::active_quote* quote() const
+    // Do the innermost open quotes have an escape?
+    bool has_escape() const
     {
-      return m_quote;
+      return m_quote && !m_quote->escape.empty();
     }
 
-    // Returns the quotes that were set before.
+    // The quotes of the innermost open enclosure, or null. Returns those that were set before.
     const size::active_quote* set_quote(const size::active_quote* quote)
     {
       return std::exchange(m_quote, quote);
@@ -113,6 +115,51 @@ namespace polyglot::detail
 
         return size - used;
       });
+    }
+
+    // Puts an escape before every escape and closing marker of the text behind start.
+    void escape(std::size_t start)
+    {
+      // Returns the width of the sequence here that needs an escape, or zero. The whole text has been written, so the answer is known.
+      auto measure = [&](const cursor& text) -> std::size_t
+      {
+        for (const auto sequence : m_quote->escapable())
+          if (text.stands(sequence).value_or(false))
+            return sequence.size();
+
+        return 0;
+      };
+
+      const auto size = m_position - start;
+
+      std::size_t count = 0;
+      for (cursor text{written(start, m_position), size}; !text.is_finished();)
+      {
+        const auto width = measure(text);
+        count += width > 0;
+        text.advance(std::max<std::size_t>(width, 1));
+      }
+
+      skip(count * m_quote->escape.size());
+
+      const auto bytes = written(start, m_position);
+      if (bytes.size() == size) // Nothing to escape, or no room for it.
+        return;
+
+      // The text moves to the end of its room and is copied back from there. The target reaches the source only behind the last escape.
+      std::ranges::copy_backward(bytes.first(size), bytes.end());
+
+      auto target = bytes.begin();
+      for (cursor text{bytes.last(size), size}; !text.is_finished();)
+      {
+        const auto width = measure(text);
+        if (width > 0)
+          target = std::ranges::copy(m_quote->escape, target).out;
+
+        // One by one, because the target may be the source.
+        for (const auto byte : *text.take(std::max<std::size_t>(width, 1)))
+          *target++ = byte;
+      }
     }
 
     // Fills the room that was left at an earlier position.
