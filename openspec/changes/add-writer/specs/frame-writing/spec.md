@@ -134,7 +134,7 @@ The writer SHALL put the opening marker of the named quotes before the content o
 - **THEN** the element is `"a\"b"`
 
 ### Requirement: Written escapes
-In a `text`, the writer SHALL put the escape of the innermost enclosure around it before each closing marker and each escape, from left to right, but not before an opening marker. If the quotes have no escape, the text is written as given. Escapes are content: a prefix counts them, and they take room in a fixed size. They protect every text only if the closing marker has one byte.
+In a `text`, the writer SHALL put the escape of the innermost enclosure around it before each closing marker and each escape, from left to right, but not before an opening marker. If the quotes have no escape, the text is written as given. Escapes are content: a prefix counts them, and they take room in a fixed size. They protect every text only in a single enclosure whose closing marker has one byte.
 
 #### Scenario: Marker and escape in a text
 - **GIVEN** the marker `"` and the escape `\`
@@ -156,6 +156,11 @@ In a `text`, the writer SHALL put the escape of the innermost enclosure around i
 - **WHEN** `a>` is written
 - **THEN** the element is `<<a>>>`, although the parser finds the closing marker one byte earlier
 
+#### Scenario: Text in two enclosures
+- **GIVEN** a list in double quotes, whose elements are texts in brackets, both with the escape `\`
+- **WHEN** `a"b` is written
+- **THEN** the element is `"[a"b]"`, although the parser finds the end of the outer enclosure in the text
+
 #### Scenario: Text in an enclosed list
 - **GIVEN** a comma-delimited list of `text` in one enclosure, with the marker `"` and the escape `\`
 - **WHEN** `a"b` and `c` are written
@@ -172,7 +177,7 @@ In a `text`, the writer SHALL put the escape of the innermost enclosure around i
 - **THEN** the element is `"a"b"`
 
 ### Requirement: Values are not searched
-The writer SHALL NOT search values for separators, terminators, or markers, or compare the header with other messages. It writes the values as given, even if the parser would read another frame. The same holds for a prefix that it calculates: its bytes may equal a terminator or marker of a container around it. The application gives values that fit the schema.
+The writer SHALL NOT search values for separators, terminators, or markers, or compare the header with other messages. It writes the values as given, even if the parser would read another frame. The same holds for a prefix, `length`, or `checksum` that it calculates: its bytes may equal a terminator or marker. The application gives values that fit the schema.
 
 #### Scenario: Separator in a value without quotes
 - **GIVEN** a comma-delimited tuple of a `to_region_end` text and a number, terminated by a newline
@@ -188,6 +193,11 @@ The writer SHALL NOT search values for separators, terminators, or markers, or c
 - **GIVEN** a list terminated by a newline, whose texts have a one-byte prefix
 - **WHEN** a text of ten bytes is written
 - **THEN** the call succeeds, although the prefix `0A` is the terminator
+
+#### Scenario: Checksum equal to the stop marker
+- **GIVEN** a frame of `to_region_end` `bytes`, an 8-bit sum over them, and `stop<3>`
+- **WHEN** `01 02` is written
+- **THEN** the frame is `01 02 03 03`, although the parser finds the marker one byte earlier
 
 #### Scenario: Header of another message
 - **GIVEN** a message for command 1 and a `match::always` message
@@ -216,6 +226,11 @@ An element in a slot of `split::fixed<N>`, and the content of a container with t
 - **GIVEN** a comma-delimited tuple with the size `fixed<3>`, whose only member is a `to_region_end` value with a 32-bit `integer_be`
 - **WHEN** 258 is written
 - **THEN** the content is `00 01 02`
+
+#### Scenario: Integer beside another delimited member
+- **GIVEN** a comma-delimited tuple with the size `fixed<6>`, of two `bytes` and a `to_region_end` value with a 32-bit `integer_be`
+- **WHEN** 258 is written
+- **THEN** the call returns `field_invalid_size`, because several delimited positions share the size, and none of them has a fixed width
 
 #### Scenario: Bytes shorter than their slot
 - **GIVEN** a four-byte slot with `to_region_end` `bytes`

@@ -116,6 +116,16 @@ TEST_CASE("writer does not protect a text that ends like a longer closing marker
   CHECK(write_quoted<long_quote>("a>") == "<<a>>>");
 }
 
+TEST_CASE("writer does not protect a text from quotes further outside")
+{
+  // Only the innermost quotes count, so the parser closes the outer ones inside the text.
+  using texts = polyglot::list<text<size::quoted<brackets>>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
+  CHECK(write_text<polyglot::frame<polyglot::field<1, texts>>>([](auto& data)
+  {
+    data.fill(set<1, double_quote>([](polyglot::list_builder<texts>& list) { list.append<brackets>("a\"b"); }));
+  }) == R"("[a"b]")");
+}
+
 TEST_CASE("writer writes a text as given if its quotes have no escape")
 {
   CHECK(write_quoted<plain_quote>(R"(a"b)") == R"("a"b")");

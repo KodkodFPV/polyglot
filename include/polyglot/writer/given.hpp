@@ -58,9 +58,10 @@ namespace polyglot
   // Names a field and gives its value, the fields of its tuple, or the source of its list. Quote names the quotes around it, one of those in the schema.
   // Without a value, it only names the quotes of a field that the message sets. Pass the result on directly: it refers to its arguments.
   template<auto Id, typename Quote = void, typename... Values>
-    requires (sizeof...(Values) > 0 || !std::is_void_v<Quote>)
   [[nodiscard]] constexpr detail::given_field<Id, Quote, Values&&...> set(Values&&... values)
   {
+    static_assert(sizeof...(Values) > 0 || !std::is_void_v<Quote>, "writer: set needs a value, or the quotes of a field that the message sets");
+
     return {std::forward_as_tuple(std::forward<Values>(values)...)};
   }
 }

@@ -139,6 +139,8 @@ void instantiate()
   write<row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, quoted_text>>>([](auto& data) { data.fill(set<0>(set<1, double_quote>())); });
 #elif defined(POLYGLOT_CASE_VALUE_AND_QUOTES)
   write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>("a"), set<1, double_quote>(), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_LITERAL_AS_LIST)
+  write<polyglot::frame<polyglot::field<1, polyglot::list<byte, 0, 8, size::dynamic<1, u8>, split::implicit>>>>([](auto& data) { data.fill(set<1>("abc")); });
 #elif defined(POLYGLOT_CASE_EMPTY_SET)
   write<quoted_frame>([](auto& data) { data.fill(set<1>(), set<2>(1)); });
 #else

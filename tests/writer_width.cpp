@@ -99,6 +99,10 @@ TEST_CASE("writer gives the only position of a delimited container its size")
   using pair_frame = polyglot::frame<polyglot::field<0, pair>>;
   CHECK(write_text<pair_frame>([](auto& data) { data.fill(set<0>(set<1>(12), set<2>(34))); }) == "12,34");
   CHECK(write_text<pair_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(34))); }) == invalid_size);
+
+  // A binary value therefore keeps the width of its type beside another member.
+  using mixed = polyglot::tuple<size::fixed<6>, split::delimited<','>, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, number>>;
+  CHECK(write_bytes<polyglot::frame<polyglot::field<0, mixed>>>([](auto& data) { data.fill(set<0>(set<1>(std::array<std::uint8_t, 2>{'a', 'b'}), set<2>(258))); }) == invalid_size);
 }
 
 TEST_CASE("writer rejects an element that does not fill its slot")

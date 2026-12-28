@@ -9,6 +9,8 @@
 #include "written.hpp"
 
 #include <cstdint>
+#include <cstddef>
+#include <algorithm>
 #include <array>
 #include <string_view>
 #include <span>
@@ -23,6 +25,41 @@ using byte_vector = std::vector<std::uint8_t>;
 
 namespace
 {
+  // A text codec that fills its field with spaces. With a size, it also states how many bytes it writes in an open field.
+  template<std::size_t... EncodedSize>
+  struct padded_text;
+
+  template<>
+  struct padded_text<>
+  {
+    using value_type = std::string_view;
+
+    static constexpr bool accepts_size(std::size_t) noexcept { return true; }
+
+    std::expected<std::string_view, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    {
+      const std::string_view text{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+      return text.substr(0, text.find_last_not_of(' ') + 1);
+    }
+
+    std::expected<std::size_t, polyglot::err::id> encode(std::string_view value, std::span<std::uint8_t> output) const noexcept
+    {
+      if (value.size() > output.size())
+        return std::unexpected(polyglot::err::id::codec_value_out_of_range);
+
+      std::ranges::fill(output, std::uint8_t{' '});
+      std::ranges::copy(value, output.begin());
+
+      return output.size();
+    }
+  };
+
+  template<std::size_t EncodedSize>
+  struct padded_text<EncodedSize> : padded_text<>
+  {
+    static constexpr std::size_t encoded_size = EncodedSize;
+  };
+
   template<typename T>
   using decimal_frame = polyglot::frame<polyglot::field<1, polyglot::value<T, size::terminated<';'>, polyglot::codec::ascii::decimal<T>>>>;
 }
@@ -98,6 +135,30 @@ TEST_CASE("writer accepts floating-point and enumeration values")
   enum class state { off, on };
   using enum_frame = polyglot::frame<polyglot::field<state::on, polyglot::enumeration<state, size::fixed<3>, polyglot::case_str<state::off, "OFF">, polyglot::case_str<state::on, "ON">>>>;
   CHECK(write_bytes<enum_frame>([](auto& data) { data.fill(set<state::on>(state::on)); }) == byte_vector{'O', 'N', 0});
+}
+
+TEST_CASE("writer gives a text codec the width of its field")
+{
+  auto write = []<typename Codec, std::size_t N>()
+  {
+    using element = polyglot::value<std::string_view, size::fixed<N>, Codec>;
+    const auto frame = write_text<polyglot::frame<polyglot::field<1, element>>>([](auto& data) { data.fill(set<1>("ab")); });
+
+    // The frame holds just what the field itself writes.
+    std::array<std::uint8_t, 16> output{};
+    REQUIRE(element::encode("ab", output) == N);
+    CHECK(frame == std::string(output.begin(), output.begin() + N));
+
+    return frame;
+  };
+
+  CHECK(write.operator()<padded_text<>, 4>() == "ab  ");
+  CHECK(write.operator()<padded_text<8>, 4>() == "ab  ");
+  CHECK(write.operator()<padded_text<4>, 8>() == "ab      ");
+
+  // A field tests its room before the characters.
+  using narrow = polyglot::frame<polyglot::field<1, polyglot::value<std::string_view, size::fixed<2>, polyglot::codec::ascii::text>>>;
+  CHECK(write_text<narrow>([](auto& data) { data.fill(set<1>("abc\x80")); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 }
 
 TEST_CASE("writer gives a binary value the width of its field")

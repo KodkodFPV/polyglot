@@ -76,16 +76,12 @@ namespace polyglot::detail
   inline constexpr bool is_text_value<value<std::string_view, SizePolicy, Codec>> = true;
 
   // Puts an escape before every escape and closing marker between start and the position.
-  inline void escape_text(output& result, std::size_t start)
+  inline void escape_text(output& result, const size::active_quote& quote, std::size_t start)
   {
-    const auto* quote = result.quote();
-    if (!quote || quote->escape.empty())
-      return;
-
     // Returns the width of the escape or closing marker that stands here, or zero. The whole text has been written, so the answer is known.
     auto measure = [&](const cursor& text) -> std::size_t
     {
-      for (const auto sequence : quote->escapable())
+      for (const auto sequence : quote.escapable())
         if (text.stands(sequence).value_or(false))
           return sequence.size();
 
@@ -102,7 +98,7 @@ namespace polyglot::detail
       text.advance(std::max<std::size_t>(width, 1));
     }
 
-    result.skip(count * quote->escape.size());
+    result.skip(count * quote.escape.size());
 
     const auto bytes = result.written(start, result.position());
     if (bytes.size() == size) // Nothing to escape, or no room for it.
@@ -116,7 +112,7 @@ namespace polyglot::detail
     {
       const auto width = measure(text);
       if (width > 0)
-        target = std::ranges::copy(quote->escape, target).out;
+        target = std::ranges::copy(quote.escape, target).out;
 
       // One by one, because the target may be the source.
       for (const auto byte : *text.take(std::max<std::size_t>(width, 1)))
@@ -144,23 +140,27 @@ namespace polyglot::detail
     requires (!concepts::is_divided<Element>)
   void write_content(output& result, const Element&, Value&& value)
   {
-    const auto converted = convert<typename accepted<Element>::type>(std::forward<Value>(value));
+    // Unqualified, the call would also find a function of the application, in the namespace of the value.
+    const auto converted = detail::convert<typename accepted<Element>::type>(std::forward<Value>(value));
     if (!converted)
       return result.fail(converted.error());
 
     if constexpr (is_text_value<Element>)
-    {
-      using open_type = polyglot::value<std::string_view, size::to_region_end, typename Element::codec_type>;
+      if (const auto* quote = result.quote(); quote && !quote->escape.empty())
+      {
+        using open_type = polyglot::value<std::string_view, size::to_region_end, typename Element::codec_type>;
 
-      const auto start = result.position();
-      result.write([&](std::span<std::uint8_t> room) { return open_type::encode(*converted, room); });
-      escape_text(result, start);
+        const auto start = result.position();
+        result.write([&](std::span<std::uint8_t> room) { return open_type::encode(*converted, room); });
+        escape_text(result, *quote, start);
 
-      // Escapes are content, so a known width is filled behind them.
-      if constexpr (Width != check::unbounded)
-        result.fill(start, Width);
-    }
-    else
-      result.write([&](std::span<std::uint8_t> room) { return sized<Element, Width>::type::encode(*converted, room); });
+        // Escapes are content, so a known width is filled only behind them.
+        if constexpr (Width != check::unbounded)
+          result.fill(start, Width);
+
+        return;
+      }
+
+    result.write([&](std::span<std::uint8_t> room) { return sized<Element, Width>::type::encode(*converted, room); });
   }
 }

@@ -27,7 +27,7 @@ Defines how the callback of a writer gives the values of a frame: fields by thei
 - **THEN** compilation fails
 
 ### Requirement: Call of fill
-The callback SHALL call `fill`, also with no arguments for a frame and message without fields to give. Without a completed call, `process()` returns `field_omitted`. A further call replaces the frame of the earlier one.
+The callback SHALL call `fill`, also with no arguments for a frame and message without fields to give. Without a completed call, `process()` returns `field_omitted`. A further call replaces the frame of the earlier one. The function of a list MUST NOT call `fill`.
 
 #### Scenario: Callback without fill
 - **WHEN** the callback returns without calling `fill`
@@ -74,7 +74,7 @@ A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its 
 - **THEN** compilation fails
 
 ### Requirement: Lifetime of given values
-A value SHALL only have to live until the `fill` or `append` that takes it returns. The result of `set` refers to its value, so it MUST be passed on directly. A stored result that is given by its name does not compile.
+A value SHALL only have to live until the `fill` or `append` that takes it returns. The result of `set` refers to its value, so it MUST be passed on directly. A stored result that is given by its name does not compile. A value MUST NOT stand in the output, which the writer overwrites.
 
 #### Scenario: Buffer inside the callback
 - **GIVEN** a callback that builds a text in a local array
@@ -148,10 +148,14 @@ Each `append` SHALL write one element behind the earlier ones. It takes a value,
 - **THEN** compilation fails
 
 ### Requirement: Elements that need a function
-A range SHALL be accepted only if `append` accepts each of its items as it is. Elements that are tuples, or that need named quotes, therefore require a function.
+A range SHALL be accepted only if `append` accepts each of its items as it is. Elements that are tuples, or that need named quotes, therefore require a function. An array of characters is not accepted, because a string literal ends with a zero.
 
 #### Scenario: Range of structures
 - **WHEN** a list of tuples gets an array of structures of the application
+- **THEN** compilation fails
+
+#### Scenario: String literal for a list
+- **WHEN** a list of one-byte numbers gets the literal `"abc"`
 - **THEN** compilation fails
 
 #### Scenario: Range for quoted elements

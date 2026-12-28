@@ -55,6 +55,12 @@ TEST_CASE("writer includes prefixes and terminators in the length and the checks
   CHECK(write_bytes<frame>([](auto& data) { data.fill(set<1>(letters), set<2>(std::array<std::uint8_t, 1>{0x43})); }) == byte_vector{5, 2, 0x41, 0x42, 0x43, ',', 0xF4});
 }
 
+TEST_CASE("writer does not compare a checksum with the marker behind it")
+{
+  using frame = polyglot::frame<rest, polyglot::checksum<std::uint8_t, 1, 0, 0, u8, checksum8>, polyglot::stop<3>>;
+  CHECK(write_bytes<frame>([](auto& data) { data.fill(set<1>(std::array<std::uint8_t, 2>{1, 2})); }) == byte_vector{1, 2, 3, 3});
+}
+
 TEST_CASE("writer reports a range that the length cannot state")
 {
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, rest>;

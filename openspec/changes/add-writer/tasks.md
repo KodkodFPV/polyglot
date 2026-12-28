@@ -84,10 +84,10 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 ## 12. After the second review
 
-- [ ] 12.1 Red: add tests for a text codec that fills its field itself, with and without an `encoded_size`, and for the error of a text that is too long and has a wrong character; add a use of an application type whose namespace has its own `convert` to `tests/compile_check.cpp`; add a `compile_fail` case for a string literal as the source of a list; verify that all of them fail
-- [ ] 12.2 Green: encode a text like every other value unless quotes with an escape are open, qualify the call of `convert`, and reject a string literal as a list; verify that the new tests pass
-- [ ] 12.3 State in the specs and in `README.md`: the other conflicts that the writer does not search for, that a value must not stand in the output, that `fill` must not be called inside the function of a list, which binary member of a delimited container cannot be written, and when a function takes `auto&`; verify each statement with a test or an existing one
-- [ ] 12.4 Run the whole Verification Harness of `AGENTS.md` again, and measure code size and time as in 8.3; verify zero warnings, that all tests pass, that `openspec validate --all --strict --json` reports no failure, and that `design.md` holds the new numbers
+- [x] 12.1 Red: add tests for a text codec that fills its field itself, with and without an `encoded_size`, and for the error of a text that is too long and has a wrong character; add a use of an application type whose namespace has its own `convert` to `tests/compile_check.cpp`; add a `compile_fail` case for a string literal as the source of a list; verify that all of them fail
+- [x] 12.2 Green: encode a text like every other value unless quotes with an escape are open, qualify the call of `convert`, and reject a string literal as a list; verify that the new tests pass
+- [x] 12.3 State in the specs and in `README.md`: the other conflicts that the writer does not search for, that a value must not stand in the output, that `fill` must not be called inside the function of a list, which binary member of a delimited container cannot be written, and when a function takes `auto&`; verify each statement with a test or an existing one
+- [x] 12.4 Run the whole Verification Harness of `AGENTS.md` again, and measure code size and time as in 8.3; verify zero warnings, that all tests pass, that `openspec validate --all --strict --json` reports no failure, and that `design.md` holds the new numbers
 
 ## Workflow follow-up
 

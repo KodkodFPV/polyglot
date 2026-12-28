@@ -57,6 +57,23 @@ namespace local_schema_contract
   static_assert(sizeof(size::quoted<short_type, long_type, other>) > 0 && sizeof(size::quotable<same_escape>) > 0);
 }
 
+// An application with its own function for a conversion, which its types find first.
+namespace application
+{
+  enum class mode { off, on };
+
+  template<typename To>
+  To convert(mode value);
+
+  using mode_field = polyglot::field<1, polyglot::enumeration<mode, size::fixed<1>, polyglot::case_byte<mode::off, 'F'>, polyglot::case_byte<mode::on, 'N'>>>;
+
+  void write_mode(std::span<std::uint8_t> output)
+  {
+    polyglot::writer writer{polyglot::frame<mode_field>{}, [](auto& data) { data.fill(polyglot::set<1>(mode::on)); }};
+    static_cast<void>(writer.process(output));
+  }
+}
+
 namespace composition_examples
 {
   namespace split = polyglot::split;

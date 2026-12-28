@@ -112,7 +112,7 @@ Each call to `process()` runs the callback once and writes one frame at the star
 
 An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`. If the callback has not completed a call of `fill`, for example because it caught an exception, the error is `field_omitted`.
 
-The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
+The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the writer overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
 
 ## Describe the fields
 
@@ -318,14 +318,17 @@ void append_names(polyglot::list_builder<name_list>& list)
 polyglot::writer name_writer{name_frame{}, [](auto& data) { data.fill(set<1>(append_names)); }};
 ```
 
-This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes.
+This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes, and a string literal is no range here, because it ends with a zero.
+
+The function must not call `fill`. If the list holds at most one element and gets its size from the container around it, the function takes `auto& list`, because the builder has another type then.
 
 The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 
-Two cases remain even then:
+The writer does not report these conflicts either:
 
-- Quotes protect every text only if their closing marker has one byte. With `>>`, a text that ends with `>` closes them one byte too early.
-- A binary prefix can equal a terminator or marker of the container around it. The prefix of a ten-byte text is `0A`, which ends a list that is terminated by `\n`.
+- Quotes protect every text only if they have an escape, if their closing marker has one byte, and if no other quotes stand around them. With `>>`, a text that ends with `>` closes them one byte too early.
+- A calculated prefix can equal a terminator or marker of the container around it. The prefix of a ten-byte text is `0A`, which ends a list that is terminated by `\n`.
+- A calculated checksum can equal the marker behind it. Then the parser ends a `to_region_end` field one byte too early. A `length` that covers the field avoids this, because the parser does not search for a marker then.
 
 ## Handle different messages
 

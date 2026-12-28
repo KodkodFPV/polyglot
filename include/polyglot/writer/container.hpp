@@ -5,6 +5,7 @@
 #include <utility>
 #include <concepts>
 #include <ranges>
+#include <string_view>
 #include <optional>
 #include <functional>
 #include <tuple>
@@ -217,6 +218,7 @@ namespace polyglot
       else
       {
         static_assert(std::ranges::input_range<Source>, "writer: a list takes a range, or a function that accepts its list_builder");
+        static_assert(!(std::is_array_v<std::remove_reference_t<Source>> && std::convertible_to<Source, std::string_view>), "writer: a string literal is no list, because it ends with a zero");
 
         for (auto&& element : source)
         {
