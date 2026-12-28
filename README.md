@@ -1,10 +1,8 @@
 # polyglot
 
-Polyglot is a C++23, header-only library for describing and parsing text and binary frames. A schema lists the fields of a frame in wire order, and the parser finds their boundaries, decodes their values, and passes each valid frame to a callback.
+Polyglot is a C++23, header-only library for describing, parsing, and writing text and binary frames. A schema lists the fields of a frame in wire order. The parser finds their boundaries, decodes their values, and passes each valid frame to a callback. The writer takes the values from a callback and builds the frame around them.
 
-It never allocates. It copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
-
-> **Status:** Parsing is implemented and covered by tests. Writing frames is not available yet.
+It never allocates. The parser copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
 
 ## Add it to a project
 
@@ -82,6 +80,42 @@ Each call to `process()` parses one frame from the start of its input:
 
 An invalid schema does not compile. The parser cannot be copied or moved, and its callback must not call `process()` on the same parser.
 
+## Write a frame
+
+The writer takes the same schema. Its callback gives the values, and the writer adds everything else, here the start byte, the length, and the stop byte:
+
+```cpp
+#include <polyglot/writer.hpp>
+
+using polyglot::set;
+
+int main()
+{
+  const std::array<std::uint8_t, 2> letters{0x41, 0x42};
+
+  polyglot::writer writer{frame{}, [&](auto& data) { return data.fill(set<1>(letters)); }};
+
+  std::array<std::uint8_t, 64> output;
+  auto written = writer.process(output); // 02 02 41 42 03
+  assert(written && written->size() == 5);
+}
+```
+
+`set<Id>(value)` gives the value of one field. One call of `fill` gives all of them, in any order, and the callback returns its result. A field that is missing, repeated, or unknown does not compile, and neither does a value that would be narrowed, or a callback that forgets `fill`. An integer or character of another type is accepted if its number fits the field.
+
+Each call to `process()` runs the callback once and writes one frame at the start of the output:
+
+| Result   | What to do                                                                                                                   |
+| :------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| A span   | It shows exactly the bytes of the frame, inside your output. Send them before you use this part of the output again.         |
+| An error | There is no frame, and the output holds unspecified bytes. The reason is, for example, a value or an output that is too small. |
+
+An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`.
+
+If the application cannot give the values, the callback returns an error itself, for example `std::unexpected(polyglot::err::id::field_omitted)`. It then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::err::id>`.
+
+The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the writer overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
+
 ## Describe the fields
 
 ### Framing fields
@@ -142,6 +176,8 @@ For a field directly in a frame, `to_region_end` takes its end from a `length` t
 | `split::implicit`            | They follow one another directly.     |
 | `split::fixed<N>`            | Each occupies a slot of `N` bytes.    |
 | `split::delimited<Bytes...>` | A separator stands between them.      |
+
+Where the schema already fixes the size of an element, the element states it itself. In a slot of `split::fixed<4>`, write `size::fixed<4>`: `to_region_end` does not compile there, nor between the fixed members of a `size::fixed` container, because there is no end to find.
 
 Every element finds its own end. Only a `to_region_end` element stops at the next separator, or at the end of a container around it. In all other elements, these bytes are content: a list that ends with `00` can hold prefixed elements that contain `00`.
 
@@ -237,6 +273,67 @@ The result is a `std::expected<std::string_view, polyglot::err::id>`. Its error 
 
 `frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback. A text in your own buffer stays valid.
 
+## Give the values
+
+For a `tuple`, `set` takes the `set` of every member, again in any order. This line holds a time and a point:
+
+```cpp
+enum class sample_id { line, time, point, x, y };
+
+template<sample_id Id>
+using decimal_field = polyglot::field<Id, polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+
+using point = polyglot::field<sample_id::point, polyglot::tuple<size::to_region_end, split::delimited<'/'>, decimal_field<sample_id::x>, decimal_field<sample_id::y>>>;
+using sample_line = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, decimal_field<sample_id::time>, point>;
+using sample_frame = polyglot::frame<polyglot::field<sample_id::line, sample_line>>;
+
+polyglot::writer sample_writer{sample_frame{}, [](auto& data)
+{
+  return data.fill(set<sample_id::line>(set<sample_id::time>(7), set<sample_id::point>(set<sample_id::x>(1), set<sample_id::y>(2))));
+}};
+```
+
+This writes `7,1/2\n`. Under `split::delimited`, `std::nullopt` or an empty `std::optional` omits a position: with `set<sample_id::point>(std::nullopt)`, the line is `7,\n`.
+
+`set<Id, Quote>` names the quotes around an element, one of those in its size policy. Here is a writer for the row with a name and a code from [Quotes](#quotes):
+
+```cpp
+polyglot::writer place_writer{place_frame{}, [](auto& data)
+{
+  return data.fill(set<place_id::row>(set<place_id::name, double_quote>("say \"hi\""), set<place_id::code>(42)));
+}};
+```
+
+This writes `"say \"hi\"",42\n`: in a text, the writer puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The writer never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
+
+A `list` takes a range of values, such as a `std::array` or a `std::vector`, or a function that appends the elements:
+
+```cpp
+using quoted_text = polyglot::value<std::string_view, size::quoted<double_quote>, polyglot::codec::ascii::text>;
+using name_list = polyglot::list<quoted_text, 0, 8, size::terminated<'\n'>, split::delimited<','>>;
+using name_frame = polyglot::frame<polyglot::field<1, name_list>>;
+
+void append_names(polyglot::list_builder<name_list>& list)
+{
+  for (const std::string_view name : {"home", "my car"})
+    list.append<double_quote>(name);
+}
+
+polyglot::writer name_writer{name_frame{}, [](auto& data) { return data.fill(set<1>(append_names)); }};
+```
+
+This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes, and a string literal is no range here, because it ends with a zero.
+
+The function must not call `fill`.
+
+The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
+
+The writer does not report these conflicts either:
+
+- Quotes protect every text only if they have an escape, if their closing marker has one byte, and if no other quotes stand around them. With `>>`, a text that ends with `>` closes them one byte too early.
+- A calculated prefix can equal a terminator or marker of the container around it. The prefix of a ten-byte text is `0A`, which ends a list that is terminated by `\n`.
+- A calculated checksum can equal the marker behind it. Then the parser ends a `to_region_end` field one byte too early. A `length` that covers the field avoids this, because the parser does not search for a marker then.
+
 ## Handle different messages
 
 Often the framing and header of a protocol stay the same, while the payload depends on the message. Here a frame starts with the length of its payload and a command byte, which says what the payload means:
@@ -292,6 +389,19 @@ Do not use this `frame_data` after the next `process()` call, which may replace 
 The first `content` that matches is parsed. If none does, `process()` returns `content_unknown`.
 
 In `length` and `checksum`, `contents` counts as one position, whichever message it carries. `to_region_end` works in a message as it does directly in the frame.
+
+To write a message, name it in the call. The writer sets the fields that its match policy requires, here the command, so `fill` gives only the others:
+
+```cpp
+polyglot::writer speed_writer{message_frame{}, [](auto& data) { return data.fill(set<message_id::speed>(100)); }};
+
+std::array<std::uint8_t, 64> output;
+auto written = speed_writer.process<speed>(output); // 02 01 64 00
+```
+
+One writer can also write several messages. Its callback then has an overload for each of them, which takes a `polyglot::frame_builder<message_frame, Message>&`. A message without fields to give still needs the call `fill()`.
+
+If the command had a size with quotes, `set<message_id::command, double_quote>()` without a value would name them next to the other fields. Under `size::quoted`, this is required.
 
 In a text protocol, the start of a line is often the key. An `enumeration` under `size::matched` ends right after its case, so the keys can have different lengths:
 

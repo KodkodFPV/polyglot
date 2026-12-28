@@ -113,7 +113,7 @@ TEST_CASE("parser ending ignores a terminator inside an element")
   using counted = single<items<prefixed, size::terminated<0>>>;
   CHECK(parse<counted>("\x02""a\0\x01""b\0"sv) == "a\0|b|"s);
 
-  using slots = single<polyglot::list<rest, 0, 4, size::terminated<'\r', '\n'>, split::fixed<4>>>;
+  using slots = single<polyglot::list<fixed<4>, 0, 4, size::terminated<'\r', '\n'>, split::fixed<4>>>;
   CHECK(parse<slots>("a\r\nbcdef\r\n") == "a\r\nb|cdef|");
 
   using enclosed = single<items<quoted, size::terminated<'\n'>>>;
@@ -183,7 +183,7 @@ TEST_CASE("parser ending passes the sequences of outer containers")
   CHECK(parse<single<pair<size::terminated<0>, records, fixed<1>>>>("a\0bcde\0"sv) == "a|\0b|cd|||e|"s);
 
   // A container with a known end passes nothing on.
-  using known = pair<size::terminated<'\n'>, pair<size::fixed<3>, fixed<1>, rest>, rest>;
+  using known = pair<size::terminated<'\n'>, pair<size::fixed<3>, fixed<1>, fixed<2>>, rest>;
   CHECK(parse<single<known>>("a\nbc\n") == "a|\nb||c|");
 }
 
@@ -248,9 +248,14 @@ TEST_CASE("parser ending requires a terminator inside a known region")
   CHECK(reject<wide>("\x03""ab\r\n") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 
   // A slot is complete, so the same holds inside it.
-  using slots = single<polyglot::tuple<size::fixed<8>, split::fixed<4>, polyglot::field<1, line>, polyglot::field<2, line>>>;
+  using slot = pair<size::terminated<';'>, fixed<2>, fixed<1>>;
+  using slots = single<polyglot::tuple<size::fixed<8>, split::fixed<4>, polyglot::field<1, slot>, polyglot::field<2, slot>>>;
   CHECK(parse<slots>("abc;a;c;") == "ab|c||a;|c||");
-  CHECK(reject<slots>("abc;abcd") == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(reject<slots>("abc;abcd") == std::unexpected(polyglot::err::id::field_invalid_size));
+
+  // Several delimited positions have no known width, so their elements may take the whole slot.
+  using listed = single<polyglot::tuple<size::fixed<4>, split::fixed<4>, polyglot::field<1, polyglot::list<rest, 0, 4, size::terminated<';'>, split::delimited<','>>>>>;
+  CHECK(reject<listed>("a,bc") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 }
 
 TEST_CASE("parser ending reports a missing terminator before the errors of a value")

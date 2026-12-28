@@ -149,6 +149,12 @@ namespace polyglot
       std::span<const std::uint8_t> open;
       std::span<const std::uint8_t> close;
       std::span<const std::uint8_t> escape;
+
+      // The sequences that an escape makes content, in the order in which they are looked for.
+      constexpr std::array<std::span<const std::uint8_t>, 2> escapable() const
+      {
+        return {escape, close};
+      }
     };
 
     // Open starts an enclosure and Close ends it. Escape makes the Close or Escape after it content; without one, nothing does.

@@ -20,7 +20,7 @@
 #include <polyglot/schema/traits/suffix_width.hpp>
 
 #include "reader.hpp"
-#include "size.hpp"
+#include "size_policy.hpp"
 #include "storage.hpp"
 
 

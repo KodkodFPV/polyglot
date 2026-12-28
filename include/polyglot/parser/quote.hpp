@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstddef>
 #include <algorithm>
-#include <array>
 #include <string_view>
 #include <span>
 #include <expected>
@@ -23,7 +22,7 @@ namespace polyglot::detail
     if (quote.escape.empty())
       return 0;
 
-    for (const auto sequence : std::array{quote.escape, quote.close})
+    for (const auto sequence : quote.escapable())
     {
       const auto escaped = input.stands(quote.escape, sequence);
       if (!escaped)

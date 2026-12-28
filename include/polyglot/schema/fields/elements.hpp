@@ -56,6 +56,8 @@ namespace polyglot
   template<concepts::size_policy Policy>
   struct bytes : size_policy<Policy>
   {
+    using value_type = std::span<const std::uint8_t>;
+
     static constexpr std::expected<std::span<const std::uint8_t>, err::id> decode(std::span<const std::uint8_t> input)
     {
       return input;

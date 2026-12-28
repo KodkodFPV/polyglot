@@ -112,12 +112,12 @@ namespace implicit_split
 {
   using exact = tuple<size::fixed<3>, split::implicit, field<1, byte>, field<2, pair>>;
   using variable = tuple<size::fixed<8>, split::implicit, field<1, prefixed>, field<2, line>>;
-  using reserved = tuple<size::fixed<10>, split::implicit, field<1, pair>, field<2, rest>, field<3, byte>>;
+  using reserved = tuple<size::dynamic<1, u8>, split::implicit, field<1, pair>, field<2, rest>, field<3, byte>>;
   using trailing = tuple<size::dynamic<1, u8>, split::implicit, field<1, byte>, field<2, rest>>;
   using records = list<tuple<size::fixed<3>, split::implicit, field<1, byte>, field<2, pair>>, 0, 8, size::dynamic<1, u8>, split::implicit>;
   using counted = list<pair, 3, 3, size::fixed<6>, split::implicit>;
   // A container's own fixed size supplies a reserved suffix width.
-  using suffix = tuple<size::fixed<7>, split::implicit, field<1, rest>, field<2, exact>>;
+  using suffix = tuple<size::dynamic<1, u8>, split::implicit, field<1, rest>, field<2, exact>>;
 
   static_assert(valid_element<exact>());
   static_assert(valid_element<variable>());
@@ -142,10 +142,8 @@ namespace fixed_split
   static_assert(slot<bytes<size::fixed<8>>>());
   static_assert(slot<bytes<size::dynamic<1, u8>>>());
   static_assert(slot<bytes<size::terminated<0>>>());
-  static_assert(slot<rest>());
-  // Each slot bounds its own to_region_end element.
-  static_assert(valid_element<tuple<size::fixed<4>, split::fixed<2>, field<1, rest>, field<2, rest>>>());
-  static_assert(valid_element<list<rest, 1, 3, size::fixed<6>, split::fixed<2>>>());
+  static_assert(valid_element<tuple<size::fixed<4>, split::fixed<2>, field<1, pair>, field<2, pair>>>());
+  static_assert(valid_element<list<pair, 1, 3, size::fixed<6>, split::fixed<2>>>());
   static_assert(valid_element<list<pair, 1, 3, size::dynamic<1, u8>, split::fixed<2>>>());
 }
 
@@ -231,15 +229,18 @@ namespace known_widths
 {
   template<std::size_t N>
   using raw = bytes<size::fixed<N>>;
-  using number = value<std::uint32_t, size::to_region_end, codec::bin::integer_le<std::uint32_t>>;
+  using number = value<std::uint32_t, size::fixed<2>, codec::bin::integer_le<std::uint32_t>>;
 
   // A codec may accept several widths, including one narrower than its type.
   static_assert(valid_element<tuple<size::fixed<4>, split::fixed<2>, field<1, number>, field<2, number>>>());
   // A nested container fills its parent's width exactly.
-  static_assert(valid_element<tuple<size::fixed<4>, split::implicit, field<1, tuple<size::to_region_end, split::implicit, field<1, raw<4>>>>>>());
+  static_assert(valid_element<tuple<size::fixed<4>, split::implicit, field<1, tuple<size::fixed<4>, split::implicit, field<1, raw<4>>>>>>());
   static_assert(valid_element<tuple<size::fixed<5>, split::implicit, field<1, tuple<size::terminated<'\n'>, split::implicit, field<1, raw<4>>>>>>());
   // One enum case of the slot's width is enough.
-  static_assert(valid_element<tuple<size::fixed<2>, split::fixed<2>, field<1, enumeration<int, size::to_region_end, case_byte<0, 'A'>, case_byte<1, 'A', 'B'>>>>>());
+  static_assert(valid_element<tuple<size::fixed<3>, split::fixed<3>, field<1, enumeration<int, size::terminated<';'>, case_byte<0, 'A'>, case_byte<1, 'A', 'B'>>>>>());
+  // The rest of a known content and a sole element state their width as well.
+  static_assert(valid_element<tuple<size::fixed<6>, split::implicit, field<1, raw<1>>, field<2, raw<4>>, field<3, raw<1>>>>());
+  static_assert(valid_element<list<raw<4>, 0, 1, size::fixed<4>, split::implicit>>());
   // The largest delimited content: every position present.
   static_assert(valid_element<tuple<size::fixed<3>, split::delimited<','>, field<1, byte>, field<2, byte>>>());
   static_assert(valid_element<list<byte, 1, 2, size::fixed<3>, split::delimited<','>>>());
@@ -254,6 +255,7 @@ namespace known_widths
 namespace nested_separators
 {
   using items = list<rest, 0, 4, size::to_region_end, split::delimited<','>>;
+  using fixed_items = list<rest, 0, 4, size::fixed<4>, split::delimited<','>>;
 
   // Different separators nest freely.
   static_assert(valid_element<list<items, 0, 4, size::terminated<'\n'>, split::delimited<';'>>>());
@@ -269,7 +271,7 @@ namespace nested_separators
   static_assert(valid_structure<field<1, list<rest, 0, 4, size::to_region_end, split::delimited<'-', '\r', '\n'>>>, field<2, byte>, stop<'\n'>>());
   // A container with a known end is free of every sequence around it.
   static_assert(valid_element<tuple<size::terminated<'\n'>, split::delimited<','>, field<1, list<rest, 0, 4, size::dynamic<1, u8>, split::delimited<','>>>, field<2, rest>>>());
-  static_assert(valid_element<list<items, 0, 4, size::terminated<','>, split::fixed<4>>>());
+  static_assert(valid_element<list<fixed_items, 0, 4, size::terminated<','>, split::fixed<4>>>());
 }
 
 namespace nested_terminators
@@ -313,7 +315,7 @@ namespace enum_cases
   using status = enumeration<int, Policy, case_str<1, "OK\r\n">, case_str<2, "A,B">>;
   static_assert(valid_element<tuple<size::terminated<'\r', '\n'>, split::delimited<','>, field<1, status<size::matched>>, field<2, status<size::fixed<4>>>, field<3, status<size::terminated<';'>>>>>());
   static_assert(valid_element<list<status<size::matched>, 0, 4, size::terminated<'\r', '\n'>, split::implicit>>());
-  static_assert(valid_element<list<status<size::to_region_end>, 0, 4, size::terminated<'\r', '\n'>, split::fixed<4>>>());
+  static_assert(valid_element<list<status<size::fixed<4>>, 0, 4, size::terminated<'\r', '\n'>, split::fixed<4>>>());
   // An implicit tuple does not test for its end where a member starts, and a prefix or an enclosure stands before the case.
   using comma = enumeration<int, size::matched, case_str<1, ",A">>;
   static_assert(valid_element<tuple<size::terminated<','>, split::implicit, field<1, comma>, field<2, byte>>>());
