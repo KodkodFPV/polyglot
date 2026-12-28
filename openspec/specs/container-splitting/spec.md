@@ -50,7 +50,7 @@ The size policy SHALL decide where a container ends, and the split policy how it
 - **THEN** parsing returns `field_invalid_size`
 
 #### Scenario: [compile-check] Child policies that can fill a slot
-- **WHEN** an eight-byte slot holds `bytes` with `fixed<8>`, `dynamic<1, u8>`, `terminated<0>`, or `to_region_end`
+- **WHEN** an eight-byte slot holds `bytes` with `fixed<8>`, `dynamic<1, u8>`, or `terminated<0>`
 - **THEN** the schema is valid
 
 ### Requirement: Delimited split
