@@ -4,9 +4,7 @@
 #include <type_traits>
 #include <utility>
 #include <concepts>
-#include <algorithm>
 #include <ranges>
-#include <array>
 #include <optional>
 #include <functional>
 #include <tuple>
@@ -14,7 +12,6 @@
 #include <polyglot/error.hpp>
 
 #include <polyglot/schema/fields/containers.hpp>
-#include <polyglot/schema/fields/contents.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 #include <polyglot/schema/policy/split.hpp>
@@ -25,6 +22,7 @@
 #include <polyglot/schema/traits/position.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 
+#include "given.hpp"
 #include "output.hpp"
 #include "size.hpp"
 
@@ -33,46 +31,6 @@ namespace polyglot
 {
   namespace detail
   {
-    // The arguments of one set(). It only refers to them. Without named quotes, Quote is void.
-    template<auto Id, typename Quote, typename... Values>
-    struct given_field
-    {
-      static constexpr auto id          = Id;
-      static constexpr bool holds_value = sizeof...(Values) > 0;
-
-      using quote_type = Quote;
-
-      std::tuple<Values...> values;
-    };
-
-    template<typename T>
-    inline constexpr bool is_given_field = false;
-
-    template<auto Id, typename Quote, typename... Values>
-    inline constexpr bool is_given_field<given_field<Id, Quote, Values...>> = true;
-
-    template<auto Id, typename... Containers>
-    inline constexpr bool is_declared = ((traits::position_id<Id, Containers> != traits::npos) || ...);
-
-    // Checks the arguments that give the fields of the containers.
-    template<typename... Given, typename... Containers>
-    consteval void validate_given(std::type_identity<Containers>...)
-    {
-      static_assert((is_given_field<std::remove_cvref_t<Given>> && ...), "writer: fields are given as set<Id>(value)");
-      static_assert((!std::is_lvalue_reference_v<Given> && ...), "writer: the result of set must be passed on directly, because it refers to its values");
-      static_assert((is_declared<std::remove_cvref_t<Given>::id, Containers...> && ...), "writer: no field has this ID");
-    }
-
-    // Returns the position of the argument that names this field, or npos.
-    template<typename Field, typename... Given>
-    consteval std::size_t find_given()
-    {
-      constexpr std::array<bool, sizeof...(Given)> found{traits::detail::is_same_id<Field::id, Given::id>()...};
-      static_assert(std::ranges::count(found, true) <= 1, "writer: every field must be set exactly once");
-
-      return traits::find_position(found);
-    }
-
     template<typename T>
     inline constexpr bool is_optional = std::same_as<T, std::nullopt_t>;
 
@@ -89,8 +47,8 @@ namespace polyglot
     inline constexpr bool has_quote<size::quotable<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
 
     // Writes one position of a container, and returns whether it holds an element. An omitted one holds no bytes, not even those of its size policy.
-    template<std::size_t Width, typename Quote, typename SplitPolicy, typename Element, typename First, typename... Rest>
-    bool write_position(output& result, const SplitPolicy& split_policy, const Element& element, First&& first, Rest&&... rest)
+    template<typename SplitPolicy, typename Element, std::size_t Width, typename Quote, typename First, typename... Rest>
+    bool write_position(output& result, First&& first, Rest&&... rest)
     {
       using size_policy_type = typename Element::size_policy_type;
 
@@ -103,7 +61,7 @@ namespace polyglot
 
         if constexpr (!std::same_as<std::remove_cvref_t<First>, std::nullopt_t>)
           if (first)
-            return write_position<Width, Quote>(result, split_policy, element, *std::forward<First>(first));
+            return write_position<SplitPolicy, Element, Width, Quote>(result, *std::forward<First>(first));
 
         return false;
       }
@@ -113,7 +71,7 @@ namespace polyglot
         using policy_type = std::conditional_t<std::is_void_v<Quote>, size_policy_type, Quote>;
 
         const auto start = result.position();
-        write_element<Width>(result, policy_type{}, element, std::forward<First>(first), std::forward<Rest>(rest)...);
+        write_element<Width>(result, policy_type{}, Element{}, std::forward<First>(first), std::forward<Rest>(rest)...);
 
         // The element must use every byte of its slot.
         if constexpr (traits::is_split_policy_fixed<SplitPolicy>)
@@ -125,8 +83,8 @@ namespace polyglot
     }
 
     // Writes one field of a container with the argument that gives it, and returns whether it was not omitted.
-    template<std::size_t Width, typename SplitPolicy, typename Field, typename... Given>
-    bool write_field(output& result, const SplitPolicy& split_policy, const Field&, Given&... given)
+    template<typename SplitPolicy, typename Field, std::size_t Width, typename... Given>
+    bool write_field(output& result, Given&... given)
     {
       constexpr auto position = find_given<Field, Given...>();
       static_assert(position != traits::npos, "writer: every field must be set exactly once");
@@ -134,12 +92,12 @@ namespace polyglot
       using given_type = std::tuple_element_t<position, std::tuple<Given...>>;
       static_assert(given_type::holds_value, "writer: only a field that the message sets is given without a value");
 
-      return std::apply([&]<typename... Values>(Values&&... values) { return write_position<Width, typename given_type::quote_type>(result, split_policy, typename Field::element_type{}, std::forward<Values>(values)...); }, std::move(std::get<position>(std::tie(given...)).values));
+      return std::apply([&]<typename... Values>(Values&&... values) { return write_position<SplitPolicy, typename Field::element_type, Width, typename given_type::quote_type>(result, std::forward<Values>(values)...); }, std::move(std::get<position>(std::tie(given...)).values));
     }
 
     // Writes what stands before a position that is not the first one.
     template<typename SplitPolicy>
-    void write_separator(output& result, const SplitPolicy&)
+    void write_separator(output& result)
     {
       if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
         result.copy(SplitPolicy::sequence);
@@ -164,9 +122,10 @@ namespace polyglot
       auto write = [&]<std::size_t Index>()
       {
         if constexpr (Index > 0)
-          write_separator(result, SplitPolicy{});
+          write_separator<SplitPolicy>(result);
 
-        const bool holds_element = write_field<position_width<SplitPolicy, Index, Fields...>(Width)>(result, SplitPolicy{}, std::tuple_element_t<Index, std::tuple<Fields...>>{}, given...);
+        using field_type = std::tuple_element_t<Index, std::tuple<Fields...>>;
+        const bool holds_element = write_field<SplitPolicy, field_type, position_width<SplitPolicy, Index, Fields...>(Width)>(result, given...);
 
         // Empty content has no positions at all.
         if (sizeof...(Fields) == 1 && !holds_element)
@@ -174,13 +133,6 @@ namespace polyglot
       };
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});
-    }
-
-    // The fields of a message stand next to each other, like the members of an implicit tuple.
-    template<typename MatchPolicy, typename... Fields, typename... Given>
-    void write_message(output& result, const content<MatchPolicy, Fields...>&, Given&... given)
-    {
-      (write_field<check::unbounded>(result, split::implicit{}, Fields{}, given...), ...);
     }
 
     // The exact width of every element of a list with a content of this size, or unbounded. Without slots, only a sole element can have one.
@@ -223,9 +175,9 @@ namespace polyglot
       m_output.start_element();
 
       if (m_count > 1)
-        detail::write_separator(m_output, split_policy_type{});
+        detail::write_separator<split_policy_type>(m_output);
 
-      m_is_omitted = !detail::write_position<Width, Quote>(m_output, split_policy_type{}, typename List::element_type{}, std::forward<Values>(values)...);
+      m_is_omitted = !detail::write_position<split_policy_type, typename List::element_type, Width, Quote>(m_output, std::forward<Values>(values)...);
 
       m_output.finish();
     }
@@ -279,14 +231,5 @@ namespace polyglot
       if (!builder.is_valid())
         result.fail(err::id::container_invalid_count);
     }
-  }
-
-  // Names a field and gives its value, the fields of its tuple, or the source of its list. Quote names the quotes around it, one of those in the schema.
-  // Without a value, it only names the quotes of a field that the message sets. Pass the result on directly: it refers to its arguments.
-  template<auto Id, typename Quote = void, typename... Values>
-    requires (sizeof...(Values) > 0 || !std::is_void_v<Quote>)
-  [[nodiscard]] constexpr detail::given_field<Id, Quote, Values&&...> set(Values&&... values)
-  {
-    return {std::forward_as_tuple(std::forward<Values>(values)...)};
   }
 }

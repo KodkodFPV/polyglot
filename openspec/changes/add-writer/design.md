@@ -125,16 +125,16 @@ Alternative that was rejected: a `fill<Message>` inside the callback. Whoever ca
 
 | File | Contents |
 | :-- | :-- |
-| `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, `length`, `checksum` |
-| `writer/container.hpp` | `set`, `list_builder`; positions, separators, the field for an ID, the fields of a message |
+| `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, the message and its key, `length`, `checksum` |
+| `writer/given.hpp` | `set`; the checks of its results, the argument for an ID |
+| `writer/container.hpp` | `list_builder`; positions, separators, the members of a tuple |
 | `writer/size.hpp` | what each size policy puts around the content |
 | `writer/value.hpp` | converts a given value and writes it; escapes |
-| `writer/match.hpp` | the key that the match policy of a message requires |
 | `writer/output.hpp` | class `output` |
 
-They mirror `parser/`: the same question has its answer in the file with the same name. As there, the functions for elements and containers call each other, and the depth is that of the schema.
+`size.hpp` and `container.hpp` have the same names as in `parser/`, because both sides follow the schema there. The functions for elements and containers call each other, and the depth is that of the schema. The rest follows the work of the writer and has no counterpart. An earlier version mirrored the parser further: it passed split policies as arguments, although only the parser has overloads for them, and it had a `match.hpp` for the work of `frame_builder`.
 
-`writer/value.hpp` uses `cursor::stands` from `parser/cursor.hpp` to compare sequences. The class knows only bytes, so it stays where it is.
+`writer/value.hpp` uses `cursor::stands` from `parser/cursor.hpp` to compare sequences. The class knows only bytes, so it stays where it is. Which sequences need an escape, and in which order both sides look for them, is stated once, in `size::active_quote::escapable`. A shared function for the search was tried and rejected: it made the code of the writer 5 % larger at `-O2`, and 7 % at `-Os`.
 
 ## Risks / Trade-offs
 

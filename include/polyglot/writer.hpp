@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include <concepts>
 #include <array>
 #include <span>
 #include <expected>
@@ -15,20 +16,63 @@
 #include "schema/check/structure.hpp"
 #include "schema/check/wire_size.hpp"
 #include "schema/fields/containers.hpp"
+#include "schema/fields/contents.hpp"
 #include "schema/fields/elements.hpp"
 #include "schema/fields/framing.hpp"
 #include "schema/frame.hpp"
+#include "schema/policy/match.hpp"
 #include "schema/policy/split.hpp"
 #include "schema/traits/identity.hpp"
 #include "schema/traits/position.hpp"
 
 #include "writer/container.hpp"
-#include "writer/match.hpp"
+#include "writer/given.hpp"
 #include "writer/output.hpp"
 
 
 namespace polyglot
 {
+  namespace detail
+  {
+    // Can the frame carry this message? Without contents, it has none, and the message is void.
+    template<typename Contents, typename Message>
+    inline constexpr bool has_message = false;
+
+    template<typename... Messages, typename Message>
+    inline constexpr bool has_message<contents<Messages...>, Message> = (std::same_as<Messages, Message> || ...);
+
+    template<typename Frame, typename Message>
+    consteval bool carries_message()
+    {
+      if constexpr (constexpr auto position = traits::position_contents<Frame>; position != traits::npos)
+        return has_message<std::tuple_element_t<position, typename Frame::fields_type>, Message>;
+      else
+        return std::is_void_v<Message>;
+    }
+
+    // Each find_condition() overload returns the condition of a match policy on the field with this ID, or match::always if there is none.
+    template<auto Id>
+    consteval match::always find_condition(const match::always&)
+    {
+      return {};
+    }
+
+    template<auto Id, typename... Conditions>
+    consteval auto find_condition(const match::all<Conditions...>&)
+    {
+      if constexpr (constexpr auto position = traits::find_position(std::array{traits::detail::is_same_id<Id, Conditions::id>()...}); position != traits::npos)
+        return std::tuple_element_t<position, std::tuple<Conditions...>>{};
+      else
+        return match::always{};
+    }
+
+    template<auto Id, auto Key, auto Value>
+    consteval auto find_condition(const match::equals<Key, Value>&)
+    {
+      return find_condition<Id>(match::all<match::equals<Key, Value>>{});
+    }
+  }
+
   // Gives the callback of a writer access to the frame, and to the message that it carries.
   template<typename Frame, typename Message = void>
   class frame_builder
@@ -76,7 +120,7 @@ namespace polyglot
   private:
     using fields_type = typename Frame::fields_type;
 
-    using conditions_type = typename detail::conditions<Message>::type;
+    using match_policy_type = typename std::conditional_t<std::is_void_v<Message>, content<match::always>, Message>::match_policy_type;
 
     static constexpr std::size_t field_count = std::tuple_size_v<fields_type>;
 
@@ -88,18 +132,46 @@ namespace polyglot
     void write_field(Given&... given)
     {
       if constexpr (traits::is_contents<Field>)
-        detail::write_message(m_output, Message{}, given...);
+        write_message(Message{}, given...);
       else if constexpr (traits::is_field<Field>)
       {
-        if constexpr (constexpr auto position = detail::find_condition<Field::id>(std::type_identity<conditions_type>{}); position != traits::npos)
-          detail::write_key(m_output, Field{}, std::tuple_element_t<position, conditions_type>{}, given...);
+        using condition_type = decltype(detail::find_condition<Field::id>(match_policy_type{}));
+
+        if constexpr (std::same_as<condition_type, match::always>)
+          detail::write_field<split::implicit, Field, check::unbounded>(m_output, given...);
         else
-          detail::write_field<check::unbounded>(m_output, split::implicit{}, Field{}, given...);
+          write_key<Field, condition_type::value>(given...);
       }
       else if constexpr (traits::is_length<Field> || traits::is_checksum<Field>)
         m_output.skip(Field::size_policy_type::size);
       else
         m_output.write([](std::span<std::uint8_t> room) { return Field::encode(room); });
+    }
+
+    // The fields of a message stand next to each other, like the members of an implicit tuple.
+    template<typename MatchPolicy, typename... Fields, typename... Given>
+    void write_message(const content<MatchPolicy, Fields...>&, Given&... given)
+    {
+      (detail::write_field<split::implicit, Fields, check::unbounded>(m_output, given...), ...);
+    }
+
+    // Writes a field of the header with the value that the message requires. The callback can only name its quotes.
+    template<typename Field, auto Value, typename... Given>
+    void write_key(Given&...)
+    {
+      using element_type = typename Field::element_type;
+
+      constexpr typename element_type::value_type value{Value};
+
+      if constexpr (constexpr auto position = detail::find_given<Field, Given...>(); position != traits::npos)
+      {
+        using given_type = std::tuple_element_t<position, std::tuple<Given...>>;
+        static_assert(!given_type::holds_value, "writer: the message sets this field itself");
+
+        detail::write_position<split::implicit, element_type, check::unbounded, typename given_type::quote_type>(m_output, value);
+      }
+      else
+        detail::write_position<split::implicit, element_type, check::unbounded, void>(m_output, value);
     }
   };
 

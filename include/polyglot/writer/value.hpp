@@ -7,7 +7,6 @@
 #include <utility>
 #include <concepts>
 #include <algorithm>
-#include <array>
 #include <string_view>
 #include <span>
 #include <expected>
@@ -86,7 +85,7 @@ namespace polyglot::detail
     // Returns the width of the escape or closing marker that stands here, or zero. The whole text has been written, so the answer is known.
     auto measure = [&](const cursor& text) -> std::size_t
     {
-      for (const auto sequence : std::array{quote->escape, quote->close})
+      for (const auto sequence : quote->escapable())
         if (text.stands(sequence).value_or(false))
           return sequence.size();
 
