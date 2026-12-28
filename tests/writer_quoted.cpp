@@ -14,7 +14,6 @@
 #include <string_view>
 #include <optional>
 #include <expected>
-#include <stdexcept>
 #include <string>
 
 namespace size = polyglot::size;
@@ -41,7 +40,7 @@ namespace
   template<typename Quote>
   std::expected<std::string, polyglot::err::id> write_quoted(std::string_view value, std::size_t room = 512)
   {
-    return write_text<polyglot::frame<polyglot::field<1, text<size::quoted<Quote>>>>>([&](auto& data) { data.fill(set<1, Quote>(value)); }, room);
+    return write_text<polyglot::frame<polyglot::field<1, text<size::quoted<Quote>>>>>([&](auto& data) { return data.fill(set<1, Quote>(value)); }, room);
   }
 }
 
@@ -49,9 +48,9 @@ TEST_CASE("writer puts an element into the named quotes")
 {
   using frame = polyglot::frame<polyglot::field<1, text<size::quotable<double_quote, brackets>>>, polyglot::stop<';'>>;
 
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, double_quote>("home")); }) == "\"home\";");
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, brackets>("home")); }) == "[home];");
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1>("home")); }) == "home;");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1, double_quote>("home")); }) == "\"home\";");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1, brackets>("home")); }) == "[home];");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1>("home")); }) == "home;");
 }
 
 TEST_CASE("writer supports quotes with different markers")
@@ -67,22 +66,22 @@ TEST_CASE("writer puts numbers and tuples into quotes")
   using point = polyglot::tuple<size::quoted<brackets>, split::delimited<','>, polyglot::field<1, number>, polyglot::field<2, number>>;
   using frame = row_frame<polyglot::field<1, quoted_number>, polyglot::field<2, point>>;
 
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1, double_quote>(42), set<2, brackets>(set<1>(1), set<2>(2)))); }) == "\"42\",[1,2]\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0>(set<1, double_quote>(42), set<2, brackets>(set<1>(1), set<2>(2)))); }) == "\"42\",[1,2]\n");
 }
 
 TEST_CASE("writer omits a quoted element")
 {
   using frame = row_frame<polyglot::field<1, text<size::quoted<double_quote>>>, polyglot::field<2, number>>;
 
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1>(std::nullopt), set<2>(1))); }) == ",1\n");
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1, double_quote>(std::optional<std::string_view>{}), set<2>(1))); }) == ",1\n");
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1, double_quote>(std::optional{"a,b"}), set<2>(1))); }) == "\"a,b\",1\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt), set<2>(1))); }) == ",1\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0>(set<1, double_quote>(std::optional<std::string_view>{}), set<2>(1))); }) == ",1\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0>(set<1, double_quote>(std::optional{"a,b"}), set<2>(1))); }) == "\"a,b\",1\n");
 }
 
 TEST_CASE("writer does not change bytes in quotes")
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::quoted<double_quote>>>>;
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, double_quote>(ascii_bytes(R"(a\"b)"))); }) == R"("a\"b")");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1, double_quote>(ascii_bytes(R"(a\"b)"))); }) == R"("a\"b")");
 }
 
 TEST_CASE("writer escapes closing markers and escapes in a text")
@@ -122,7 +121,7 @@ TEST_CASE("writer does not protect a text from quotes further outside")
   using texts = polyglot::list<text<size::quoted<brackets>>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
   CHECK(write_text<polyglot::frame<polyglot::field<1, texts>>>([](auto& data)
   {
-    data.fill(set<1, double_quote>([](polyglot::list_builder<texts>& list) { list.append<brackets>("a\"b"); }));
+    return data.fill(set<1, double_quote>([](polyglot::list_builder<texts>& list) { list.append<brackets>("a\"b"); }));
   }) == R"("[a"b]")");
 }
 
@@ -143,7 +142,7 @@ TEST_CASE("writer counts escapes in a fixed size")
 {
   using pair = polyglot::tuple<size::quoted<double_quote>, split::implicit, polyglot::field<1, text<size::fixed<4>>>, polyglot::field<2, text<size::fixed<2>>>>;
   using frame = polyglot::frame<polyglot::field<0, pair>>;
-  auto write = [](std::string_view first) { return write_text<frame>([&](auto& data) { data.fill(set<0, double_quote>(set<1>(first), set<2>("xy"))); }); };
+  auto write = [](std::string_view first) { return write_text<frame>([&](auto& data) { return data.fill(set<0, double_quote>(set<1>(first), set<2>("xy"))); }); };
 
   using namespace std::string_literals;
   CHECK(write("a\"") == "\"a\\\"\0xy\""s);
@@ -158,23 +157,7 @@ TEST_CASE("writer uses the innermost quotes for a text")
   using outer = polyglot::tuple<size::quoted<double_quote>, split::delimited<','>, polyglot::field<1, inner>, polyglot::field<2, text<size::to_region_end>>>;
   using frame = polyglot::frame<polyglot::field<0, outer>>;
 
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0, double_quote>(set<1, brackets>(set<1>("a\"]"), set<2>("b")), set<2>("c\"]"))); }) == R"("[a"\];b],c\"]")");
-}
-
-TEST_CASE("writer forgets the quotes of a frame that an exception has stopped")
-{
-  struct unreadable
-  {
-    operator std::string_view() const { throw std::runtime_error{"no text"}; }
-  };
-
-  using frame = polyglot::frame<polyglot::field<1, text<size::terminated<';'>>>, polyglot::field<2, text<size::quoted<double_quote>>>>;
-
-  CHECK(write_text<frame>([](auto& data)
-  {
-    CHECK_THROWS_AS(data.fill(set<1>("x"), set<2, double_quote>(unreadable{})), std::runtime_error);
-    data.fill(set<1>("a\"b"), set<2, double_quote>("c"));
-  }) == "a\"b;\"c\"");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0, double_quote>(set<1, brackets>(set<1>("a\"]"), set<2>("b")), set<2>("c\"]"))); }) == R"("[a"\];b],c\"]")");
 }
 
 TEST_CASE("writer puts a list into the named quotes")
@@ -182,11 +165,11 @@ TEST_CASE("writer puts a list into the named quotes")
   using cells = polyglot::list<number, 0, 4, size::quotable<double_quote, brackets>, split::delimited<'|'>>;
   using frame = row_frame<polyglot::field<1, cells>, polyglot::field<2, number>>;
 
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1, brackets>(std::array{1, 6}), set<2>(3))); }) == "[1|6],3\n");
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<0>(set<1>(std::array{1, 6}), set<2>(3))); }) == "1|6,3\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0>(set<1, brackets>(std::array{1, 6}), set<2>(3))); }) == "[1|6],3\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<0>(set<1>(std::array{1, 6}), set<2>(3))); }) == "1|6,3\n");
 
   using enclosed = polyglot::frame<polyglot::field<1, polyglot::list<number, 0, 4, size::quoted<double_quote>, split::delimited<','>>>>;
-  CHECK(write_text<enclosed>([](auto& data) { data.fill(set<1, double_quote>(std::array{1, 2, 3})); }) == "\"1,2,3\"");
+  CHECK(write_text<enclosed>([](auto& data) { return data.fill(set<1, double_quote>(std::array{1, 2, 3})); }) == "\"1,2,3\"");
 }
 
 TEST_CASE("writer puts each element into its named quotes")
@@ -196,7 +179,7 @@ TEST_CASE("writer puts each element into its named quotes")
 
   CHECK(write_text<frame>([](auto& data)
   {
-    data.fill(set<1>([](polyglot::list_builder<texts>& list)
+    return data.fill(set<1>([](polyglot::list_builder<texts>& list)
     {
       list.append<brackets>("a,b");
       list.append<brackets>("c");
@@ -209,12 +192,12 @@ TEST_CASE("writer puts each element into its named quotes")
 TEST_CASE("writer escapes the texts of an enclosed list")
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<text<size::to_region_end>, 0, 4, size::quoted<double_quote>, split::delimited<','>>>>;
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == R"("a\"b,c")");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == R"("a\"b,c")");
 }
 
 TEST_CASE("writer counts escapes in a prefix")
 {
   using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<text<size::dynamic<1, u8>>, 0, 4, size::quoted<double_quote>, split::implicit>>>;
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == "\"\x04" "a\\\"b\x01" "c\"");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == "\"\x04" "a\\\"b\x01" "c\"");
 }

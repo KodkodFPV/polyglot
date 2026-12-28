@@ -14,7 +14,6 @@
 #include <string_view>
 #include <optional>
 #include <expected>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -49,7 +48,7 @@ namespace
   template<typename Source>
   std::expected<std::string, polyglot::err::id> write_numbers(Source&& source)
   {
-    return write_text<numbers_frame>([&](auto& data) { data.fill(set<1, brackets>(source)); });
+    return write_text<numbers_frame>([&](auto& data) { return data.fill(set<1, brackets>(source)); });
   }
 
   void append_squares(polyglot::list_builder<numbers>& list)
@@ -99,7 +98,7 @@ TEST_CASE("writer appends tuples behind a prefix")
 {
   CHECK(write_bytes<records_frame>([](auto& data)
   {
-    data.fill(set<1>([](auto& records)
+    return data.fill(set<1>([](auto& records)
     {
       records.append(set<record_id::signal>(-50), set<record_id::channel>(1));
       records.append(set<record_id::channel>(2), set<record_id::signal>(-70));
@@ -115,7 +114,7 @@ TEST_CASE("writer appends lists in tuples")
 
   CHECK(write_text<frame>([](auto& data)
   {
-    data.fill(set<1>([](auto& elements)
+    return data.fill(set<1>([](auto& elements)
     {
       elements.append(set<1>(1), set<2, brackets>(std::array{1, 6}));
       elements.append(set<2, brackets>([](auto&) {}), set<1>(2));
@@ -128,10 +127,10 @@ TEST_CASE("writer appends lists to a list")
   using inner = polyglot::list<number, 1, 4, size::terminated<';'>, split::delimited<','>>;
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<inner, 0, 4, size::terminated<'\n'>, split::implicit>>>;
 
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1>(std::vector<std::vector<int>>{{1, 2}, {3}})); }) == "1,2;3;\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1>(std::vector<std::vector<int>>{{1, 2}, {3}})); }) == "1,2;3;\n");
   CHECK(write_text<frame>([](auto& data)
   {
-    data.fill(set<1>([](auto& rows)
+    return data.fill(set<1>([](auto& rows)
     {
       for (int row = 1; row <= 2; ++row)
         rows.append([&](auto& cells) { cells.append(row); });
@@ -143,10 +142,10 @@ TEST_CASE("writer rejects a wrong number of elements")
 {
   auto write = [](std::size_t count)
   {
-    const auto from_range = write_text<line_frame<number, 2, 8>>([&](auto& data) { data.fill(set<1>(std::vector<int>(count, 7))); });
+    const auto from_range = write_text<line_frame<number, 2, 8>>([&](auto& data) { return data.fill(set<1>(std::vector<int>(count, 7))); });
     const auto from_function = write_text<line_frame<number, 2, 8>>([&](auto& data)
     {
-      data.fill(set<1>([&](auto& list)
+      return data.fill(set<1>([&](auto& list)
       {
         for (std::size_t i = 0; i < count; ++i)
           list.append(7);
@@ -168,10 +167,10 @@ TEST_CASE("writer rejects a wrong number of elements")
 TEST_CASE("writer omits elements and containers")
 {
   using optional_number = std::optional<int>;
-  CHECK(write_text<line_frame<number, 0, 8>>([](auto& data) { data.fill(set<1>(std::array<optional_number, 3>{1, std::nullopt, 3})); }) == "1,,3\n");
+  CHECK(write_text<line_frame<number, 0, 8>>([](auto& data) { return data.fill(set<1>(std::array<optional_number, 3>{1, std::nullopt, 3})); }) == "1,,3\n");
   CHECK(write_text<line_frame<number, 0, 8>>([](auto& data)
   {
-    data.fill(set<1>([](auto& list)
+    return data.fill(set<1>([](auto& list)
     {
       list.append(1);
       list.append(std::nullopt);
@@ -180,17 +179,17 @@ TEST_CASE("writer omits elements and containers")
   }) == "1,,3\n");
 
   // Omitted elements count.
-  CHECK(write_text<line_frame<number, 3, 3>>([](auto& data) { data.fill(set<1>(std::array<optional_number, 3>{})); }) == ",,\n");
+  CHECK(write_text<line_frame<number, 3, 3>>([](auto& data) { return data.fill(set<1>(std::array<optional_number, 3>{})); }) == ",,\n");
 
   using row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, number>, polyglot::field<2, numbers>, polyglot::field<3, number>>;
-  CHECK(write_text<polyglot::frame<polyglot::field<0, row>>>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(std::nullopt), set<3>(2))); }) == "1,,2\n");
+  CHECK(write_text<polyglot::frame<polyglot::field<0, row>>>([](auto& data) { return data.fill(set<0>(set<1>(1), set<2>(std::nullopt), set<3>(2))); }) == "1,,2\n");
 }
 
 TEST_CASE("writer needs an element only until append returns")
 {
   CHECK(write_text<line_frame<text, 0, 8>>([](auto& data)
   {
-    data.fill(set<1>([](auto& list)
+    return data.fill(set<1>([](auto& list)
     {
       std::array<char, 2> buffer;
       for (const char letter : {'a', 'b'})
@@ -207,40 +206,12 @@ TEST_CASE("writer returns the first error of a list")
   CHECK(write_numbers(std::array{1, 70000, 3}) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 
   // The element fails before the list is found to be too short.
-  CHECK(write_text<line_frame<text, 2, 8>>([](auto& data) { data.fill(set<1>(std::array{"\x80"})); }) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(write_text<line_frame<text, 2, 8>>([](auto& data) { return data.fill(set<1>(std::array{"\x80"})); }) == std::unexpected(polyglot::err::id::codec_invalid_character));
 
-  auto write = [](std::size_t room) { return write_text<numbers_frame>([](auto& data) { data.fill(set<1, brackets>(std::array{1, 22, 333})); }, room); };
+  auto write = [](std::size_t room) { return write_text<numbers_frame>([](auto& data) { return data.fill(set<1, brackets>(std::array{1, 22, 333})); }, room); };
   CHECK(write(10) == "[1,22,333]");
   for (std::size_t room = 0; room < 10; ++room)
     CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-}
-
-TEST_CASE("writer returns no frame after an exception in fill")
-{
-  auto fail = [](auto& list)
-  {
-    list.append(1);
-    throw std::runtime_error{"no more numbers"};
-  };
-
-  CHECK(write_text<numbers_frame>([&](auto& data) { CHECK_THROWS_AS(data.fill(set<1, brackets>(fail)), std::runtime_error); }) == std::unexpected(polyglot::err::id::field_omitted));
-
-  // A complete frame of an earlier call does not come back.
-  CHECK(write_text<numbers_frame>([&](auto& data)
-  {
-    data.fill(set<1, brackets>(std::array{1, 2}));
-    CHECK_THROWS_AS(data.fill(set<1, brackets>(fail)), std::runtime_error);
-  }) == std::unexpected(polyglot::err::id::field_omitted));
-
-  CHECK(write_text<numbers_frame>([&](auto& data)
-  {
-    CHECK_THROWS_AS(data.fill(set<1, brackets>(fail)), std::runtime_error);
-    data.fill(set<1, brackets>(std::array{5}));
-  }) == "[5]");
-
-  polyglot::writer writer{numbers_frame{}, [&](auto& data) { data.fill(set<1, brackets>(fail)); }};
-  std::array<std::uint8_t, 16> output{};
-  CHECK_THROWS_AS(writer.process(output), std::runtime_error);
 }
 
 TEST_CASE("writer reads no more of a range than it needs")
@@ -248,7 +219,7 @@ TEST_CASE("writer reads no more of a range than it needs")
   std::size_t reads = 0;
   auto values = std::views::iota(0, 1000) | std::views::transform([&](int i) { ++reads; return i % 10; });
 
-  CHECK(write_text<line_frame<number, 0, 4>>([&](auto& data) { data.fill(set<1>(values)); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write_text<line_frame<number, 0, 4>>([&](auto& data) { return data.fill(set<1>(values)); }) == std::unexpected(polyglot::err::id::container_invalid_count));
   CHECK(reads == 5);
 }
 
@@ -257,10 +228,10 @@ TEST_CASE("writer rejects a list whose only element is omitted")
   using optional_number = std::optional<int>;
   auto write = [](const std::vector<optional_number>& values)
   {
-    const auto from_range = write_text<line_frame<number, 0, 4>>([&](auto& data) { data.fill(set<1>(values)); });
+    const auto from_range = write_text<line_frame<number, 0, 4>>([&](auto& data) { return data.fill(set<1>(values)); });
     const auto from_function = write_text<line_frame<number, 0, 4>>([&](auto& data)
     {
-      data.fill(set<1>([&](auto& list)
+      return data.fill(set<1>([&](auto& list)
       {
         for (const auto& value : values)
           list.append(value);
@@ -286,5 +257,5 @@ TEST_CASE("writer does not compare a prefix with the terminator around it")
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<prefixed, 0, 4, size::terminated<'\n'>, split::implicit>>>;
 
   // Ten bytes have the prefix 0A.
-  CHECK(write_text<frame>([](auto& data) { data.fill(set<1>(std::array{"abcdefghij"})); }) == "\nabcdefghij\n");
+  CHECK(write_text<frame>([](auto& data) { return data.fill(set<1>(std::array{"abcdefghij"})); }) == "\nabcdefghij\n");
 }

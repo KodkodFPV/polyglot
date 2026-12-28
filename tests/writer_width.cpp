@@ -44,7 +44,7 @@ namespace
   template<typename Frame, typename Quote = void, typename Value>
   std::expected<byte_vector, polyglot::err::id> write_slot(Value&& value)
   {
-    return write_bytes<Frame>([&](auto& data) { data.fill(set<0>(set<1, Quote>(value))); });
+    return write_bytes<Frame>([&](auto& data) { return data.fill(set<0>(set<1, Quote>(value))); });
   }
 
   constexpr auto invalid_size = std::unexpected(polyglot::err::id::field_invalid_size);
@@ -83,26 +83,26 @@ TEST_CASE("writer gives a binary value the width that a prefix, a terminator, or
   CHECK(write_slot<slot_frame<4, enclosed>, wide_quote>(7) == invalid_size);
 
   // Without a known width, the codec decides.
-  CHECK(write_bytes<polyglot::frame<polyglot::field<1, prefixed>>>([](auto& data) { data.fill(set<1>(258)); }) == byte_vector{4, 0, 0, 1, 2});
+  CHECK(write_bytes<polyglot::frame<polyglot::field<1, prefixed>>>([](auto& data) { return data.fill(set<1>(258)); }) == byte_vector{4, 0, 0, 1, 2});
 }
 
 TEST_CASE("writer gives the only position of a delimited container its size")
 {
   using tuple = polyglot::tuple<size::fixed<3>, split::delimited<','>, polyglot::field<1, number>>;
-  CHECK(write_bytes<polyglot::frame<polyglot::field<0, tuple>>>([](auto& data) { data.fill(set<0>(set<1>(258))); }) == byte_vector{0, 1, 2});
+  CHECK(write_bytes<polyglot::frame<polyglot::field<0, tuple>>>([](auto& data) { return data.fill(set<0>(set<1>(258))); }) == byte_vector{0, 1, 2});
 
   using list = polyglot::list<number, 0, 1, size::fixed<3>, split::delimited<','>>;
-  CHECK(write_bytes<polyglot::frame<polyglot::field<1, list>>>([](auto& data) { data.fill(set<1>([](polyglot::list_builder<list>& builder) { builder.append(258); })); }) == byte_vector{0, 1, 2});
+  CHECK(write_bytes<polyglot::frame<polyglot::field<1, list>>>([](auto& data) { return data.fill(set<1>([](polyglot::list_builder<list>& builder) { builder.append(258); })); }) == byte_vector{0, 1, 2});
 
   // Several positions share the size, so none of them has a known one.
   using pair = polyglot::tuple<size::fixed<5>, split::delimited<','>, polyglot::field<1, decimal<size::to_region_end>>, polyglot::field<2, decimal<size::to_region_end>>>;
   using pair_frame = polyglot::frame<polyglot::field<0, pair>>;
-  CHECK(write_text<pair_frame>([](auto& data) { data.fill(set<0>(set<1>(12), set<2>(34))); }) == "12,34");
-  CHECK(write_text<pair_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(34))); }) == invalid_size);
+  CHECK(write_text<pair_frame>([](auto& data) { return data.fill(set<0>(set<1>(12), set<2>(34))); }) == "12,34");
+  CHECK(write_text<pair_frame>([](auto& data) { return data.fill(set<0>(set<1>(1), set<2>(34))); }) == invalid_size);
 
   // A binary value therefore keeps the width of its type beside another member.
   using mixed = polyglot::tuple<size::fixed<6>, split::delimited<','>, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, number>>;
-  CHECK(write_bytes<polyglot::frame<polyglot::field<0, mixed>>>([](auto& data) { data.fill(set<0>(set<1>(std::array<std::uint8_t, 2>{'a', 'b'}), set<2>(258))); }) == invalid_size);
+  CHECK(write_bytes<polyglot::frame<polyglot::field<0, mixed>>>([](auto& data) { return data.fill(set<0>(set<1>(std::array<std::uint8_t, 2>{'a', 'b'}), set<2>(258))); }) == invalid_size);
 }
 
 TEST_CASE("writer rejects an element that does not fill its slot")
@@ -141,7 +141,7 @@ TEST_CASE("writer rejects a container that does not fill its size")
   {
     return write_bytes<frame>([&](auto& data)
     {
-      data.fill(set<1>([&](auto& records)
+      return data.fill(set<1>([&](auto& records)
       {
         for (int i = 0; i < count; ++i)
           records.append(set<1>(i), set<2>(9));
@@ -160,22 +160,22 @@ TEST_CASE("writer gives the rest of a known size to one member")
   // The size of the tuple leaves four bytes between the two fixed members.
   using known = polyglot::tuple<size::fixed<6>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, text<size::to_region_end>>, polyglot::field<3, byte>>;
   using frame = polyglot::frame<polyglot::field<0, known>>;
-  CHECK(write_bytes<frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>("ab"), set<3>(3))); }) == byte_vector{1, 'a', 'b', 0, 0, 3});
+  CHECK(write_bytes<frame>([](auto& data) { return data.fill(set<0>(set<1>(1), set<2>("ab"), set<3>(3))); }) == byte_vector{1, 'a', 'b', 0, 0, 3});
 
   // The slot states the size of the inner tuple, and its quotes take a part of it.
   using inner = polyglot::tuple<size::quoted<double_quote>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, number>>;
-  CHECK(write_bytes<slot_frame<6, inner>>([](auto& data) { data.fill(set<0>(set<1, double_quote>(set<1>(7), set<2>(258)))); }) == byte_vector{'"', 7, 0, 1, 2, '"'});
+  CHECK(write_bytes<slot_frame<6, inner>>([](auto& data) { return data.fill(set<0>(set<1, double_quote>(set<1>(7), set<2>(258)))); }) == byte_vector{'"', 7, 0, 1, 2, '"'});
 
   // A prefix of a fixed width leaves a known size as well.
   using prefixed = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, byte>, polyglot::field<2, number>>;
-  CHECK(write_bytes<slot_frame<4, prefixed>>([](auto& data) { data.fill(set<0>(set<1>(set<1>(7), set<2>(258)))); }) == byte_vector{3, 7, 1, 2});
+  CHECK(write_bytes<slot_frame<4, prefixed>>([](auto& data) { return data.fill(set<0>(set<1>(set<1>(7), set<2>(258)))); }) == byte_vector{3, 7, 1, 2});
 }
 
 TEST_CASE("writer reports named quotes that leave a wrong size")
 {
   // The schema is valid, because the element can stand in the other quotes. These take the whole slot, or more than it has.
   using inner = polyglot::tuple<size::quoted<double_quote, wide_quote>, split::implicit, polyglot::field<1, number>>;
-  auto write = []<typename Frame, typename Quote>() { return write_bytes<Frame>([](auto& data) { data.fill(set<0>(set<1, Quote>(set<1>(258)))); }); };
+  auto write = []<typename Frame, typename Quote>() { return write_bytes<Frame>([](auto& data) { return data.fill(set<0>(set<1, Quote>(set<1>(258)))); }); };
 
   CHECK(write.operator()<slot_frame<4, inner>, double_quote>() == byte_vector{'"', 1, 2, '"'});
   CHECK(write.operator()<slot_frame<4, inner>, wide_quote>() == invalid_size);
@@ -185,10 +185,10 @@ TEST_CASE("writer reports named quotes that leave a wrong size")
 TEST_CASE("writer fills the slots of a list")
 {
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<number, 0, 4, size::dynamic<1, u8>, split::fixed<2>>>>;
-  CHECK(write_bytes<frame>([](auto& data) { data.fill(set<1>(std::array{1, 258})); }) == byte_vector{4, 0, 1, 1, 2});
+  CHECK(write_bytes<frame>([](auto& data) { return data.fill(set<1>(std::array{1, 258})); }) == byte_vector{4, 0, 1, 1, 2});
 
   using texts = polyglot::list<text<size::to_region_end>, 0, 4, size::terminated<'\n'>, split::fixed<3>>;
-  CHECK(write_bytes<polyglot::frame<polyglot::field<1, texts>>>([](auto& data) { data.fill(set<1>([](polyglot::list_builder<texts>& list) { list.append("a"); list.append("bcd"); })); }) == byte_vector{'a', 0, 0, 'b', 'c', 'd', '\n'});
+  CHECK(write_bytes<polyglot::frame<polyglot::field<1, texts>>>([](auto& data) { return data.fill(set<1>([](polyglot::list_builder<texts>& list) { list.append("a"); list.append("bcd"); })); }) == byte_vector{'a', 0, 0, 'b', 'c', 'd', '\n'});
 }
 
 TEST_CASE("writer gives a sole element the size of its list")
@@ -200,14 +200,14 @@ TEST_CASE("writer gives a sole element the size of its list")
 
   // The list states its size itself, so its builder has the plain type.
   using fixed = polyglot::list<number, 0, 1, size::fixed<2>, split::implicit>;
-  CHECK(write_bytes<polyglot::frame<polyglot::field<1, fixed>>>([](auto& data) { data.fill(set<1>([](polyglot::list_builder<fixed>& list) { list.append(258); })); }) == byte_vector{1, 2});
+  CHECK(write_bytes<polyglot::frame<polyglot::field<1, fixed>>>([](auto& data) { return data.fill(set<1>([](polyglot::list_builder<fixed>& list) { list.append(258); })); }) == byte_vector{1, 2});
 }
 
 TEST_CASE("writer fills a slot behind the escapes of its text")
 {
   using texts = polyglot::list<text<size::to_region_end>, 0, 4, size::quoted<double_quote>, split::fixed<4>>;
   using frame = polyglot::frame<polyglot::field<1, texts>>;
-  auto write = [](std::string_view value) { return write_bytes<frame>([&](auto& data) { data.fill(set<1, double_quote>(std::array{value})); }); };
+  auto write = [](std::string_view value) { return write_bytes<frame>([&](auto& data) { return data.fill(set<1, double_quote>(std::array{value})); }); };
 
   CHECK(write("a\"") == byte_vector{'"', 'a', '\\', '"', 0, '"'});
   CHECK(write("ab\"") == byte_vector{'"', 'a', 'b', '\\', '"', '"'});

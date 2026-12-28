@@ -33,7 +33,7 @@ Missing are the order of the fields, the bytes between them, and a way for the a
 ```cpp
 auto fill = [&](auto& data)
 {
-  data.fill(set<id::name, brackets>(name), set<id::point>(set<id::y>(2), set<id::x>(1)), set<id::numbers>(append_numbers));
+  return data.fill(set<id::name, brackets>(name), set<id::point>(set<id::y>(2), set<id::x>(1)), set<id::numbers>(append_numbers));
 };
 ```
 
@@ -117,11 +117,22 @@ The writer has the value of a key, but not its quotes. The callback names them w
 
 Alternative that was rejected: a `fill<Message>` inside the callback. Whoever calls `process` knows which message to send, and would have to pass this on to the callback at run time.
 
-### An interrupted `fill` gives no frame
+### The callback returns the frame
 
-The `output` lives only inside `fill`, and the last step of `fill` records its result. Before that, the result is `field_omitted`. A callback without `fill`, an exception that the callback catches, and a further `fill` therefore need no state and no reset.
+```cpp
+polyglot::writer writer{row_frame{}, [&](auto& data) { return data.fill(set<id::code>(42), set<id::numbers>(values)); }};
+```
 
-Alternative that was rejected: `output` lives as long as the call of `process`, and counts the parts that are started but not finished. It also found an element that was left incomplete because the function of a list caught an exception of `append`. This rare case did not justify a state that every `append` has to keep. The spec forbids it instead.
+`fill` creates the `output`, writes everything, and returns the frame or the first error. The callback passes this on, and `process` does the same. Nobody has to find out afterwards whether the frame is complete: a callback that forgets `fill` or its result does not compile, and one that cannot give the values returns an error itself.
+
+The callbacks of an application throw no exceptions, so nothing can stop `fill` in the middle.
+
+Alternatives that were rejected:
+
+- `output` lives as long as the call of `process`, and counts the parts that are started but not finished. This also covers exceptions, but every `append` has to keep the count.
+- `fill` returns nothing and records its result, and `process` returns `field_omitted` if there is none. A forgotten `fill` is then found only at run time.
+- The callback returns an error type of the application. The writer would have to convert its own errors to it.
+- A function `write<Frame>(output, set...)` without a callback. Each message of a frame has other fields, so one writer needs a callback for each of them.
 
 ### Files
 
@@ -144,19 +155,19 @@ Alternative that was rejected: `output` lives as long as the call of `process`, 
 - **Quotes in quotes:** an escape protects a text only from the innermost quotes, so the closing marker of outer ones in it ends them too early → documented in `README.md`.
 - **A calculated prefix or checksum can equal a terminator or a marker** → documented in `README.md`. The schema already allows this conflict, and a test would search the written bytes. With an 8-bit sum before `stop<3>`, 1970 of 100,000 random texts of seven letters were not read back. With a `length` over the text, all of them were.
 - **A text codec that fills its field itself:** it gets the width of its field, except in quotes with an escape. There, the text is written without a width, because its escapes take a part of it, and the rest is filled with zeros.
-- **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level. The function can also call `fill` of the frame, or catch an exception of `append` and go on. The spec forbids both, because the frame is then wrong without an error → documented in `README.md`.
+- **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level. The function can also call `fill` of the frame, which overwrites the outer frame. The spec forbids it → documented in `README.md`.
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
 - **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. The `compile_fail` tests find this text with GCC and MSVC.
 - **Memory:** no heap. A `writer` holds only the callback.
-- **Stack:** `output` takes 40 bytes on a 64-bit PC, and a `list_builder` 24. The largest stack frame of the example below is 304 bytes.
+- **Stack:** `output` takes 40 bytes on a 64-bit PC, and a `list_builder` 24. The largest stack frame of the example below is 320 bytes.
 - **Code size and speed:** compared with a hand-written function for the same frame and the same tests of room and values. Measured with GCC 15.2 on a 64-bit PC. The frame has a `start`, a `length`, a terminated list of up to 32 decimals, a `;`-delimited tuple of a quotable text and an `enumeration`, a `checksum`, and a `stop`. The times are the best of 120 runs, for a frame of 50 bytes with two escapes:
 
   | | Hand-written | Writer |
   | :-- | :-- | :-- |
-  | `-O2`: code | 2196 bytes | 4128 bytes |
-  | `-O2`: time | 60 ns | 155 ns |
-  | `-Os`: code | 1044 bytes | 3860 bytes |
-  | `-Os`: time | 132 ns | 296 ns |
+  | `-O2`: code | 2196 bytes | 3980 bytes |
+  | `-O2`: time | 59 ns | 156 ns |
+  | `-Os`: code | 1044 bytes | 3748 bytes |
+  | `-Os`: time | 135 ns | 296 ns |
 
   The parser of this frame takes 10372 and 8660 bytes. Nothing was measured on a microcontroller.
 - **Both directions disagree** → `tests/writer_round_trip.cpp` writes random frames that together cover every element, size policy, split policy, and framing field, and the parser must read the same values from all of them.

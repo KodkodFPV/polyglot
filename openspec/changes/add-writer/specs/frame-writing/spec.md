@@ -19,7 +19,7 @@ Defines the writer call: how a frame is built in the buffer of the application, 
 - **THEN** both frames stand one after the other, and the first result still shows the first frame
 
 ### Requirement: Writer construction
-`writer(frame, callback)` SHALL take the schema from the type of `frame` and store the callback by value. It MUST accept the same schemas as the parser. Each `process()` calls the callback once with a `frame_builder<Frame>&` and ignores its return value.
+`writer(frame, callback)` SHALL take the schema from the type of `frame` and store the callback by value. It MUST accept the same schemas as the parser. Each `process()` calls the callback once with a `frame_builder<Frame>&` and returns its result.
 
 #### Scenario: One schema for both directions
 - **GIVEN** a frame with every framing field, a nested tuple, and a list
@@ -243,7 +243,7 @@ An element in a slot of `split::fixed<N>`, and the content of a container with t
 - **THEN** the call returns `field_invalid_size`
 
 ### Requirement: Errors of a writer call
-`process()` SHALL return the first error and no frame; `output` is then unspecified. An error from `encode` of a field is returned unchanged, and an `output` that is too small gives `codec_value_out_of_range`. An exception from the callback reaches the caller. None of these MUST affect the next call.
+`process()` SHALL return the first error and no frame; `output` is then unspecified. An error from `encode` of a field is returned unchanged, and an `output` that is too small gives `codec_value_out_of_range`. It MUST NOT affect the next call.
 
 #### Scenario: Smallest output
 - **GIVEN** a frame of seven bytes
@@ -255,5 +255,5 @@ An element in a slot of `split::fixed<N>`, and the content of a container with t
 - **THEN** the calls return `codec_invalid_character` and `field_invalid_enum`
 
 #### Scenario: Frame after an error
-- **WHEN** one call returns an error or its callback throws, and the next call writes valid values
+- **WHEN** one call returns an error, and the next call writes valid values
 - **THEN** the next call returns its complete frame

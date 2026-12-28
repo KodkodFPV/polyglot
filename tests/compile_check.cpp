@@ -69,7 +69,7 @@ namespace application
 
   void write_mode(std::span<std::uint8_t> output)
   {
-    polyglot::writer writer{polyglot::frame<mode_field>{}, [](auto& data) { data.fill(polyglot::set<1>(mode::on)); }};
+    polyglot::writer writer{polyglot::frame<mode_field>{}, [](auto& data) { return data.fill(polyglot::set<1>(mode::on)); }};
     static_cast<void>(writer.process(output));
   }
 }
@@ -140,13 +140,13 @@ namespace composition_examples
 
     write(packet{}, [](polyglot::frame_builder<packet>& data)
     {
-      data.fill(set<root_id::records>([](polyglot::list_builder<records::element_type>& list) { list.append(set<record_id::channel>(1), set<record_id::signal>(-50)); }));
+      return data.fill(set<root_id::records>([](polyglot::list_builder<records::element_type>& list) { list.append(set<record_id::channel>(1), set<record_id::signal>(-50)); }));
     });
-    write(message{}, [&](auto& data) { data.fill(set<10>(set<1, double_quote>(letters), set<2, double_quote>(std::array{letters, letters}), set<3>(std::nullopt))); });
-    write(greeting{}, [](auto& data) { data.fill(set<1, double_quote>("hello")); });
-    write(place{}, [](auto& data) { data.fill(set<10>(set<2>(42), set<1, double_quote>("home"))); });
-    write(numbers{}, [&](auto& data) { data.fill(set<10, double_quote>(std::array{letters, letters})); });
-    write(pairs{}, [](auto& data) { data.fill(set<10>([](auto& list) { list.append(set<1>("key"), set<2, double_quote>("a;b")); })); });
+    write(message{}, [&](auto& data) { return data.fill(set<10>(set<1, double_quote>(letters), set<2, double_quote>(std::array{letters, letters}), set<3>(std::nullopt))); });
+    write(greeting{}, [](auto& data) { return data.fill(set<1, double_quote>("hello")); });
+    write(place{}, [](auto& data) { return data.fill(set<10>(set<2>(42), set<1, double_quote>("home"))); });
+    write(numbers{}, [&](auto& data) { return data.fill(set<10, double_quote>(std::array{letters, letters})); });
+    write(pairs{}, [](auto& data) { return data.fill(set<10>([](auto& list) { list.append(set<1>("key"), set<2, double_quote>("a;b")); })); });
   }
 }
 

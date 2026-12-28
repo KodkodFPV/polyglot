@@ -93,7 +93,7 @@ int main()
 {
   const std::array<std::uint8_t, 2> letters{0x41, 0x42};
 
-  polyglot::writer writer{frame{}, [&](auto& data) { data.fill(set<1>(letters)); }};
+  polyglot::writer writer{frame{}, [&](auto& data) { return data.fill(set<1>(letters)); }};
 
   std::array<std::uint8_t, 64> output;
   auto written = writer.process(output); // 02 02 41 42 03
@@ -101,7 +101,7 @@ int main()
 }
 ```
 
-`set<Id>(value)` gives the value of one field. One call of `fill` gives all of them, in any order. A field that is missing, repeated, or unknown does not compile, and neither does a value that would be narrowed. An integer or character of another type is accepted if its number fits the field.
+`set<Id>(value)` gives the value of one field. One call of `fill` gives all of them, in any order, and the callback returns its result. A field that is missing, repeated, or unknown does not compile, and neither does a value that would be narrowed, or a callback that forgets `fill`. An integer or character of another type is accepted if its number fits the field.
 
 Each call to `process()` runs the callback once and writes one frame at the start of the output:
 
@@ -110,7 +110,9 @@ Each call to `process()` runs the callback once and writes one frame at the star
 | A span   | It shows exactly the bytes of the frame, inside your output. Send them before you use this part of the output again.         |
 | An error | There is no frame, and the output holds unspecified bytes. The reason is, for example, a value or an output that is too small. |
 
-An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`. If the callback has not completed a call of `fill`, for example because it caught an exception, the error is `field_omitted`.
+An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`.
+
+If the application cannot give the values, the callback returns an error itself, for example `std::unexpected(polyglot::err::id::field_omitted)`. It then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::err::id>`.
 
 The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the writer overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
 
@@ -285,7 +287,7 @@ using sample_frame = polyglot::frame<polyglot::field<sample_id::line, sample_lin
 
 polyglot::writer sample_writer{sample_frame{}, [](auto& data)
 {
-  data.fill(set<sample_id::line>(set<sample_id::time>(7), set<sample_id::point>(set<sample_id::x>(1), set<sample_id::y>(2))));
+  return data.fill(set<sample_id::line>(set<sample_id::time>(7), set<sample_id::point>(set<sample_id::x>(1), set<sample_id::y>(2))));
 }};
 ```
 
@@ -296,7 +298,7 @@ This writes `7,1/2\n`. Under `split::delimited`, `std::nullopt` or an empty `std
 ```cpp
 polyglot::writer place_writer{place_frame{}, [](auto& data)
 {
-  data.fill(set<place_id::row>(set<place_id::name, double_quote>("say \"hi\""), set<place_id::code>(42)));
+  return data.fill(set<place_id::row>(set<place_id::name, double_quote>("say \"hi\""), set<place_id::code>(42)));
 }};
 ```
 
@@ -315,12 +317,12 @@ void append_names(polyglot::list_builder<name_list>& list)
     list.append<double_quote>(name);
 }
 
-polyglot::writer name_writer{name_frame{}, [](auto& data) { data.fill(set<1>(append_names)); }};
+polyglot::writer name_writer{name_frame{}, [](auto& data) { return data.fill(set<1>(append_names)); }};
 ```
 
 This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes, and a string literal is no range here, because it ends with a zero.
 
-The function must not call `fill`. It must also let an exception that leaves `append` pass, because the element is incomplete then, and the writer does not notice it. Catch such an exception around `fill`: no frame is returned then. If the list holds at most one element and gets its size from the container around it, the function takes `auto& list`, because the builder has another type then.
+The function must not call `fill`. If the list holds at most one element and gets its size from the container around it, the function takes `auto& list`, because the builder has another type then.
 
 The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 
@@ -389,7 +391,7 @@ In `length` and `checksum`, `contents` counts as one position, whichever message
 To write a message, name it in the call. The writer sets the fields that its match policy requires, here the command, so `fill` gives only the others:
 
 ```cpp
-polyglot::writer speed_writer{message_frame{}, [](auto& data) { data.fill(set<message_id::speed>(100)); }};
+polyglot::writer speed_writer{message_frame{}, [](auto& data) { return data.fill(set<message_id::speed>(100)); }};
 
 std::array<std::uint8_t, 64> output;
 auto written = speed_writer.process<speed>(output); // 02 01 64 00

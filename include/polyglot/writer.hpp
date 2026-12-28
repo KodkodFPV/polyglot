@@ -78,11 +78,8 @@ namespace polyglot
   class frame_builder
   {
   public:
-    using result_type = std::expected<std::span<const std::uint8_t>, err::id>;
-
-    frame_builder(std::span<std::uint8_t> bytes, result_type& result)
+    explicit frame_builder(std::span<std::uint8_t> bytes)
       : m_bytes{bytes}
-      , m_result{result}
     {
 
     }
@@ -90,15 +87,12 @@ namespace polyglot
     frame_builder(const frame_builder&) = delete;
     frame_builder& operator=(const frame_builder&) = delete;
 
-    // Writes the whole frame. The arguments give every field of the frame and of the message once, in any order: set<Id>(value).
+    // Writes the whole frame and returns its bytes. The arguments give every field of the frame and of the message once, in any order: set<Id>(value).
     // The message sets the fields that select it. If one of them must stand in quotes, set<Id, Quote>() names them.
     template<typename... Given>
-    void fill(Given&&... given)
+    [[nodiscard]] std::expected<std::span<const std::uint8_t>, err::id> fill(Given&&... given)
     {
       detail::validate_given<Given...>(std::type_identity<Frame>{}, std::type_identity<Message>{});
-
-      // This stays the result if an exception stops the call.
-      m_result = std::unexpected(err::id::field_omitted);
 
       detail::output output{m_bytes};
 
@@ -120,7 +114,7 @@ namespace polyglot
         output.patch(offsets[position], [&](std::span<std::uint8_t> room) { return checksum_type::encode(checksum_type::calculate(output.written(offsets[checksum_type::from], offsets[checksum_type::to + 1])), room); });
       }
 
-      m_result = output.frame();
+      return output.frame();
     }
 
   private:
@@ -132,7 +126,6 @@ namespace polyglot
 
   private:
     std::span<std::uint8_t> m_bytes;
-    result_type&            m_result;
 
   private:
     template<typename Field, typename... Given>
@@ -192,7 +185,7 @@ namespace polyglot
       check::validate_structure(std::type_identity<Frame>{});
     }
 
-    // One call writes one frame at the start of the output and returns its bytes.
+    // One call writes one frame at the start of the output and returns the result of the callback, which is that of fill.
     // Message names the content to write, one of those that the frame lists.
     template<typename Message = void>
     std::expected<std::span<const std::uint8_t>, err::id> process(std::span<std::uint8_t> output)
@@ -200,13 +193,11 @@ namespace polyglot
       static_assert(detail::carries_message<Frame, Message>(), "writer: process must name a message of the frame, and none without contents: process<Message>(output)");
 
       using builder_type = frame_builder<Frame, Message>;
-      static_assert(std::is_invocable_v<Callback&, builder_type&>, "writer: callback must accept the frame_builder: void(polyglot::frame_builder<Frame>&), or void(polyglot::frame_builder<Frame, Message>&)");
+      static_assert(std::is_invocable_r_v<std::expected<std::span<const std::uint8_t>, err::id>, Callback&, builder_type&>, "writer: callback must accept the frame_builder and return the result of fill: return data.fill(...)");
 
-      typename builder_type::result_type result = std::unexpected(err::id::field_omitted);
-      builder_type data{output, result};
-      static_cast<void>(std::invoke(m_callback, data));
+      builder_type data{output};
 
-      return result;
+      return std::invoke(m_callback, data);
     }
 
   private:

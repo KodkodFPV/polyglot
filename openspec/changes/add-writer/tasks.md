@@ -93,6 +93,11 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 
 - [x] 13.1 Create the `output` inside `fill`, and record the result in its last step, instead of counting the open parts of a frame; remove the two tests of an exception that a list function catches, and state in the spec and in `README.md` that it must not; verify that all other tests pass unchanged, and that `design.md` holds the new numbers
 
+## 14. The callback returns the frame
+
+- [x] 14.1 Red: let every callback of the tests return the result of `fill`; add a test for "Error of the callback" and `compile_fail` cases for both parts of "Callback without fill"; remove the tests of exceptions, because callbacks throw none, and of a second `fill`; verify that the build fails
+- [x] 14.2 Green: let `fill` return the frame and `process` return the result of the callback; describe it in `README.md`; verify that all tests pass, that random schemas give the same bytes as before, and that `design.md` holds the new numbers
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill.

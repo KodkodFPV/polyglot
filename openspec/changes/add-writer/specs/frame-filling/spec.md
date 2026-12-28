@@ -27,25 +27,20 @@ Defines how the callback of a writer gives the values of a frame: fields by thei
 - **THEN** compilation fails
 
 ### Requirement: Call of fill
-The callback SHALL call `fill`, also with no arguments for a frame and message without fields to give. Without a completed call, `process()` returns `field_omitted`. A further call replaces the frame of the earlier one. The function of a list MUST NOT call `fill`, nor catch an exception that leaves `append`, because the element is incomplete then.
+`fill` SHALL return the frame or an error, and the callback SHALL return this result, also for a frame and message without fields to give. It MAY return an error of its own instead. A callback that returns neither MUST NOT compile. The function of a list MUST NOT call `fill`.
 
 #### Scenario: Callback without fill
-- **WHEN** the callback returns without calling `fill`
-- **THEN** the call returns `field_omitted`
+- **WHEN** the callback returns nothing, with or without a call of `fill`
+- **THEN** compilation fails
 
-#### Scenario: Fill stopped by an exception
-- **GIVEN** a function of a list that appends one element and throws
-- **WHEN** the callback catches the exception and returns
-- **THEN** the call returns `field_omitted` instead of an incomplete frame
+#### Scenario: Error of the callback
+- **WHEN** the callback returns `field_omitted` without calling `fill`
+- **THEN** `process()` returns `field_omitted`, and the output is unchanged
 
 #### Scenario: Message without fields to give
 - **GIVEN** a one-byte command, an empty message for command 1, and `stop<3>`
 - **WHEN** the callback calls `fill()`
 - **THEN** the frame is `01 03`
-
-#### Scenario: Second fill
-- **WHEN** the callback fills the frame with 1 and then with 2
-- **THEN** the result is the frame with 2 alone
 
 ### Requirement: Accepted values
 A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its value type without narrowing; for `bytes`, this type is `std::span<const std::uint8_t>`. An integer or character of another type is accepted as well, by its number, and one that the value type cannot hold returns `codec_value_out_of_range`.

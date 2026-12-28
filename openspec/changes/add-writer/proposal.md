@@ -7,7 +7,7 @@ Polyglot can only parse. Fields can already encode their own values, but the app
 ## What Changes
 
 - `polyglot::writer` takes the same schema as the parser and a callback. `process(output)` writes one frame at the start of the application's buffer and returns a span of it, ready to send, or an error.
-- The callback gives all fields of a container in one call, in any order. A missing, repeated, or unknown field does not compile.
+- The callback gives all fields of a container in one call, in any order. A missing, repeated, or unknown field does not compile, nor does a callback without this call.
 - A list takes a range of ready values, or a function that appends its elements.
 - The writer adds everything else: markers, separators, terminators, quotes, escapes, prefixes, `length`, `checksum`, and the key of the message.
 - `set` names the quotes to use, one of those in the schema. The writer never chooses them. An omitted position is stated explicitly.
@@ -16,7 +16,7 @@ Polyglot can only parse. Fields can already encode their own values, but the app
 ```cpp
 auto fill = [&](auto& data)
 {
-  data.fill(set<row_id::row>(set<row_id::code>(42), set<row_id::name, brackets>(name), set<row_id::numbers>(values)));
+  return data.fill(set<row_id::row>(set<row_id::code>(42), set<row_id::name, brackets>(name), set<row_id::numbers>(values)));
 };
 
 polyglot::writer writer{row_frame{}, fill};

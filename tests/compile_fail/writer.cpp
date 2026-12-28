@@ -58,91 +58,95 @@ void write(Callback callback)
 void instantiate()
 {
 #if defined(POLYGLOT_CASE_MISSING_FIELD)
-  write<pair_frame>([](auto& data) { data.fill(set<1>(1)); });
+  write<pair_frame>([](auto& data) { return data.fill(set<1>(1)); });
 #elif defined(POLYGLOT_CASE_REPEATED_FIELD)
-  write<pair_frame>([](auto& data) { data.fill(set<1>(1), set<2>(1.5F), set<1>(2)); });
+  write<pair_frame>([](auto& data) { return data.fill(set<1>(1), set<2>(1.5F), set<1>(2)); });
 #elif defined(POLYGLOT_CASE_UNKNOWN_FIELD)
-  write<pair_frame>([](auto& data) { data.fill(set<1>(1), set<2>(1.5F), set<3>(2)); });
+  write<pair_frame>([](auto& data) { return data.fill(set<1>(1), set<2>(1.5F), set<3>(2)); });
 #elif defined(POLYGLOT_CASE_NARROWING_VALUE)
-  write<pair_frame>([](auto& data) { data.fill(set<1>(1), set<2>(1.5)); });
+  write<pair_frame>([](auto& data) { return data.fill(set<1>(1), set<2>(1.5)); });
 #elif defined(POLYGLOT_CASE_STORED_SET)
   write<pair_frame>([](auto& data)
   {
     auto stored = set<2>(1.5F);
-    data.fill(set<1>(1), stored);
+    return data.fill(set<1>(1), stored);
   });
 #elif defined(POLYGLOT_CASE_WRITER_REJECTED_SCHEMA)
-  write<polyglot::frame<polyglot::field<1, polyglot::bytes<size::to_region_end>>>>([](auto& data) { data.fill(set<1>(output)); });
+  write<polyglot::frame<polyglot::field<1, polyglot::bytes<size::to_region_end>>>>([](auto& data) { return data.fill(set<1>(output)); });
+#elif defined(POLYGLOT_CASE_MISSING_FILL)
+  write<pair_frame>([](auto&) {});
+#elif defined(POLYGLOT_CASE_FORGOTTEN_RETURN)
+  write<pair_frame>([](auto& data) { static_cast<void>(data.fill(set<1>(1), set<2>(1.5F))); });
 #elif defined(POLYGLOT_CASE_WRITER_CALLBACK)
   write<pair_frame>([](int) {});
 #elif defined(POLYGLOT_CASE_MISSING_MEMBER)
-  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1))); });
+  write<bytes_frame>([](auto& data) { return data.fill(set<0>(set<1>(1))); });
 #elif defined(POLYGLOT_CASE_UNKNOWN_MEMBER)
-  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(2), set<0>(3))); });
+  write<bytes_frame>([](auto& data) { return data.fill(set<0>(set<1>(1), set<2>(2), set<0>(3))); });
 #elif defined(POLYGLOT_CASE_STORED_MEMBER)
   write<bytes_frame>([](auto& data)
   {
     auto stored = set<2>(2);
-    data.fill(set<0>(set<1>(1), stored));
+    return data.fill(set<0>(set<1>(1), stored));
   });
 #elif defined(POLYGLOT_CASE_PLAIN_MEMBERS)
-  write<bytes_frame>([](auto& data) { data.fill(set<0>(1, 2)); });
+  write<bytes_frame>([](auto& data) { return data.fill(set<0>(1, 2)); });
 #elif defined(POLYGLOT_CASE_SEVERAL_VALUES)
-  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1, 2), set<2>(3))); });
+  write<bytes_frame>([](auto& data) { return data.fill(set<0>(set<1>(1, 2), set<2>(3))); });
 #elif defined(POLYGLOT_CASE_OMITTED_MEMBER)
-  write<bytes_frame>([](auto& data) { data.fill(set<0>(set<1>(1), set<2>(std::nullopt))); });
+  write<bytes_frame>([](auto& data) { return data.fill(set<0>(set<1>(1), set<2>(std::nullopt))); });
 #elif defined(POLYGLOT_CASE_OMITTED_FIELD)
-  write<pair_frame>([](auto& data) { data.fill(set<1>(std::nullopt), set<2>(1.5F)); });
+  write<pair_frame>([](auto& data) { return data.fill(set<1>(std::nullopt), set<2>(1.5F)); });
 #elif defined(POLYGLOT_CASE_OPTIONAL_FIELD)
-  write<pair_frame>([](auto& data) { data.fill(set<1>(std::optional<int>{1}), set<2>(1.5F)); });
+  write<pair_frame>([](auto& data) { return data.fill(set<1>(std::optional<int>{1}), set<2>(1.5F)); });
 #elif defined(POLYGLOT_CASE_UNKNOWN_MESSAGE_FIELD)
-  write<messages_frame, first_message>([](auto& data) { data.fill(set<2>(1), set<3>(1)); });
+  write<messages_frame, first_message>([](auto& data) { return data.fill(set<2>(1), set<3>(1)); });
 #elif defined(POLYGLOT_CASE_UNLISTED_QUOTES_OMITTED)
-  write<texts_frame>([](auto& data) { data.fill(set<1>([](auto& list) { list.template append<brackets>(std::nullopt); })); });
+  write<texts_frame>([](auto& data) { return data.fill(set<1>([](auto& list) { list.template append<brackets>(std::nullopt); })); });
 #elif defined(POLYGLOT_CASE_UNNAMED_QUOTES)
-  write<quoted_frame>([](auto& data) { data.fill(set<1>("a"), set<2>(1)); });
+  write<quoted_frame>([](auto& data) { return data.fill(set<1>("a"), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_UNLISTED_QUOTES)
-  write<quoted_frame>([](auto& data) { data.fill(set<1, brackets>("a"), set<2>(1)); });
+  write<quoted_frame>([](auto& data) { return data.fill(set<1, brackets>("a"), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_QUOTES_WITHOUT_POLICY)
-  write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>("a"), set<2, double_quote>(1)); });
+  write<quoted_frame>([](auto& data) { return data.fill(set<1, double_quote>("a"), set<2, double_quote>(1)); });
 #elif defined(POLYGLOT_CASE_INCOMPLETE_ELEMENT)
-  write<pairs_frame>([](auto& data) { data.fill(set<1>([](auto& list) { list.append(set<1>(1)); })); });
+  write<pairs_frame>([](auto& data) { return data.fill(set<1>([](auto& list) { list.append(set<1>(1)); })); });
 #elif defined(POLYGLOT_CASE_RANGE_OF_STRUCTURES)
-  write<pairs_frame>([](auto& data) { data.fill(set<1>(std::array{point{1, 2}})); });
+  write<pairs_frame>([](auto& data) { return data.fill(set<1>(std::array{point{1, 2}})); });
 #elif defined(POLYGLOT_CASE_RANGE_WITHOUT_QUOTES)
-  write<texts_frame>([](auto& data) { data.fill(set<1>(std::array{"a", "b"})); });
+  write<texts_frame>([](auto& data) { return data.fill(set<1>(std::array{"a", "b"})); });
 #elif defined(POLYGLOT_CASE_LIST_SOURCE)
-  write<pairs_frame>([](auto& data) { data.fill(set<1>(5)); });
+  write<pairs_frame>([](auto& data) { return data.fill(set<1>(5)); });
 #elif defined(POLYGLOT_CASE_FOREIGN_MESSAGE)
-  write<messages_frame, foreign_message>([](auto& data) { data.fill(set<2>(1)); });
+  write<messages_frame, foreign_message>([](auto& data) { return data.fill(set<2>(1)); });
 #elif defined(POLYGLOT_CASE_UNNAMED_MESSAGE)
-  write<messages_frame>([](auto& data) { data.fill(set<2>(1)); });
+  write<messages_frame>([](auto& data) { return data.fill(set<2>(1)); });
 #elif defined(POLYGLOT_CASE_MESSAGE_WITHOUT_CONTENTS)
-  write<pair_frame, first_message>([](auto& data) { data.fill(set<1>(1), set<2>(1.5F)); });
+  write<pair_frame, first_message>([](auto& data) { return data.fill(set<1>(1), set<2>(1.5F)); });
 #elif defined(POLYGLOT_CASE_GIVEN_KEY)
-  write<messages_frame, first_message>([](auto& data) { data.fill(set<1>(1), set<2>(1)); });
+  write<messages_frame, first_message>([](auto& data) { return data.fill(set<1>(1), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_CALLBACK_OF_OTHER_MESSAGE)
-  write<messages_frame, first_message>([](polyglot::frame_builder<messages_frame, second_message>& data) { data.fill(set<2>(1)); });
+  write<messages_frame, first_message>([](polyglot::frame_builder<messages_frame, second_message>& data) { return data.fill(set<2>(1)); });
 #elif defined(POLYGLOT_CASE_KEY_WITHOUT_QUOTES)
-  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<2, double_quote>("a")); });
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { return data.fill(set<2, double_quote>("a")); });
 #elif defined(POLYGLOT_CASE_KEY_WITH_UNLISTED_QUOTES)
-  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, brackets>(), set<2, double_quote>("a")); });
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { return data.fill(set<1, brackets>(), set<2, double_quote>("a")); });
 #elif defined(POLYGLOT_CASE_KEY_WITH_REPEATED_QUOTES)
-  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, double_quote>(), set<1, double_quote>(), set<2, double_quote>("a")); });
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { return data.fill(set<1, double_quote>(), set<1, double_quote>(), set<2, double_quote>("a")); });
 #elif defined(POLYGLOT_CASE_GIVEN_KEY_IN_QUOTES)
-  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, double_quote>(1), set<2, double_quote>("a")); });
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { return data.fill(set<1, double_quote>(1), set<2, double_quote>("a")); });
 #elif defined(POLYGLOT_CASE_FIELD_WITHOUT_VALUE)
-  write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>(), set<2>(1)); });
+  write<quoted_frame>([](auto& data) { return data.fill(set<1, double_quote>(), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_MESSAGE_FIELD_WITHOUT_VALUE)
-  write<quoted_key_frame, quoted_key_message>([](auto& data) { data.fill(set<1, double_quote>(), set<2, double_quote>()); });
+  write<quoted_key_frame, quoted_key_message>([](auto& data) { return data.fill(set<1, double_quote>(), set<2, double_quote>()); });
 #elif defined(POLYGLOT_CASE_MEMBER_WITHOUT_VALUE)
-  write<row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, quoted_text>>>([](auto& data) { data.fill(set<0>(set<1, double_quote>())); });
+  write<row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, quoted_text>>>([](auto& data) { return data.fill(set<0>(set<1, double_quote>())); });
 #elif defined(POLYGLOT_CASE_VALUE_AND_QUOTES)
-  write<quoted_frame>([](auto& data) { data.fill(set<1, double_quote>("a"), set<1, double_quote>(), set<2>(1)); });
+  write<quoted_frame>([](auto& data) { return data.fill(set<1, double_quote>("a"), set<1, double_quote>(), set<2>(1)); });
 #elif defined(POLYGLOT_CASE_LITERAL_AS_LIST)
-  write<polyglot::frame<polyglot::field<1, polyglot::list<byte, 0, 8, size::dynamic<1, u8>, split::implicit>>>>([](auto& data) { data.fill(set<1>("abc")); });
+  write<polyglot::frame<polyglot::field<1, polyglot::list<byte, 0, 8, size::dynamic<1, u8>, split::implicit>>>>([](auto& data) { return data.fill(set<1>("abc")); });
 #elif defined(POLYGLOT_CASE_EMPTY_SET)
-  write<quoted_frame>([](auto& data) { data.fill(set<1>(), set<2>(1)); });
+  write<quoted_frame>([](auto& data) { return data.fill(set<1>(), set<2>(1)); });
 #else
 #error Unknown negative writer test
 #endif

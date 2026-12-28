@@ -180,7 +180,7 @@ TEST_CASE("parser reads back a written binary frame")
     mode = random.number(1, 2);
   }, [&](auto& data)
   {
-    data.fill(set<5>(mode), set<4>(ratio), set<3>(name), set<2>(bytes), set<1>([&](auto& list)
+    return data.fill(set<5>(mode), set<4>(ratio), set<3>(name), set<2>(bytes), set<1>([&](auto& list)
     {
       for (const auto& [channel, signal] : given_records)
         list.append(set<2>(signal), set<1>(channel));
@@ -234,7 +234,7 @@ TEST_CASE("parser reads back a written line of text")
           list.append<brackets>(given_names[i]);
     };
 
-    data.fill(set<0>(set<7>(append_names), set<6>(mode), set<5, brackets>(numbers), set<4>(code), set<3>(third), set<2, brackets>(second), set<1, double_quote>(first)));
+    return data.fill(set<0>(set<7>(append_names), set<6>(mode), set<5, brackets>(numbers), set<4>(code), set<3>(third), set<2, brackets>(second), set<1, double_quote>(first)));
   }, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 10> buffer;
@@ -274,7 +274,7 @@ TEST_CASE("parser reads back written texts in an enclosed container")
     number = random.number(0, 9);
   }, [&](auto& data)
   {
-    data.fill(set<1, double_quote>(first), set<2, double_quote>(second), set<3, brackets>(set<1>(third), set<2>(number)));
+    return data.fill(set<1, double_quote>(first), set<2, double_quote>(second), set<3, brackets>(set<1>(third), set<2>(number)));
   }, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 12> buffer;
@@ -315,7 +315,7 @@ TEST_CASE("parser reads back written elements of a known width")
   }, [&](auto& data)
   {
     auto append_second = [&](auto& list) { list.append(second); };
-    data.fill(set<1>(set<1>(name), set<2>(first), set<3>(append_second), set<4>(bytes)), set<2>(numbers), set<3>(set<1>(1), set<2>(word), set<3>(2)));
+    return data.fill(set<1>(set<1>(name), set<2>(first), set<3>(append_second), set<4>(bytes)), set<2>(numbers), set<3>(set<1>(1), set<2>(word), set<3>(2)));
   }, [&](const polyglot::frame_data<frame>& data)
   {
     std::array<char, 4> buffer;
@@ -340,7 +340,7 @@ TEST_CASE("parser reads back written lists in a list")
   check_round_trip<frame>([&](generator& random)
   {
     given = random.list(0, 3, [&] { return random.list(1, 4, [&] { return random.number(-32768, 32767); }); });
-  }, [&](auto& data) { data.fill(set<1>(given)); }, [&](const polyglot::frame_data<frame>& data)
+  }, [&](auto& data) { return data.fill(set<1>(given)); }, [&](const polyglot::frame_data<frame>& data)
   {
     const auto list = data.get<1>();
     bool same = list.size() == given.size();
@@ -378,18 +378,18 @@ TEST_CASE("parser reads back written messages")
     bytes = random.bytes(0, 100);
   };
 
-  check_round_trip<frame, speed>(prepare, [&](auto& data) { data.fill(set<3>(sequence), set<4>(value)); }, [&](const polyglot::frame_data<frame, speed>& data)
+  check_round_trip<frame, speed>(prepare, [&](auto& data) { return data.fill(set<3>(sequence), set<4>(value)); }, [&](const polyglot::frame_data<frame, speed>& data)
   {
     return data.get<1>() == 1 && data.get<2>() == 7 && data.get<3>() == sequence && data.get<4>() == value;
   });
 
-  check_round_trip<frame, name>(prepare, [&](auto& data) { data.fill(set<2>(group), set<3>(sequence), set<4>(word), set<5>(9)); }, [&](const polyglot::frame_data<frame, name>& data)
+  check_round_trip<frame, name>(prepare, [&](auto& data) { return data.fill(set<2>(group), set<3>(sequence), set<4>(word), set<5>(9)); }, [&](const polyglot::frame_data<frame, name>& data)
   {
     std::array<char, 12> buffer;
     return data.get<1>() == 2 && data.get<2>() == group && data.get<3>() == sequence && equals(data.get<4>(buffer), word) && data.get<5>() == 9;
   });
 
-  check_round_trip<frame, raw>(prepare, [&](auto& data) { data.fill(set<1>(group), set<2>(group), set<3>(sequence), set<4>(bytes)); }, [&](const polyglot::frame_data<frame, raw>& data)
+  check_round_trip<frame, raw>(prepare, [&](auto& data) { return data.fill(set<1>(group), set<2>(group), set<3>(sequence), set<4>(bytes)); }, [&](const polyglot::frame_data<frame, raw>& data)
   {
     return data.get<1>() == group && data.get<2>() == group && data.get<3>() == sequence && equals(data.get<4>(), bytes);
   });
@@ -412,8 +412,8 @@ TEST_CASE("parser reads back written lines with a matched key")
     second = random.number(-32768, 32767);
   };
 
-  check_round_trip<frame, ok>(prepare, [](auto& data) { data.fill(); }, [](const polyglot::frame_data<frame, ok>& data) { return data.get<1>() == line_key::ok; });
-  check_round_trip<frame, quality>(prepare, [&](auto& data) { data.fill(set<2>(set<2>(second), set<1>(first))); }, [&](const polyglot::frame_data<frame, quality>& data)
+  check_round_trip<frame, ok>(prepare, [](auto& data) { return data.fill(); }, [](const polyglot::frame_data<frame, ok>& data) { return data.get<1>() == line_key::ok; });
+  check_round_trip<frame, quality>(prepare, [&](auto& data) { return data.fill(set<2>(set<2>(second), set<1>(first))); }, [&](const polyglot::frame_data<frame, quality>& data)
   {
     return data.get<1>() == line_key::quality && data.get<2>().get<1>() == first && data.get<2>().get<2>() == second;
   });
