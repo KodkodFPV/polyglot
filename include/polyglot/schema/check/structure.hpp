@@ -235,6 +235,7 @@ namespace polyglot::check
       static_assert(IndependentEnd || !traits::is_size_policy_to_region_end<policy_type>, "to_region_end: requires an independent end and a fixed wire suffix");
       static_assert(IndependentEnd || !traits::is_size_policy_quotable<policy_type>, "quotable: requires an independent end and a fixed wire suffix");
       static_assert(Width == unbounded || fits<Element>(Width), "Element: must be able to fill the width its container leaves");
+      static_assert(Width == unbounded || !traits::is_size_policy_to_region_end<policy_type>, "to_region_end: the schema fixes the width here, so the element must state it with size::fixed");
 
       if constexpr (traits::is_size_policy_dynamic<policy_type>)
         static_assert(content_size<Element>::size().minimum <= size_limit<policy_type::payload_size_field_size, typename policy_type::codec_type>(), "dynamic: prefix must be able to state the smallest content size");

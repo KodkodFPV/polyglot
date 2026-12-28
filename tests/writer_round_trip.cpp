@@ -290,11 +290,11 @@ TEST_CASE("parser reads back written texts in an enclosed container")
 
 TEST_CASE("parser reads back written elements of a known width")
 {
-  using number = polyglot::value<std::uint32_t, size::to_region_end, polyglot::codec::bin::integer_be<std::uint32_t>>;
-  using sole = polyglot::list<number, 1, 1, size::to_region_end, split::implicit>;
-  using slots = polyglot::tuple<size::fixed<12>, split::fixed<3>, field<1, text<size::to_region_end>>, field<2, number>, field<3, sole>, field<4, polyglot::bytes<size::to_region_end>>>;
-  using decimals = polyglot::list<decimal<size::to_region_end>, 0, 6, size::dynamic<1, u8>, split::fixed<6>>;
-  using middle = polyglot::tuple<size::fixed<6>, split::implicit, field<1, byte>, field<2, text<size::to_region_end>>, field<3, byte>>;
+  using number = polyglot::value<std::uint32_t, size::fixed<3>, polyglot::codec::bin::integer_be<std::uint32_t>>;
+  using sole = polyglot::list<number, 1, 1, size::fixed<3>, split::implicit>;
+  using slots = polyglot::tuple<size::fixed<12>, split::fixed<3>, field<1, text<size::fixed<3>>>, field<2, number>, field<3, sole>, field<4, polyglot::bytes<size::fixed<3>>>>;
+  using decimals = polyglot::list<decimal<size::fixed<6>>, 0, 6, size::dynamic<1, u8>, split::fixed<6>>;
+  using middle = polyglot::tuple<size::fixed<6>, split::implicit, field<1, byte>, field<2, text<size::fixed<4>>>, field<3, byte>>;
   using frame = polyglot::frame<field<1, slots>, field<2, decimals>, field<3, middle>>;
 
   std::string name;

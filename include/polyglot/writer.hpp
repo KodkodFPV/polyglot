@@ -14,7 +14,6 @@
 #include "error.hpp"
 
 #include "schema/check/structure.hpp"
-#include "schema/check/wire_size.hpp"
 #include "schema/fields/containers.hpp"
 #include "schema/fields/contents.hpp"
 #include "schema/fields/elements.hpp"
@@ -27,6 +26,7 @@
 
 #include "writer/container.hpp"
 #include "writer/given.hpp"
+#include "writer/list.hpp"
 #include "writer/output.hpp"
 
 
@@ -138,7 +138,7 @@ namespace polyglot
         using condition_type = decltype(detail::find_condition<Field::id>(match_policy_type{}));
 
         if constexpr (std::same_as<condition_type, match::always>)
-          detail::write_field<split::implicit, Field, check::unbounded>(output, given...);
+          detail::write_field<split::implicit, Field>(output, given...);
         else
           write_key<Field, condition_type::value>(output, given...);
       }
@@ -152,7 +152,7 @@ namespace polyglot
     template<typename MatchPolicy, typename... Fields, typename... Given>
     void write_message(detail::output& output, const content<MatchPolicy, Fields...>&, Given&... given)
     {
-      (detail::write_field<split::implicit, Fields, check::unbounded>(output, given...), ...);
+      (detail::write_field<split::implicit, Fields>(output, given...), ...);
     }
 
     // Writes a field of the header with the value that the message requires. The callback can only name its quotes.
@@ -168,10 +168,10 @@ namespace polyglot
         using given_type = std::tuple_element_t<position, std::tuple<Given...>>;
         static_assert(!given_type::holds_value, "writer: the message sets this field itself");
 
-        detail::write_position<split::implicit, element_type, check::unbounded, typename given_type::quote_type>(output, value);
+        detail::write_position<split::implicit, element_type, typename given_type::quote_type>(output, value);
       }
       else
-        detail::write_position<split::implicit, element_type, check::unbounded, void>(output, value);
+        detail::write_position<split::implicit, element_type, void>(output, value);
     }
   };
 

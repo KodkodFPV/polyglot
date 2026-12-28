@@ -117,6 +117,16 @@ using element = tuple<size::fixed<2>, split::fixed<2>, field<1, enumeration<int,
 using element = list<value<std::uint8_t, size::to_region_end, u8>, 1, 1, size::fixed<2>, split::implicit>;
 #elif defined(POLYGLOT_CASE_RESERVED_CODEC_WIDTH)
 using element = tuple<size::fixed<4>, split::implicit, field<1, byte>, field<2, value<std::uint8_t, size::to_region_end, u8>>, field<3, byte>>;
+
+// An open end where the width is known
+#elif defined(POLYGLOT_CASE_OPEN_END_IN_SLOT)
+using element = tuple<size::fixed<4>, split::fixed<4>, field<1, rest>>;
+#elif defined(POLYGLOT_CASE_OPEN_END_BETWEEN_FIXED)
+using element = tuple<size::fixed<6>, split::implicit, field<1, byte>, field<2, rest>, field<3, byte>>;
+#elif defined(POLYGLOT_CASE_OPEN_END_OF_SOLE_ELEMENT)
+using element = list<rest, 0, 1, size::fixed<4>, split::implicit>;
+
+// Delimited content that cannot fill a known size
 #elif defined(POLYGLOT_CASE_DELIMITED_TUPLE_MAXIMUM)
 using element = tuple<size::fixed<5>, split::delimited<','>, field<1, byte>, field<2, byte>>;
 #elif defined(POLYGLOT_CASE_DELIMITED_LIST_MAXIMUM)

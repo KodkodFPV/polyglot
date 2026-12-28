@@ -205,37 +205,22 @@ The writer SHALL NOT search values for separators, terminators, or markers, or c
 - **THEN** the call succeeds
 
 ### Requirement: Widths fixed by the schema
-An element in a slot of `split::fixed<N>`, and the content of a container with the size `fixed<N>`, MUST take exactly that width; otherwise `process()` returns `field_invalid_size`. A `to_region_end` `value` whose width the schema fixes in this way SHALL be written like one with the size `fixed` of that width. If its codec has an `encoded_size`, so SHALL a `value` with a prefix, a terminator, or quotes, in the width that they leave.
+An element in a slot of `split::fixed<N>`, and the content of a container with the size `fixed<N>`, MUST take exactly that width; otherwise `process()` returns `field_invalid_size`. Only an element that has the size `fixed` itself is filled with zeros.
 
 #### Scenario: Text shorter than its slot
-- **GIVEN** a four-byte slot with a `to_region_end` text
+- **GIVEN** a four-byte slot with a text of the size `fixed<4>`
 - **WHEN** `ab` is written
 - **THEN** the slot is `61 62 00 00`
 
 #### Scenario: Integer wider than its slot
-- **GIVEN** a three-byte slot with a `to_region_end` value and a 32-bit `integer_be`
+- **GIVEN** a three-byte slot with a value of the size `fixed<3>` and a 32-bit `integer_be`
 - **WHEN** 258 is written
 - **THEN** the slot is `00 01 02`
 
-#### Scenario: Integer with a prefix in a slot
-- **GIVEN** a four-byte slot, and a value with a one-byte prefix and a 32-bit `integer_be`
-- **WHEN** 258 is written
-- **THEN** the slot is `03 00 01 02`
-
-#### Scenario: Only member of a known size
-- **GIVEN** a comma-delimited tuple with the size `fixed<3>`, whose only member is a `to_region_end` value with a 32-bit `integer_be`
-- **WHEN** 258 is written
-- **THEN** the content is `00 01 02`
-
-#### Scenario: Integer beside another delimited member
-- **GIVEN** a comma-delimited tuple with the size `fixed<6>`, of two `bytes` and a `to_region_end` value with a 32-bit `integer_be`
-- **WHEN** 258 is written
-- **THEN** the call returns `field_invalid_size`, because several delimited positions share the size, and none of them has a fixed width
-
-#### Scenario: Bytes shorter than their slot
-- **GIVEN** a four-byte slot with `to_region_end` `bytes`
-- **WHEN** three bytes are written
-- **THEN** the call returns `field_invalid_size`, because the parser could not tell padding from content
+#### Scenario: Prefixed text shorter than its slot
+- **GIVEN** a four-byte slot with a text that has a one-byte prefix
+- **WHEN** `abc` and then `ab` are written
+- **THEN** the first slot is `03 61 62 63`, and the second call returns `field_invalid_size`
 
 #### Scenario: Container that is not full
 - **GIVEN** a list of two-byte records with the size `fixed<6>`

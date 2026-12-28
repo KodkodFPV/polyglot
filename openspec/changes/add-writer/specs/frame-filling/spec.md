@@ -98,7 +98,7 @@ A value SHALL only have to live until the `fill` or `append` that takes it retur
 - **THEN** compilation fails
 
 ### Requirement: Sources of a list
-A `list` SHALL accept a range, whose items become its elements, or a function that takes a `list_builder<List>&` and appends them. The function is called once. It MAY be any callable of the application, and the frame holds the elements where the list stands in the schema. For a list of at most one element whose width follows from the container around it, the builder is another specialization of `list_builder`, so the function takes `auto&`.
+A `list` SHALL accept a range, whose items become its elements, or a function that takes a `list_builder<List>&` and appends them. The function is called once. It MAY be any callable of the application, and the frame holds the elements where the list stands in the schema.
 
 #### Scenario: Range of numbers
 - **GIVEN** a comma-delimited list of decimal numbers in brackets
@@ -114,11 +114,6 @@ A `list` SHALL accept a range, whose items become its elements, or a function th
 - **GIVEN** a function of the application that takes a `list_builder<List>&`
 - **WHEN** it is given by its name
 - **THEN** the frame holds the elements that it appends
-
-#### Scenario: Sole element in a slot
-- **GIVEN** a two-byte slot with an implicit list of at most one `to_region_end` value and a 32-bit `integer_be`
-- **WHEN** a function that takes `auto&` appends 258
-- **THEN** the slot is `01 02`
 
 #### Scenario: Empty list
 - **GIVEN** the same list with `MinNum` 0

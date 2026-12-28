@@ -8,7 +8,6 @@ See `proposal.md` for the motivation and `specs/` for the behavior. The writer c
 | :-- | :-- |
 | `Element::encode`, `size::dynamic::encode` | the bytes of one value, marker, `length`, `checksum`, or prefix, or an error |
 | `checksum::calculate` | the value for the bytes in the range |
-| `check::member_width`, `check::content_width` | the width of a member, if the schema fixes it |
 | `traits::position_id`, `traits::position_length`, ... | where a field stands |
 
 Missing are the order of the fields, the bytes between them, and a way for the application to give its values.
@@ -19,7 +18,7 @@ Missing are the order of the fields, the bytes between them, and a way for the a
 
 - One pass: a value goes from the application straight into the output. Nothing is stored in between.
 - A forgotten field is an error of the compiler.
-- The same knowledge as the parser: no second list of field kinds, widths, or error rules.
+- The same knowledge as the parser: no second list of field kinds or error rules.
 
 **Non-Goals:**
 
@@ -80,19 +79,17 @@ public:
 
 Alternative that was rejected: measuring the frame first and writing it in a second pass. Each function for a list would run twice, and would have to append the same elements both times.
 
-### Widths at compile time
+### The schema states every known width
 
-The width of an element is a template parameter, calculated with the functions that the schema check uses. If it is known, a `to_region_end` value is written as the same `value` with the policy `size::fixed<Width>`:
+`to_region_end` could stand where the schema already fixes the width, for example in a slot. The parser then found nothing: the end was known. The writer had to work out this width and pass it through all its functions, to fill a short value with zeros or to give a binary codec the right number of bytes.
 
-```cpp
-result.write([&](std::span<std::uint8_t> room) { return value<T, size::fixed<Width>, Codec>::encode(converted, room); });
-```
+`check` calculates these widths already, so one more `static_assert` rejects such an element, and its author writes `size::fixed<N>` instead. The field fills itself then, and the writer needs no widths. Both schemas read the same bytes: 200,000 random inputs gave the same values and errors for a list in slots of four bytes and for one of four-byte elements. Only an `enumeration` differs: under `size::fixed`, it also accepts zeros behind the case.
 
-The field fills itself, a binary codec gets the right width, and the writer calls no codec. A prefix, a terminator, or quotes show where a value ends, so a text or a decimal keeps its own width there. A codec with an `encoded_size` always writes that many bytes and could not fit such a slot at all, so it gets the width that is left. Named quotes can leave a width that the codec cannot write, because the schema only promises that one of its quotes fits. The value then keeps its own width, and the test of the slot reports it.
+`split::fixed` stays. It also holds elements that find their own end and must fill the slot exactly.
 
-A `list_builder` finds the width of its elements in the type of the list. There is one case where it cannot: an implicit list with `MaxNum` 1 in a region of a known width gives this width to its only element. `list_builder` has a second template parameter for it, which has another value than its default only here.
+Alternative that was tried first: the width is a template parameter of every function of the writer. It took five helpers and a second parameter of `list_builder`, only for schemas that can be written in another way.
 
-Alternative that was rejected: a width at run time. `value::encode` takes the width of a binary number from its type, so the writer would have to call the codec itself.
+One case has no replacement: a binary value with a prefix, a terminator, or quotes in a place that is narrower than its type. The parser reads it, but writing returns `field_invalid_size`.
 
 ### Escapes are added in place
 
@@ -140,7 +137,8 @@ Alternatives that were rejected:
 | :-- | :-- |
 | `writer.hpp` | `writer`; `frame_builder`: the fields of the frame, the message and its key, `length`, `checksum` |
 | `writer/given.hpp` | what the application gives: `set`, the checks of its results, the argument for an ID, the conversion of a value |
-| `writer/container.hpp` | the content of a value, a tuple, and a list; `list_builder`; positions and separators |
+| `writer/container.hpp` | the content of a value and of a tuple; positions and separators |
+| `writer/list.hpp` | `list_builder` and the content of a list |
 | `writer/size_policy.hpp` | what each size policy puts around the content |
 | `writer/output.hpp` | class `output`: the bytes, the first error, the open quotes, and escapes |
 
@@ -153,7 +151,7 @@ Alternatives that were rejected:
 - **A value with a separator gives a wrong frame without an error** → documented in `README.md`. Quotes with an escape are the way out for a `text`, if their closing marker has one byte. With a longer one, a text can end like the start of the marker. Of all 3280 texts of up to seven characters from `a`, `>`, and `%`, 820 were not read back from `<<`, `>>`, and `%%`, and 729 of them cannot be written with any placement of the escapes.
 - **Quotes in quotes:** an escape protects a text only from the innermost quotes, so the closing marker of outer ones in it ends them too early → documented in `README.md`.
 - **A calculated prefix or checksum can equal a terminator or a marker** → documented in `README.md`. The schema already allows this conflict, and a test would search the written bytes. With an 8-bit sum before `stop<3>`, 1970 of 100,000 random texts of seven letters were not read back. With a `length` over the text, all of them were.
-- **A text codec that fills its field itself:** it gets the width of its field, except in quotes with an escape. There, the text is written without a width, because its escapes take a part of it, and the rest is filled with zeros.
+- **A text codec that fills its field itself:** its field gives it the right width, except in quotes with an escape. There, the text is written without a width, because its escapes take a part of it, and the rest is filled with zeros.
 - **The wrong builder in nested functions:** a function for an inner list can reach the builder of the outer one and append there. The compiler sees this only if the elements have different types → the examples use a different name for each level. The function can also call `fill` of the frame, which overwrites the outer frame. The spec forbids it → documented in `README.md`.
 - **Quotes with `auto&`:** in a function that takes `auto& list`, C++ requires `list.template append<brackets>(value)` → the examples name the type, `list_builder<numbers>&`.
 - **Error messages:** a wrong call is reported by a `static_assert` with a text that starts with `writer:`, but behind several levels of templates. The `compile_fail` tests find this text with GCC and MSVC.

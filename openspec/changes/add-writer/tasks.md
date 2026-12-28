@@ -103,6 +103,13 @@ Each group adds one part of the writer with its tests, its `compile_fail` cases,
 - [x] 15.1 Rename `writer/size.hpp` and `parser/size.hpp` to `size_policy.hpp`, because each function in them belongs to one size policy; verify that all tests pass and that nothing names the old files
 - [x] 15.2 Remove `writer/value.hpp`, which held four different things: move the conversion of a value to `given.hpp`, escapes to `output`, and the content of a value to `container.hpp`, and let `bytes` declare its `value_type`; verify that all tests pass unchanged
 
+## 16. Known widths belong to the schema
+
+- [x] 16.1 Red: add `compile_fail` cases for the three rejected scenarios of "Widths that the schema fixes"; verify that they fail
+- [x] 16.2 Green: reject `to_region_end` in `check` where the width is known, and state the widths in the schemas of the tests; verify that all other tests pass unchanged
+- [x] 16.3 Remove the width parameters from the writer, and move `list_builder` and the content of a list to `writer/list.hpp`; reduce `tests/writer_width.cpp` to the new rule; verify that all tests pass and that the measured frame does not get larger
+- [x] 16.4 State the rule in `README.md` and in `design.md`; verify that the examples compile
+
 ## Workflow follow-up
 
 - Run a fresh read-only review with the `sdd-change-review` skill.

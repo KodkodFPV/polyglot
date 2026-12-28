@@ -175,9 +175,9 @@ namespace polyglot::detail
     // ========
 
   private:
+    std::optional<err::id>    m_error;
     std::span<std::uint8_t>   m_bytes;
     std::size_t               m_position = 0;
-    std::optional<err::id>    m_error;
     const size::active_quote* m_quote = nullptr;
   };
 }

@@ -177,6 +177,8 @@ For a field directly in a frame, `to_region_end` takes its end from a `length` t
 | `split::fixed<N>`            | Each occupies a slot of `N` bytes.    |
 | `split::delimited<Bytes...>` | A separator stands between them.      |
 
+Where the schema already fixes the size of an element, the element states it itself. In a slot of `split::fixed<4>`, write `size::fixed<4>`: `to_region_end` does not compile there, nor between the fixed members of a `size::fixed` container, because there is no end to find.
+
 Every element finds its own end. Only a `to_region_end` element stops at the next separator, or at the end of a container around it. In all other elements, these bytes are content: a list that ends with `00` can hold prefixed elements that contain `00`.
 
 This frame is a length-prefixed list of up to eight three-byte records:
@@ -322,7 +324,7 @@ polyglot::writer name_writer{name_frame{}, [](auto& data) { return data.fill(set
 
 This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes, and a string literal is no range here, because it ends with a zero.
 
-The function must not call `fill`. If the list holds at most one element and gets its size from the container around it, the function takes `auto& list`, because the builder has another type then.
+The function must not call `fill`.
 
 The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
 
