@@ -5,8 +5,12 @@
 #include <optional>
 #include <tuple>
 
+#include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/contents.hpp>
 #include <polyglot/schema/frame.hpp>
+
+#include <polyglot/schema/policy/size.hpp>
+#include <polyglot/schema/policy/split.hpp>
 
 #include "position.hpp"
 #include "size_policy.hpp"
@@ -15,44 +19,63 @@
 
 namespace polyglot::traits
 {
-  // The width that the size policy itself states, or zero.
+  // Does something around the element have to end it? A closed one finds its own end.
   template<typename T>
-  inline constexpr std::size_t fixed_size = 0;
+  inline constexpr bool is_open = is_size_policy_open_ended<typename T::size_policy_type>;
+
+  template<auto Id, typename Element>
+  inline constexpr bool is_open<field<Id, Element>> = is_open<Element>;
+
+  // A fixed number of closed elements ends a container. Behind a separator, only the surroundings tell whether the last one is omitted.
+  template<typename... Fields>
+  inline constexpr bool is_open<tuple<size::implicit, split::implicit, Fields...>> = (is_open<Fields> || ...);
+
+  template<typename Element, std::size_t N>
+  inline constexpr bool is_open<list<Element, N, N, size::implicit, split::implicit>> = is_open<Element>;
+
+  template<typename MatchPolicy, typename... Fields>
+  inline constexpr bool is_open<content<MatchPolicy, Fields...>> = (is_open<Fields> || ...);
+
+  template<typename... Messages>
+  inline constexpr bool is_open<contents<Messages...>> = (is_open<Messages> || ...);
+
+  // The width that the schema alone gives an element, or nothing.
+  template<typename T>
+  inline constexpr std::optional<std::size_t> known_width = std::nullopt;
 
   template<typename T>
     requires is_size_policy_fixed<typename T::size_policy_type>
-  inline constexpr std::size_t fixed_size<T> = T::size_policy_type::size;
+  inline constexpr std::optional<std::size_t> known_width<T> = T::size_policy_type::size;
 
-  // The width of the fields in [begin, end), or nothing if one of them has no fixed size or there is no such range.
+  template<auto Id, typename Element>
+  inline constexpr std::optional<std::size_t> known_width<field<Id, Element>> = known_width<Element>;
+
+  // The width of the fields in [begin, end), or nothing if one of them has no known width or there is no such range.
   template<typename... Fields>
   consteval std::optional<std::size_t> fixed_width(std::size_t begin, std::size_t end)
   {
-    constexpr std::array<std::size_t, sizeof...(Fields)> sizes{fixed_size<Fields>...};
+    constexpr std::array<std::optional<std::size_t>, sizeof...(Fields)> widths{known_width<Fields>...};
 
-    if (begin > end || end > sizes.size())
+    if (begin > end || end > widths.size())
       return std::nullopt;
 
     std::size_t total = 0;
     for (auto i = begin; i < end; ++i)
     {
-      if (sizes[i] == 0)
+      if (!widths[i])
         return std::nullopt;
 
-      total += sizes[i];
+      total += *widths[i];
     }
 
     return total;
   }
 
-  // Does the end of a field depend on what follows it? For contents, it does if one of its messages holds such a field.
-  template<typename T>
-  inline constexpr bool is_open_ended = is_size_policy_open_ended<typename T::size_policy_type>;
+  template<typename... Fields>
+  inline constexpr std::optional<std::size_t> known_width<tuple<size::implicit, split::implicit, Fields...>> = fixed_width<Fields...>(0, sizeof...(Fields));
 
-  template<typename MatchPolicy, typename... Fields>
-  inline constexpr bool is_open_ended<content<MatchPolicy, Fields...>> = (is_open_ended<Fields> || ...);
-
-  template<typename... Messages>
-  inline constexpr bool is_open_ended<contents<Messages...>> = (is_open_ended<Messages> || ...);
+  template<typename Element, std::size_t N>
+  inline constexpr std::optional<std::size_t> known_width<list<Element, N, N, size::implicit, split::implicit>> = known_width<Element>.transform([](std::size_t width) { return N * width; });
 
   // The terminal marker that can end a region of the frame: stop, or delimiter when there is no stop.
   template<typename T>
@@ -78,7 +101,7 @@ namespace polyglot::traits
     {
       using frame_type = frame<Fields...>;
 
-      if constexpr (!is_open_ended<std::tuple_element_t<Index, std::tuple<Fields...>>>)
+      if constexpr (!is_open<std::tuple_element_t<Index, std::tuple<Fields...>>>)
         return 0;
       else if constexpr (is_covered<Index, frame_type>)
         return fixed_width<Fields...>(Index + 1, std::tuple_element_t<position_length<frame_type>, std::tuple<Fields...>>::to + 1);
@@ -88,18 +111,18 @@ namespace polyglot::traits
   }
 
   // The width that the field at Index leaves to those behind it in its region, or nothing if its end cannot be found.
-  // Only an open-ended field leaves any: the others find their own end.
+  // Only an open field leaves any: the others find their own end.
   template<std::size_t Index, typename T>
   inline constexpr std::optional<std::size_t> suffix_width = std::nullopt;
 
   template<std::size_t Index, typename... Fields>
   inline constexpr std::optional<std::size_t> suffix_width<Index, frame<Fields...>> = detail::find_suffix_width<Index, Fields...>();
 
-  // The same for a member of a container. Fixed and delimited give every position its own slot.
+  // The same for a member of a container. A separator ends every position.
   template<typename Split, std::size_t Index, typename... Fields>
   consteval std::optional<std::size_t> member_suffix_width()
   {
-    if constexpr (is_split_policy_implicit<Split> && is_open_ended<std::tuple_element_t<Index, std::tuple<Fields...>>>)
+    if constexpr (is_split_policy_implicit<Split> && is_open<std::tuple_element_t<Index, std::tuple<Fields...>>>)
       return fixed_width<Fields...>(Index + 1, sizeof...(Fields));
     else
       return 0;

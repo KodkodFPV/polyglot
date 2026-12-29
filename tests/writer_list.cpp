@@ -28,8 +28,8 @@ using byte_vector = std::vector<std::uint8_t>;
 namespace
 {
   using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
-  using number = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
-  using text = polyglot::value<std::string_view, size::to_region_end, polyglot::codec::ascii::text>;
+  using number = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using text = polyglot::value<std::string_view, size::implicit, polyglot::codec::ascii::text>;
 
   using numbers = polyglot::list<number, 0, 8, size::quoted<brackets>, split::delimited<','>>;
   using numbers_frame = polyglot::frame<polyglot::field<1, numbers>>;
@@ -109,8 +109,8 @@ TEST_CASE("writer appends tuples behind a prefix")
 TEST_CASE("writer appends lists in tuples")
 {
   using inner = polyglot::list<number, 0, 4, size::quoted<brackets>, split::delimited<'|'>>;
-  using element = polyglot::tuple<size::to_region_end, split::delimited<','>, polyglot::field<1, number>, polyglot::field<2, inner>>;
-  using frame = polyglot::frame<polyglot::field<1, polyglot::list<element, 0, 4, size::to_region_end, split::delimited<';'>>>, polyglot::stop<'\n'>>;
+  using element = polyglot::tuple<size::implicit, split::delimited<','>, polyglot::field<1, number>, polyglot::field<2, inner>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<element, 0, 4, size::implicit, split::delimited<';'>>>, polyglot::stop<'\n'>>;
 
   CHECK(write_text<frame>([](auto& data)
   {

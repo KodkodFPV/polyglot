@@ -93,7 +93,7 @@ TEST_CASE("parser maps length and checksum decode failures to field errors")
   std::size_t calls = 0;
   SECTION("length codec failure")
   {
-    using frame = polyglot::frame<polyglot::length<1, 1, 1, decimal>, polyglot::field<1, polyglot::bytes<size::to_region_end>>>;
+    using frame = polyglot::frame<polyglot::length<1, 1, 1, decimal>, polyglot::field<1, polyglot::bytes<size::implicit>>>;
     polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> invalid{'x'};
     const std::array<std::uint8_t, 2> valid{'1', 7};

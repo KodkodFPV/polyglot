@@ -104,9 +104,9 @@ TEST_CASE("parser list clears positions beyond its count")
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser list fills exact fixed slots")
+TEST_CASE("parser list divides a known content into elements")
 {
-  using items = polyglot::field<10, polyglot::list<polyglot::bytes<size::fixed<2>>, 1, 3, size::dynamic<1, u8>, split::fixed<2>>>;
+  using items = polyglot::field<10, polyglot::list<polyglot::bytes<size::fixed<2>>, 1, 3, size::dynamic<1, u8>, split::implicit>>;
   using frame = polyglot::frame<items>;
 
   std::size_t calls = 0;
@@ -126,9 +126,9 @@ TEST_CASE("parser list fills exact fixed slots")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser list repeats a to_region_end element only once")
+TEST_CASE("parser list holds at most one open element")
 {
-  using items = polyglot::field<10, polyglot::list<polyglot::bytes<size::to_region_end>, 0, 1, size::dynamic<1, u8>, split::implicit>>;
+  using items = polyglot::field<10, polyglot::list<polyglot::bytes<size::implicit>, 0, 1, size::dynamic<1, u8>, split::delimited<','>>>;
   using frame = polyglot::frame<items>;
 
   std::size_t calls = 0;

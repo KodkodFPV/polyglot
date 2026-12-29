@@ -60,6 +60,9 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/parser_delimited.cpp
     tests/parser_quoted.cpp
     tests/parser_enclosure.cpp
+    tests/parser_closed.cpp
+    tests/parser_nested.cpp
+    tests/parser_reserved.cpp
     tests/parser_ending.cpp
     tests/parser_length.cpp
     tests/parser_checksum.cpp

@@ -18,7 +18,7 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
 TEST_CASE("parser resumes an accumulated frame at every split position")
 {
-  using frame = polyglot::frame<polyglot::start<0x02>, polyglot::length<2, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::checksum<std::uint8_t, 1, 2, 2, u8, checksum8>, polyglot::stop<0x03>>;
+  using frame = polyglot::frame<polyglot::start<0x02>, polyglot::length<2, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::implicit>>, polyglot::checksum<std::uint8_t, 1, 2, 2, u8, checksum8>, polyglot::stop<0x03>>;
   const std::array<std::uint8_t, 6> input{0x02, 2, 0x41, 0x42, 0x83, 0x03};
 
   for (std::size_t split = 0; split < input.size(); ++split)
@@ -71,7 +71,7 @@ TEST_CASE("parser accepts a frame moved to another buffer between calls")
 
 TEST_CASE("parser delivers one frame per call from concatenated input")
 {
-  using frame = polyglot::frame<polyglot::start<0x02>, polyglot::length<2, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::checksum<std::uint8_t, 1, 2, 2, u8, checksum8>, polyglot::stop<0x03>>;
+  using frame = polyglot::frame<polyglot::start<0x02>, polyglot::length<2, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::implicit>>, polyglot::checksum<std::uint8_t, 1, 2, 2, u8, checksum8>, polyglot::stop<0x03>>;
   const std::array<std::uint8_t, 11> input{0x02, 2, 0x41, 0x42, 0x83, 0x03, 0x02, 1, 0x43, 0x43, 0x03};
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -112,9 +112,9 @@ TEST_CASE("parser waits for split local prefixes and multi-byte terminators")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser resolves to_region_end before fixed suffix fields and a delimiter")
+TEST_CASE("parser resolves size::implicit before fixed suffix fields and a delimiter")
 {
-  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, polyglot::stop<0x03>, polyglot::delimiter<0x0A>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::implicit>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, polyglot::stop<0x03>, polyglot::delimiter<0x0A>>;
   const std::array<std::uint8_t, 5> input{0x41, 0x42, 0x55, 0x03, 0x0A};
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -133,7 +133,7 @@ TEST_CASE("parser resolves to_region_end before fixed suffix fields and a delimi
   }
   SECTION("a missing scanned stop keeps waiting")
   {
-    // Stop supplies the end of the to_region_end field here, so its absence is not yet an error.
+    // Stop supplies the end of the size::implicit field here, so its absence is not yet an error.
     const std::array<std::uint8_t, 5> without_stop{0x41, 0x42, 0x55, 0x04, 0x0A};
     CHECK(parser.process(without_stop) == std::unexpected(polyglot::err::id::frame_not_ready));
     CHECK(calls == 0);

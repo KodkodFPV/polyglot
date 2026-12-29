@@ -84,11 +84,11 @@ namespace composition_examples
 
   using channel = polyglot::field<record_id::channel, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
   using signal = polyglot::field<record_id::signal, polyglot::value<std::int16_t, size::fixed<2>, i16>>;
-  using record = polyglot::tuple<size::fixed<3>, split::implicit, channel, signal>;
+  using record = polyglot::tuple<size::implicit, split::implicit, channel, signal>;
   using records = polyglot::field<root_id::records, polyglot::list<record, 0, 8, size::dynamic<1, u8>, split::implicit>>;
   using packet = polyglot::frame<records>;
 
-  using rest = polyglot::bytes<size::to_region_end>;
+  using rest = polyglot::bytes<size::implicit>;
   using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
   using cell = polyglot::bytes<size::quotable<double_quote>>;
   using items = polyglot::list<rest, 0, 8, size::quotable<double_quote>, split::delimited<','>>;
@@ -105,9 +105,9 @@ namespace composition_examples
   using place = polyglot::frame<polyglot::field<10, polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, name, code>>>;
   using numbers = polyglot::frame<polyglot::field<10, polyglot::list<rest, 0, 8, size::quoted<double_quote>, split::delimited<','>>>>;
 
-  using key = polyglot::field<1, polyglot::value<std::string_view, size::to_region_end, text>>;
+  using key = polyglot::field<1, polyglot::value<std::string_view, size::implicit, text>>;
   using argument = polyglot::field<2, polyglot::value<std::string_view, size::quotable<double_quote>, text>>;
-  using pair = polyglot::tuple<size::to_region_end, split::delimited<'='>, key, argument>;
+  using pair = polyglot::tuple<size::implicit, split::delimited<'='>, key, argument>;
   using pairs = polyglot::frame<polyglot::field<10, polyglot::list<pair, 0, 8, size::terminated<'\n'>, split::delimited<';'>>>>;
 
   static_assert((polyglot::check::validate_structure(std::type_identity<greeting>{}), true));
@@ -185,7 +185,7 @@ namespace storage_layout
   using polyglot::detail::storage;
 
   using number = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
-  using numbers = polyglot::list<number, 0, 4, size::to_region_end, split::implicit>;
+  using numbers = polyglot::list<number, 0, 4, size::implicit, split::implicit>;
 
   static_assert(std::is_same_v<decltype(storage<numbers>::elements), std::array<storage<number>, 4>>);
 
@@ -202,11 +202,11 @@ using split_policy = polyglot::split::implicit;
 
 using number_element = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
 using number_field = polyglot::field<1, number_element>;
-using number_list = polyglot::list<number_element, 0, 4, size::to_region_end, split_policy>;
-using bytes_list = polyglot::list<polyglot::bytes<size::fixed<1>>, 0, 3, size::to_region_end, split_policy>;
+using number_list = polyglot::list<number_element, 0, 4, size::implicit, split_policy>;
+using bytes_list = polyglot::list<polyglot::bytes<size::fixed<1>>, 0, 3, size::implicit, split_policy>;
 using enum_element = polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>;
-using enum_list = polyglot::list<enum_element, 0, 2, size::to_region_end, split_policy>;
-using record = polyglot::tuple<size::to_region_end, split_policy, number_field, polyglot::field<2, enum_element>>;
+using enum_list = polyglot::list<enum_element, 0, 2, size::implicit, split_policy>;
+using record = polyglot::tuple<size::implicit, split_policy, number_field, polyglot::field<2, enum_element>>;
 
 static_assert(!has_id<number_element>);
 static_assert(!has_id<polyglot::bytes<size::fixed<1>>>);
@@ -298,7 +298,7 @@ TEST_CASE("matched key and contents instantiate together")
 {
   using key_type = polyglot::field<1, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "OK">, polyglot::case_str<0, "">>>;
   using ok = polyglot::content<polyglot::match::equals<1, 1>>;
-  using other = polyglot::content<polyglot::match::always, polyglot::field<2, polyglot::bytes<size::to_region_end>>>;
+  using other = polyglot::content<polyglot::match::always, polyglot::field<2, polyglot::bytes<size::implicit>>>;
   using frame = polyglot::frame<key_type, polyglot::contents<ok, other>, polyglot::stop<'!'>>;
 
   int key = -1;

@@ -86,11 +86,11 @@ TEST_CASE("parser terminated enumeration excludes its terminator and preserves t
   check_exact_enum<size::terminated<'\r', '\n'>>(valid, invalid);
 }
 
-TEST_CASE("parser to_region_end enumeration uses the marker boundary and preserves trailing zeros")
+TEST_CASE("parser size::implicit enumeration uses the marker boundary and preserves trailing zeros")
 {
   const std::array<std::uint8_t, 3> valid{'A', 0, '!'};
   const std::array<std::uint8_t, 4> invalid{'A', 0, 0, '!'};
-  check_exact_enum<size::to_region_end>(valid, invalid);
+  check_exact_enum<size::implicit>(valid, invalid);
 }
 
 template<typename Policy>
@@ -116,7 +116,7 @@ TEST_CASE("parser bounded enumeration accepts empty cases inside nonempty frames
   check_empty_enum<size::fixed<2>>(padded);
   check_empty_enum<size::dynamic<1, u8>>(dynamic);
   check_empty_enum<size::terminated<';'>>(terminated);
-  check_empty_enum<size::to_region_end>(marker);
+  check_empty_enum<size::implicit>(marker);
 }
 
 template<typename... Cases>
@@ -231,7 +231,7 @@ TEST_CASE("parser matched enumeration considers only cases that fit its region")
   SECTION("the rest of the region belongs to the next field")
   {
     using status = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<2, "BCD">>>;
-    using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, status, polyglot::field<8, polyglot::bytes<size::to_region_end>>>;
+    using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, status, polyglot::field<8, polyglot::bytes<size::implicit>>>;
     std::size_t calls = 0;
     polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) {
       ++calls;
@@ -246,7 +246,7 @@ TEST_CASE("parser matched enumeration considers only cases that fit its region")
 TEST_CASE("parser matched enumeration must use its complete position")
 {
   using status = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "OK">, polyglot::case_str<2, "OK12">>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, polyglot::split::delimited<','>, status, polyglot::field<8, polyglot::bytes<size::to_region_end>>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, polyglot::split::delimited<','>, status, polyglot::field<8, polyglot::bytes<size::implicit>>>;
   using frame = polyglot::frame<polyglot::field<1, row>>;
   std::optional<int> received;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { received = data.get<1>().get<7>(); }};
@@ -259,7 +259,7 @@ TEST_CASE("parser matched enumeration must use its complete position")
 TEST_CASE("parser matched enumeration may contain the sequences around it")
 {
   using status = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<2, "A,B">, polyglot::case_str<3, "C\n">>>;
-  using row = polyglot::tuple<size::terminated<'\n'>, polyglot::split::delimited<','>, status, polyglot::field<8, polyglot::bytes<size::to_region_end>>>;
+  using row = polyglot::tuple<size::terminated<'\n'>, polyglot::split::delimited<','>, status, polyglot::field<8, polyglot::bytes<size::implicit>>>;
   using frame = polyglot::frame<polyglot::field<1, row>>;
   std::optional<int> received;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -278,7 +278,7 @@ TEST_CASE("parser matched enumeration may contain the sequences around it")
 TEST_CASE("parser matched enumeration uses its empty case when no other one can match")
 {
   using status = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "+CSQ: ">, polyglot::case_str<0, "">>>;
-  using frame = polyglot::frame<status, polyglot::field<8, polyglot::bytes<size::to_region_end>>, polyglot::stop<'\r', '\n'>>;
+  using frame = polyglot::frame<status, polyglot::field<8, polyglot::bytes<size::implicit>>, polyglot::stop<'\r', '\n'>>;
   std::optional<int> received;
   std::string text;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) {
@@ -308,8 +308,8 @@ TEST_CASE("parser matched enumeration with an empty case lets the next member op
 {
   using key = polyglot::field<7, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<0, "">>>;
   using text = polyglot::field<8, polyglot::bytes<size::quoted<size::quote<size::sequence<'"'>, size::sequence<'"'>>>>>;
-  using item = polyglot::tuple<size::to_region_end, polyglot::split::implicit, key, text>;
-  using items = polyglot::list<item, 0, 3, size::to_region_end, polyglot::split::delimited<','>>;
+  using item = polyglot::tuple<size::implicit, polyglot::split::implicit, key, text>;
+  using items = polyglot::list<item, 0, 3, size::implicit, polyglot::split::delimited<','>>;
   using frame = polyglot::frame<polyglot::field<1, items>, polyglot::field<2, polyglot::bytes<size::fixed<2>>>, polyglot::stop<'\n'>>;
   std::vector<std::pair<int, std::string>> received;
   std::string suffix;
@@ -329,14 +329,13 @@ TEST_CASE("parser matched enumeration with an empty case lets the next member op
   CHECK(received == std::vector<std::pair<int, std::string>>{{1, "q"}, {0, "\nb"}});
   CHECK(suffix == "XY");
 
-  // Without a marker, the list still ends before the reserved bytes.
-  CHECK(parser.process(ascii_bytes("XY\n")) == 3);
-  CHECK(received.empty());
+  // The list cannot be empty here, because its elements need their quotes.
+  CHECK(parser.process(ascii_bytes("XY\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
 }
 
 TEST_CASE("parser list of matched enumerations ends when an empty case makes no progress")
 {
-  using items = polyglot::list<polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<0, "">>, 0, 3, size::to_region_end, polyglot::split::implicit>;
+  using items = polyglot::list<polyglot::enumeration<int, size::matched, polyglot::case_str<1, "A">, polyglot::case_str<0, "">>, 0, 3, size::implicit, polyglot::split::implicit>;
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, items>>;
   std::size_t count = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { count = data.get<1>().size(); }};

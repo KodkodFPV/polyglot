@@ -7,19 +7,24 @@ Defines how the content of a `tuple` or `list` is divided into positions, how th
 ## Requirements
 
 ### Requirement: Order of container parsing
-The size policy SHALL decide where a container ends, and the split policy how its positions are divided. A count MUST NOT establish a byte boundary, even when `MinNum == MaxNum`.
+The size policy SHALL decide where a container ends, and the split policy how its positions are divided. Only with `size::implicit` and `split::implicit` does the number of elements decide: a tuple ends behind its last member, and a list with `MinNum == MaxNum` behind its last element. A variable count MUST NOT establish an end.
 
 #### Scenario: Prefix counts bytes
 - **GIVEN** a list of three-byte records with a one-byte size prefix
 - **WHEN** the parser receives a prefix of 6 and six bytes
 - **THEN** the list has two records
 
+#### Scenario: Fixed count
+- **GIVEN** a frame of an implicit list of exactly two 16-bit little-endian values with `size::implicit`, and a one-byte field
+- **WHEN** the parser receives `01 00 02 00 09`
+- **THEN** the list holds 1 and 2, and the field holds `09`
+
 #### Scenario: Count without a boundary
-- **WHEN** a root list of one-byte elements uses `to_region_end` and nothing supplies its end
+- **WHEN** a root list of zero to four one-byte elements uses `size::implicit`, and nothing supplies its end
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Implicit split
-`split::implicit` SHALL place children consecutively, without separators or padding, and each child reports its own wire extent. A tuple parses its members in order and MUST exhaust its content. A list parses positions until its content is exhausted.
+`split::implicit` SHALL place children consecutively, without separators or padding, and each child reports its own wire extent. An implicit tuple or list is one with this policy. A tuple, and a list that ends by its count, parses its elements without a test for an end between them. Any other list parses positions until its end.
 
 #### Scenario: Members in wire order
 - **GIVEN** a three-byte tuple of an 8-bit and a little-endian 16-bit value
@@ -36,25 +41,13 @@ The size policy SHALL decide where a container ends, and the split policy how it
 - **WHEN** the prefix states four bytes
 - **THEN** parsing returns `field_invalid_size`
 
-### Requirement: Fixed split
-`split::fixed<N>` SHALL assign exactly `N` wire bytes to each position, including a child's own prefix or terminator. A tuple with `K` members requires `K * N` content bytes, and a list requires a multiple of `N`. `N` MUST be positive.
-
-#### Scenario: Prefix inside a slot
-- **GIVEN** a tuple with two-byte slots whose second member has a one-byte prefix
-- **WHEN** the content is `41 42 01 43`
-- **THEN** the second member holds `43`
-
-#### Scenario: Incomplete slot
-- **GIVEN** a list with two-byte slots
-- **WHEN** the content has three bytes
-- **THEN** parsing returns `field_invalid_size`
-
-#### Scenario: [compile-check] Child policies that can fill a slot
-- **WHEN** an eight-byte slot holds `bytes` with `fixed<8>`, `dynamic<1, u8>`, or `terminated<0>`
-- **THEN** the schema is valid
+#### Scenario: Marker byte in a list of a fixed count
+- **GIVEN** a frame of an implicit list of exactly two one-byte elements with `size::implicit`, and `stop<0>`
+- **WHEN** the parser receives `00 01 00`
+- **THEN** the elements hold `00` and `01`
 
 ### Requirement: Delimited split
-`split::delimited<Bytes...>` SHALL separate positions with a nonempty byte sequence. Every element finds its own end first, and then a separator or the end of the container MUST follow. A `to_region_end` element, also a last member, stops at the next separator. In an element that ends by another rule, a separator is content.
+`split::delimited<Bytes...>` SHALL separate positions with a nonempty byte sequence. Every element finds its own end first, and then a separator or the end of the container MUST follow. A `size::implicit` element, also a last member, stops at the next separator. In an element that ends by another rule, a separator is content.
 
 #### Scenario: Separated members
 - **GIVEN** a comma-delimited tuple with three members and a newline terminator
@@ -154,10 +147,10 @@ A tuple SHALL have exactly its declared number of positions; missing trailing me
 - **THEN** parsing returns `container_invalid_count`
 
 ### Requirement: Ends inside a container
-A container SHALL tell its elements which sequences may end them, and each element finds its own end. A `terminated` container passes its terminator. A `to_region_end` container, or a `quotable` one without an enclosure, passes the sequences that may end the container itself. A `fixed`, `dynamic`, or enclosed container has a known end and passes nothing from outside. Under `delimited`, the separator is added. A `to_region_end` element ends at the first of these sequences.
+A container SHALL tell its elements which sequences may end them. A `terminated` container passes its terminator, and an enclosed one its closing marker. A `size::implicit` container, or a `quotable` one without an enclosure, passes those that may end the container itself. A `fixed` or `dynamic` container passes nothing from outside. Under `delimited`, the separator is added. An open element ends at the nearest of these sequences. Where two start at the same byte, an end wins over a separator.
 
 #### Scenario: Separator of an outer container inside an enclosure
-- **GIVEN** a list separated by `;` and terminated by a newline, whose elements are `to_region_end` tuples of a name and a quotable value, separated by `=`
+- **GIVEN** a list separated by `;` and terminated by a newline, whose elements are `size::implicit` tuples of a name and a quotable value, separated by `=`
 - **WHEN** the parser receives `a="x;y";b=1` and a newline
 - **THEN** the pairs are `a` with `x;y`, and `b` with `1`
 
@@ -172,7 +165,7 @@ A container SHALL tell its elements which sequences may end them, and each eleme
 - **THEN** the elements of the list are `a,b` and `c`
 
 ### Requirement: End of a container
-A container SHALL test for its own end before its separator, so of two equal sequences the outer one wins. A list tests for its end before each position. A tuple under `implicit` or `fixed` tests only after its last member, and any other byte there returns `field_invalid_size`. After an element under `delimited`, any other byte returns `field_invalid_separator`. If the region ends where a terminator is due, parsing returns `field_invalid_terminator`.
+A container SHALL test for its own end before its separator, so of two equal sequences the outer one wins. A list that does not end by its count tests for its end before each position. Behind an element under `delimited`, a byte that starts neither a separator nor an end returns `field_invalid_separator`, unless reserved fields follow. Where a terminator is due, other bytes and the end of the region return `field_invalid_terminator`.
 
 #### Scenario: Terminator inside a record
 - **GIVEN** a list of three-byte records terminated by `00`
@@ -190,34 +183,72 @@ A container SHALL test for its own end before its separator, so of two equal seq
 - **THEN** the elements hold `41` and `42 43`
 
 #### Scenario: Missing inner separator
-- **GIVEN** a list separated by `;` of `to_region_end` tuples with two members separated by `=`
+- **GIVEN** a list separated by `;` of `size::implicit` tuples with two members separated by `=`
 - **WHEN** the content is `a;b=1`
 - **THEN** the `;` ends the first tuple, and parsing returns `container_invalid_count`
 
 #### Scenario: Bytes after the last member
 - **GIVEN** an implicit tuple of two one-byte members, terminated by a newline
 - **WHEN** the parser receives `abc` and a newline
-- **THEN** parsing returns `field_invalid_size`
-
-#### Scenario: Terminator missing in a known region
-- **GIVEN** a five-byte slot that holds a comma-delimited list terminated by `;`
-- **WHEN** the slot is `ab,cd`
 - **THEN** parsing returns `field_invalid_terminator`
 
-### Requirement: End behind reserved bytes
-If fields of `r` bytes are reserved between a container and a sequence that may end it, the container SHALL end where that sequence stands `r` bytes ahead, whatever these bytes would mean as content. Only an opening marker takes precedence, where the next element starts or directly behind the separator before it. A `length` that supplies the end avoids this test.
+#### Scenario: Bytes behind a closed tuple
+- **GIVEN** a frame of an implicit tuple of two one-byte members with `size::implicit`, and `stop<'\n'>`
+- **WHEN** the parser receives `abc` and a newline
+- **THEN** parsing returns `field_invalid_stop`
 
-#### Scenario: Marker byte inside a record before a reserved field
-- **GIVEN** a `to_region_end` list of three-byte records, a one-byte field, and `stop<0>`
+#### Scenario: Terminator missing in a known region
+- **GIVEN** a tuple with the size `fixed<5>` that holds a comma-delimited list terminated by `;`
+- **WHEN** the content is `ab,cd`
+- **THEN** parsing returns `field_invalid_terminator`
+
+### Requirement: Containers before reserved fields
+If fields are reserved behind a `size::implicit` container and a sequence ends its region, a `delimited` container SHALL end behind the first element that no separator follows. An unquoted element ends at the nearest sequence and leaves the bytes that are reserved before it. A list under `split::implicit` with a variable count shows no end, so it is cut out in the same way before its elements are parsed, even if that sequence stands inside one of them.
+
+#### Scenario: Marker in an enclosure
+- **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
+- **WHEN** the parser receives `a,"x;y"1234;` or `"x;y",a1234;`
+- **THEN** the elements are `a` and `x;y`, or `x;y` and `a`, and the field holds `1234`
+
+#### Scenario: Unquoted text before the field
+- **GIVEN** the same frame
+- **WHEN** the parser receives `a,b1234;`
+- **THEN** the elements are `a` and `b`, and the field holds `1234`
+
+#### Scenario: Records before the field
+- **GIVEN** a `size::implicit` implicit list of two-byte records, a two-byte field, and `stop<'\r', '\n'>`
+- **WHEN** the parser receives `0A1B7F\r\n`
+- **THEN** the records are `0A` and `1B`, and the field holds `7F`
+
+#### Scenario: Marker byte inside a record
+- **GIVEN** a `size::implicit` implicit list of three-byte records, a one-byte field, and `stop<0>`
 - **WHEN** the parser receives `01 00 02 55 00`
 - **THEN** the list is empty, the field holds `01`, and two bytes are consumed
 
-#### Scenario: Enclosure that starts later
-- **GIVEN** a `to_region_end` comma-delimited list of quotable elements, a four-byte field, and `stop<'\n'>`
-- **WHEN** the parser receives `a,"x\ny"1234\n`
-- **THEN** the list is empty, the field holds `a,"x`, and five bytes are consumed
-
 #### Scenario: Length instead of a search
 - **GIVEN** the same frame behind a `length` over the list and the field
-- **WHEN** the parser receives `0B` and the same bytes
-- **THEN** the elements are `a` and `x\ny`, and the field holds `1234`
+- **WHEN** the parser receives `04 01 00 02 55 00`
+- **THEN** the list has the record `01 00 02`, and the field holds `55`
+
+### Requirement: Empty positions before reserved fields
+Where fields are reserved and a sequence ends the region, a position SHALL be omitted if a separator starts there, or if its element is an open `bytes`, `value`, or `enumeration` without quotes that takes no bytes. Every other element is parsed, so one that needs bytes returns its error. A `delimited` list that takes no bytes has no positions. A member of an implicit tuple is no position, so without bytes it is present and empty.
+
+#### Scenario: Omitted last element
+- **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
+- **WHEN** the parser receives `a,1234;` and then `1234;`
+- **THEN** the list has the element `a` and an omitted one, and then no elements
+
+#### Scenario: Element that requires quotes
+- **GIVEN** the same frame with quoted elements
+- **WHEN** the parser receives `"a",1234;`
+- **THEN** parsing returns `field_invalid_quote`
+
+#### Scenario: Empty member of an implicit tuple
+- **GIVEN** the same frame, whose elements are implicit tuples of a one-byte field and `bytes`, both without a prefix or terminator
+- **WHEN** the parser receives `A,B1234;`
+- **THEN** the tuples hold `A` and `B`, each with an empty span behind it
+
+#### Scenario: Element that needs no bytes
+- **GIVEN** the same frame, whose elements are an `enumeration` with the cases `A` and empty under `size::matched`
+- **WHEN** the parser receives `1234;` and then `A,1234;`
+- **THEN** the list has no elements, and then the case `A` and the empty one

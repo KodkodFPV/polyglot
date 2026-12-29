@@ -40,11 +40,11 @@ using invalid = polyglot::checksum<std::uint8_t, 1, 1, 0, u8, checksum>;
 
 // Container composition
 #elif defined(POLYGLOT_CASE_LIST_ZERO_CAPACITY)
-using invalid = polyglot::list<byte, 0, 0, size::to_region_end, split::implicit>;
+using invalid = polyglot::list<byte, 0, 0, size::implicit, split::implicit>;
 #elif defined(POLYGLOT_CASE_LIST_COUNT_ORDER)
 using invalid = polyglot::list<byte, 2, 1, size::fixed<1>, split::implicit>;
 #elif defined(POLYGLOT_CASE_TUPLE_NO_MEMBERS)
-using invalid = polyglot::tuple<size::to_region_end, split::implicit>;
+using invalid = polyglot::tuple<size::implicit, split::implicit>;
 
 // Messages and match policies
 #elif defined(POLYGLOT_CASE_CONTENT_FIELD_IDS)

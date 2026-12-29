@@ -106,7 +106,7 @@ TEST_CASE("writer returns an error of its callback")
 
 TEST_CASE("writer supports every framing marker and size policy")
 {
-  using bounded = polyglot::frame<polyglot::start<'<', '<'>, polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::stop<'>'>, polyglot::delimiter<'\r', '\n'>>;
+  using bounded = polyglot::frame<polyglot::start<'<', '<'>, polyglot::field<1, polyglot::bytes<size::implicit>>, polyglot::stop<'>'>, polyglot::delimiter<'\r', '\n'>>;
   CHECK(write_text<bounded>([](auto& data) { return data.fill(set<1>(std::array<std::uint8_t, 2>{'a', 'b'})); }) == "<<ab>\r\n");
 
   using terminated = polyglot::frame<polyglot::field<1, text<size::terminated<'\r', '\n'>>>>;
@@ -153,7 +153,7 @@ TEST_CASE("writer needs a value only until fill returns")
 
 TEST_CASE("writer needs exactly the room of its frame")
 {
-  using frame = polyglot::frame<polyglot::start<2>, polyglot::field<1, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<2, polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>>, polyglot::stop<3>>;
+  using frame = polyglot::frame<polyglot::start<2>, polyglot::field<1, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<2, polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>>, polyglot::stop<3>>;
   auto write = [](std::size_t room) { return write_bytes<frame>([](auto& data) { return data.fill(set<1>(std::array<std::uint8_t, 2>{0x41, 0x42}), set<2>(42)); }, room); };
 
   CHECK(write(7) == byte_vector{2, 2, 0x41, 0x42, '4', '2', 3});

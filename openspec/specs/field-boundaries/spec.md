@@ -15,7 +15,7 @@ Every field SHALL parse only inside the region that its parent assigns. The end 
 - **THEN** it consumes four bytes
 
 #### Scenario: Root field without a boundary
-- **WHEN** a frame's only field is `bytes<size::to_region_end>`
+- **WHEN** a frame's only field is `bytes<size::implicit>`
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Wire extent and content
@@ -61,7 +61,7 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 - **THEN** the declaration is rejected at compile time
 
 ### Requirement: Terminated size
-`size::terminated<Bytes...>` SHALL end a `bytes`, `value`, or `enumeration` at the first complete occurrence of its sequence. A `tuple` or `list` ends where the sequence stands at a place where the container tests for its end, so an occurrence inside an element that ends by another rule is content. The terminator is consumed and MUST NOT be empty.
+`size::terminated<Bytes...>` SHALL end a `bytes`, `value`, or `enumeration` at the first complete occurrence of its sequence. In a `tuple` or `list`, the sequence ends only open elements and the container itself, so an occurrence inside a closed element is content. The terminator is consumed and MUST NOT be empty.
 
 #### Scenario: First occurrence
 - **GIVEN** `bytes<size::terminated<','>>` followed by a `delimiter<','>`
@@ -69,7 +69,7 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 - **THEN** the field holds `A`, the second comma is the delimiter, and the frame occupies three bytes
 
 #### Scenario: Occurrence inside an element
-- **GIVEN** a tuple of a two-byte member and a `to_region_end` member, terminated by a newline
+- **GIVEN** a tuple of a two-byte member and a `size::implicit` member, terminated by a newline
 - **WHEN** the parser receives `a\nbc\n`
 - **THEN** the members hold `a\n` and `bc`
 
@@ -77,19 +77,24 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 - **WHEN** a schema uses `size::terminated<>`
 - **THEN** the declaration is rejected
 
-### Requirement: Content up to the region end
-`size::to_region_end` SHALL consume everything up to the end assigned by the parent, without a prefix or terminator of its own. The schema MUST establish that end independently of the field.
+### Requirement: Implicit size
+`size::implicit` SHALL mean that no bytes on the wire state the size. A closed container ends behind its last element. An open element takes everything up to the nearest sequence that may end it, or up to a known end if that comes first. The schema MUST establish such an end independently of the element.
 
 #### Scenario: End from a marker
-- **GIVEN** `bytes<size::to_region_end>` followed by `stop<'!'>`
+- **GIVEN** `bytes<size::implicit>` followed by `stop<'!'>`
 - **WHEN** the parser reaches `00 81 21`
 - **THEN** the field holds `00 81`
+
+#### Scenario: Tuple behind its last member
+- **GIVEN** a frame of an implicit tuple with `size::implicit`, which holds a one-byte and a two-byte member, and a one-byte field
+- **WHEN** the parser receives `41 42 43 44`
+- **THEN** the members hold `41` and `42 43`, and the field holds `44`
 
 ### Requirement: Empty content
 Every size policy except `size::fixed` SHALL permit empty content. `bytes` then holds an empty span, and a `value` codec MUST accept the empty representation. A valid frame still occupies at least one wire byte.
 
 #### Scenario: Empty bytes
-- **GIVEN** `bytes` fields with a dynamic, a terminated, and a `to_region_end` size, followed by `stop<'!'>`
+- **GIVEN** `bytes` fields with a dynamic, a terminated, and a `size::implicit` size, followed by `stop<'!'>`
 - **WHEN** the parser receives `00 2C 21`
 - **THEN** all three fields hold an empty span
 
@@ -98,27 +103,19 @@ Every size policy except `size::fixed` SHALL permit empty content. `bytes` then 
 - **WHEN** the prefix is zero
 - **THEN** parsing returns `codec_invalid_size`
 
-### Requirement: Complete use of a slot
-A child that receives an exact slot SHALL consume all of it. Unused bytes MUST be reported as `field_invalid_size`. The framing layer never ignores them or invents padding; only padding defined by a codec or an `enumeration` case is accepted.
-
-#### Scenario: Unused slot byte
-- **GIVEN** two-byte slots, the second of which holds a field with a one-byte prefix
-- **WHEN** that prefix is zero and one more byte fills the slot
-- **THEN** parsing returns `field_invalid_size`
-
-### Requirement: to_region_end in slots
-Any number of siblings SHALL be allowed to use `to_region_end` under `split::delimited`, because the next separator ends each of them. The interior of an enclosed element has an end of its own as well.
+### Requirement: Implicit size under delimited
+Under `split::delimited`, any number of siblings SHALL be allowed to be open, because the next separator ends each of them.
 
 #### Scenario: Several open-ended members
-- **GIVEN** a comma-delimited tuple with three `to_region_end` members and a newline terminator
+- **GIVEN** a comma-delimited tuple with three `size::implicit` members and a newline terminator
 - **WHEN** the parser receives `12,34,56\n`
 - **THEN** the members hold `12`, `34`, and `56`
 
-### Requirement: to_region_end in implicit tuples
-Under `split::implicit`, a `to_region_end` member SHALL be followed only by members with statically known wire widths. The parent reserves that suffix first. Only `size::fixed` gives a known width. The same holds for a `quotable` member.
+### Requirement: Fields behind an open member
+Under `split::implicit`, an open member SHALL be followed only by members of a known wire width, and the parent reserves these bytes. The width is known for the size `fixed`, for framing fields, and for a closed container with `size::implicit` whose elements all have a known width. The same holds for the fields of a message and of a frame.
 
 #### Scenario: Reserved suffix
-- **GIVEN** a prefixed tuple with a `to_region_end` member followed by a one-byte member
+- **GIVEN** a prefixed tuple with a `size::implicit` member followed by a one-byte member
 - **WHEN** the content is `41 42 55`
 - **THEN** the first member holds `41 42` and the second holds `55`
 
@@ -128,40 +125,28 @@ Under `split::implicit`, a `to_region_end` member SHALL be followed only by memb
 - **THEN** parsing returns `field_invalid_size`
 
 #### Scenario: Suffix of unknown width
-- **WHEN** the member after `to_region_end` has a dynamic size
+- **WHEN** the member after `size::implicit` has a dynamic size
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Suffix under an enclosure
-- **WHEN** the member after `to_region_end` has a `quoted` size
+- **WHEN** the member after `size::implicit` has a `quoted` size
 - **THEN** the schema is rejected at compile time
 
-### Requirement: to_region_end in implicit lists
-Under `split::implicit`, a list of `to_region_end` elements SHALL have `MaxNum == 1`, since nothing separates its repetitions. Nonempty content becomes one position, and empty content has none.
-
-#### Scenario: One position
-- **GIVEN** such a list with a one-byte size prefix
-- **WHEN** the parser receives `02 41 42`
-- **THEN** the list has one element that holds `41 42`
-
-#### Scenario: No positions
-- **GIVEN** the same list
-- **WHEN** the prefix is zero
-- **THEN** the list is empty
-
-#### Scenario: Larger capacity
-- **WHEN** such a list declares `MaxNum` as 2
-- **THEN** the schema is rejected at compile time
+#### Scenario: Suffix of a tuple
+- **GIVEN** a prefixed tuple with an open member followed by a `size::implicit` tuple of two one-byte members
+- **WHEN** the content is `41 42 55 56`
+- **THEN** the first member holds `41 42`, and the inner members hold `55` and `56`
 
 ### Requirement: Root end from length
-A top-level `to_region_end` field SHALL take its end from a preceding `length` whose range contains it, when the fields after it through `To` have known wire widths. That suffix is reserved. A `length` placed after the field can validate its range but MUST NOT supply its end.
+A top-level `size::implicit` field SHALL take its end from a preceding `length` whose range contains it, when the fields after it through `To` have known wire widths. That suffix is reserved. A `length` placed after the field can validate its range but MUST NOT supply its end.
 
 #### Scenario: Suffix inside the range
-- **GIVEN** a `length` over a `to_region_end` field and a one-byte field
+- **GIVEN** a `length` over a `size::implicit` field and a one-byte field
 - **WHEN** the parser receives `03 41 42 55`
 - **THEN** the first field holds `41 42` and the second holds `55`
 
 #### Scenario: Later Length
-- **WHEN** the only other field is a `length` placed after the `to_region_end` field
+- **WHEN** the only other field is a `length` placed after the `size::implicit` field
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Range that excludes the field
@@ -169,10 +154,10 @@ A top-level `to_region_end` field SHALL take its end from a preceding `length` w
 - **THEN** the schema is rejected at compile time
 
 ### Requirement: Root end from a marker
-Without a usable `length`, a top-level `to_region_end` field SHALL take its end from the terminal `stop`, or from the terminal `delimiter` if there is no `stop`, when the fields before that marker have known wire widths. That suffix is reserved.
+Without a usable `length`, a top-level `size::implicit` field SHALL take its end from the terminal `stop`, or from the terminal `delimiter` if there is no `stop`, when the fields before that marker have known wire widths. That suffix is reserved.
 
 #### Scenario: Suffix before the marker
-- **GIVEN** a `to_region_end` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
+- **GIVEN** a `size::implicit` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
 - **WHEN** the parser receives `41 42 55 03 0A`
 - **THEN** the first field holds `41 42` and the second holds `55`
 
@@ -182,18 +167,18 @@ Without a usable `length`, a top-level `to_region_end` field SHALL take its end 
 - **THEN** parsing returns `field_invalid_length`
 
 #### Scenario: Two fields that need one marker
-- **WHEN** two `to_region_end` fields precede a `stop` and no `length` covers either
+- **WHEN** two `size::implicit` fields precede a `stop` and no `length` covers either
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: [compile-check] Length and marker together
-- **WHEN** a `length` covers only the first of two `to_region_end` fields before a `stop`
+- **WHEN** a `length` covers only the first of two `size::implicit` fields before a `stop`
 - **THEN** the schema is valid: the first field uses the length and the second uses the marker
 
 ### Requirement: Marker search
 A marker that supplies an end SHALL end a `bytes`, `value`, or `enumeration` at its first complete occurrence, without backtracking to a later one. In a container it is one of the sequences that may end its elements. When a `length` supplies the end, the marker MUST be checked at its resulting position instead of being searched for.
 
 #### Scenario: Marker byte inside the payload
-- **GIVEN** a `to_region_end` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
+- **GIVEN** a `size::implicit` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
 - **WHEN** the parser receives `41 03 42 55 03 0A`
 - **THEN** the first `03` ends the region, and parsing returns `field_invalid_delimiter`
 
@@ -203,20 +188,30 @@ A marker that supplies an end SHALL end a `bytes`, `value`, or `enumeration` at 
 - **THEN** the list occupies four bytes, and the last byte is the stop
 
 #### Scenario: Marker byte inside a record
-- **GIVEN** a `to_region_end` list of three-byte records and `stop<0>`
+- **GIVEN** a `size::implicit` list of three-byte records and `stop<0>`
 - **WHEN** the parser receives `01 00 02 00`
 - **THEN** the list has one record, and the last byte is the stop
 
 ### Requirement: Sequences in payload data
-Apart from `enumeration` cases, payload bytes SHALL NOT be checked at compile time against terminators, separators, or markers. The schema author must choose sequences that occur only where intended, including matches across the join of a value and its terminator.
+Apart from `enumeration` cases, payload bytes SHALL NOT be checked at compile time against terminators, separators, or markers. The schema author must choose sequences that occur only where intended, including matches across the join of a value and its terminator, and inside the fields that are reserved before a marker.
 
 #### Scenario: Match across a join
 - **GIVEN** `bytes` terminated by `aba`
 - **WHEN** the value `ab` is followed by its terminator, giving `ababa`
 - **THEN** the field is empty, because the first terminator starts at offset zero
 
+#### Scenario: Marker in a reserved field
+- **GIVEN** a frame of `bytes<size::implicit>`, a four-byte field, and `stop<';'>`
+- **WHEN** the parser receives `ab12;4;`
+- **THEN** the first field is empty, the second holds `ab12`, and five bytes are consumed, because the first `;` is the marker
+
+#### Scenario: Separator at the start of a reserved field
+- **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
+- **WHEN** the parser receives `"a",123;`
+- **THEN** parsing returns `field_invalid_size`, because the comma announces another element
+
 ### Requirement: Separator conflicts
-The separator of a container with more than one position SHALL NOT start with a sequence that may end the container, because that end would always win. If fields of `r` bytes are reserved between the container and that sequence, it MUST NOT occur at any offset from 0 through `r` of the separator. A container whose end is known, or that may be enclosed, is free of this rule.
+The separator of a container with more than one position SHALL NOT start with a sequence that may end the container, because that end would always win. A container whose end is known, and a `quotable` one, is free of this rule.
 
 #### Scenario: Separator equal to the terminator
 - **WHEN** a tuple terminated by `\n` separates two members with `\n`
@@ -228,11 +223,16 @@ The separator of a container with more than one position SHALL NOT start with a 
 - **THEN** the members hold `a` and `b`
 
 #### Scenario: Reserved field before the marker
-- **WHEN** a `to_region_end` list separated by `\r\n` precedes a one-byte field and `stop<'\n'>`
+- **GIVEN** a `size::implicit` list separated by `\r\n`, a one-byte field, and `stop<'\n'>`
+- **WHEN** the parser receives `a\r\nbx\n`
+- **THEN** the elements are `a` and `b`, and the field holds `x`
+
+#### Scenario: Separator equal to the closing marker
+- **WHEN** a list with more than one position is quoted with `|` and separated by `|`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Same separator at two levels
-- **WHEN** a comma-delimited tuple holds a comma-delimited list with the size `to_region_end`
+- **WHEN** a comma-delimited tuple holds a comma-delimited list with the size `size::implicit`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Same separator in an enclosure
@@ -249,29 +249,6 @@ The separator of a container with more than one position SHALL NOT start with a 
 - **WHEN** a list with `MaxNum` 1 has the same separator and terminator
 - **THEN** the schema is valid, because the separator never occurs
 
-### Requirement: Known widths
-An element SHALL be able to fill the width that its parents fix: a slot, a fixed-size container, or what fixed siblings leave of it. Nested content, codec widths, and enum cases count. A `quoted` element fits if its interior fits the width without the markers of one of its quotes. A `quotable` one may also fit the whole width.
-
-#### Scenario: Child narrower than its slot
-- **WHEN** an eight-byte slot holds `bytes<size::fixed<3>>`
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: Members that cannot fill the container
-- **WHEN** a three-byte implicit tuple has two one-byte members
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: Codec that does not accept the slot width
-- **WHEN** a two-byte slot holds a `to_region_end` value whose codec accepts one byte
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: No enum case of the slot width
-- **WHEN** a two-byte slot holds a `to_region_end` enum with cases of one and three bytes
-- **THEN** the schema is rejected at compile time
-
-#### Scenario: Quoted child that fits neither form
-- **WHEN** a five-byte slot holds a quotable value whose codec accepts one byte, and both markers have one byte
-- **THEN** the schema is rejected at compile time
-
 ### Requirement: Known widths and omission
 Known-width checks SHALL take omitted positions into account. They compare the smallest and the largest possible content, so a width between them that no combination of elements produces is not detected.
 
@@ -286,6 +263,10 @@ Known-width checks SHALL take omitted positions into account. They compare the s
 #### Scenario: [compile-check] Unreachable width inside the range
 - **WHEN** a three-byte comma-delimited tuple has two `bytes<size::fixed<4>>` members
 - **THEN** the schema is accepted, although only one, five, and nine bytes can occur
+
+#### Scenario: [compile-check] Width between the limits
+- **WHEN** a three-byte implicit list has one or two elements of two bytes
+- **THEN** the schema is valid, although every frame returns `field_invalid_size`
 
 ### Requirement: Sizes that a prefix can state
 A `dynamic` prefix and a `length` SHALL be able to state the smallest size of their content or range.
@@ -311,12 +292,12 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 - **THEN** the message holds `03 41`, because the stop is checked after it and not searched for
 
 #### Scenario: Message that ends at the marker
-- **GIVEN** the same frame with a message that is `bytes<size::to_region_end>`
+- **GIVEN** the same frame with a message that is `bytes<size::implicit>`
 - **WHEN** the parser receives the message `41 42` followed by `03`
 - **THEN** the message holds `41 42`
 
 #### Scenario: Suffix inside a message
-- **GIVEN** a `length` over `contents`, and a message with a `to_region_end` field followed by a one-byte field
+- **GIVEN** a `length` over `contents`, and a message with a `size::implicit` field followed by a one-byte field
 - **WHEN** the length is 3 and the message bytes are `41 42 55`
 - **THEN** the first field holds `41 42` and the second holds `55`
 
@@ -326,7 +307,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 - **THEN** parsing returns `field_invalid_length`
 
 #### Scenario: Message without a boundary
-- **WHEN** a message holds a `to_region_end` field, and the frame has neither a preceding `length` over `contents` nor a terminal marker
+- **WHEN** a message holds a `size::implicit` field, and the frame has neither a preceding `length` over `contents` nor a terminal marker
 - **THEN** the schema is rejected at compile time, even if its other messages are valid
 
 #### Scenario: Message too large for the length
@@ -334,19 +315,19 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Terminator in a message contains a scanned marker
-- **GIVEN** a message before `stop<0xAA, 0x00>` that is a `to_region_end` tuple with one element terminated by `BB AA 00`, and no `length` covers it
+- **GIVEN** a message before `stop<0xAA, 0x00>` that is a `size::implicit` tuple with one element terminated by `BB AA 00`, and no `length` covers it
 - **WHEN** the parser receives the message `41 BB AA 00` followed by `AA 00`
 - **THEN** the element holds `41`
 
 ### Requirement: Header fields before contents
-`contents` SHALL NOT count as a field of known wire width, even if all its messages have the same width. A `to_region_end` field before `contents` therefore needs a `length` whose range ends before `contents`.
+`contents` SHALL NOT count as a field of known wire width, even if all its messages have the same width. A `size::implicit` field before `contents` therefore needs a `length` whose range ends before `contents`.
 
 #### Scenario: Open-ended header field
-- **WHEN** a `to_region_end` field precedes `contents` and only a `stop` could supply its end
+- **WHEN** a `size::implicit` field precedes `contents` and only a `stop` could supply its end
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Header field with its own length
-- **GIVEN** a `length` over a `to_region_end` field, a one-byte command, and `contents`, where command 1 selects a one-byte field
+- **GIVEN** a `length` over a `size::implicit` field, a one-byte command, and `contents`, where command 1 selects a one-byte field
 - **WHEN** the parser receives `02 41 42 01 09`
 - **THEN** the header field holds `41 42`, and the message value is 9
 
@@ -354,7 +335,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 `size::matched` SHALL end a field after the `enumeration` case that matches, without a prefix or terminator of its own. Only `enumeration` accepts it. Its width MUST NOT count as known, even if all cases have the same length.
 
 #### Scenario: Matched field inside a length
-- **GIVEN** a `length` over an `enumeration` with the cases `A` and `BCD` under `size::matched` and a `to_region_end` field
+- **GIVEN** a `length` over an `enumeration` with the cases `A` and `BCD` under `size::matched` and a `size::implicit` field
 - **WHEN** the parser receives `05 42 43 44 31 32`
 - **THEN** the `enumeration` holds the case `BCD`, and the second field holds `31 32`
 
@@ -364,28 +345,70 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 - **THEN** parsing returns `field_invalid_separator`
 
 #### Scenario: Matched field after an open-ended one
-- **WHEN** a `to_region_end` field precedes an `enumeration` with the cases `A` and `B` under `size::matched` and a `stop`
+- **WHEN** a `size::implicit` field precedes an `enumeration` with the cases `A` and `B` under `size::matched` and a `stop`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: [compile-check] Other elements
 - **WHEN** `bytes`, a `value`, a `tuple`, or a `list` uses `size::matched`
 - **THEN** the declaration is rejected
 
-### Requirement: Widths that the schema fixes
-An element MUST NOT have the size `to_region_end` where the schema fixes its width: in a slot of `split::fixed<N>`, as the rest that fixed siblings leave of a known content, or as the sole element of a known content under `split::implicit`. It SHALL state this width with `size::fixed` instead. The end of a `to_region_end` element is therefore always found while parsing.
+### Requirement: Open and closed elements
+An element SHALL be either closed, so that it finds its own end, or open. A `quotable` element is open, and so is a `bytes`, `value`, or `enumeration` with `size::implicit`. A container with `size::implicit` is closed only under `split::implicit`, with a fixed number of closed elements. Every other element is closed. No sequence around a closed element ends it, except where "Containers before reserved fields" in `container-splitting` cuts out a list.
 
-#### Scenario: Open-ended element in a slot
-- **WHEN** a slot of `split::fixed<4>` holds an element with the size `to_region_end`
+#### Scenario: Records of different lengths
+- **GIVEN** a list with a one-byte size prefix, whose elements are implicit tuples with `size::implicit` of a one-byte type and `bytes` with a one-byte prefix
+- **WHEN** the parser receives `07 01 02 61 62 02 01 63`
+- **THEN** the records are type 1 with `61 62` and type 2 with `63`
+
+#### Scenario: Field behind a closed container
+- **GIVEN** a frame of such a record and a prefixed field
+- **WHEN** the parser receives `01 01 61 02 62 63`
+- **THEN** the record holds type 1 with `61`, and the field holds `62 63`
+
+#### Scenario: Container with an open member
+- **WHEN** a frame has only an implicit tuple with `size::implicit`, whose last member is `bytes<size::implicit>`
 - **THEN** the schema is rejected at compile time
 
-#### Scenario: Open-ended rest of a known content
-- **WHEN** an implicit tuple with the size `fixed<6>` holds a `to_region_end` member between two one-byte members
+#### Scenario: Delimited container without an end
+- **WHEN** a frame has only a comma-delimited tuple with `size::implicit` and two quoted members
+- **THEN** the schema is rejected at compile time, because its last position may be omitted
+
+### Requirement: Complete use of known content
+The elements of a container with the size `fixed` or `dynamic` SHALL use all of its content. Unused bytes MUST be reported as `field_invalid_size`. The framing layer never ignores them or invents padding; only padding defined by a codec or an `enumeration` case is accepted.
+
+#### Scenario: Unused byte
+- **GIVEN** a tuple with the size `fixed<2>`, whose only member has a one-byte prefix
+- **WHEN** that prefix is zero and one more byte follows
+- **THEN** parsing returns `field_invalid_size`
+
+### Requirement: Elements of a list without separators
+Under `split::implicit`, the elements of a list SHALL be closed, whatever its `MaxNum`, because nothing shows where an open one ends.
+
+#### Scenario: Open element
+- **WHEN** an implicit list with `MaxNum` 1 or 2 holds a `size::implicit` element
 - **THEN** the schema is rejected at compile time
 
-#### Scenario: Open-ended sole element of a known content
-- **WHEN** an implicit list with `MaxNum` 1 and the size `fixed<4>` holds a `to_region_end` element
+#### Scenario: At most one open element
+- **GIVEN** a comma-delimited list with `MaxNum` 1, a one-byte size prefix, and a `size::implicit` element
+- **WHEN** the parser receives `02 41 42`, and then a prefix of zero
+- **THEN** the list has one element that holds `41 42`, and then none
+
+### Requirement: Content of a fixed size
+A container with `size::fixed<N>` SHALL be able to hold `N` bytes: `N` MUST NOT be less than its smallest or more than its largest possible content. Under `split::implicit`, all its elements MUST be closed.
+
+#### Scenario: Members that cannot fill the container
+- **WHEN** a three-byte implicit tuple has two one-byte members
 - **THEN** the schema is rejected at compile time
 
-#### Scenario: [compile-check] Width stated by the element
-- **WHEN** the same three elements have the sizes `fixed<4>`
-- **THEN** the schemas are valid
+#### Scenario: Member wider than the container
+- **WHEN** a two-byte tuple holds a `size::implicit` tuple with a four-byte member
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Open member of a known content
+- **WHEN** an implicit tuple with the size `fixed<6>` holds a `size::implicit` or `quotable` member between two one-byte members
+- **THEN** the schema is rejected at compile time
+
+#### Scenario: Open members with separators
+- **GIVEN** a frame of a tuple with the size `fixed<8>`, which holds three `size::implicit` decimal numbers separated by `:`, of a `size::implicit` text, and of `stop<'\n'>`
+- **WHEN** the parser receives `12:34:56 ok` and a newline
+- **THEN** the numbers are 12, 34, and 56, and the text is ` ok`

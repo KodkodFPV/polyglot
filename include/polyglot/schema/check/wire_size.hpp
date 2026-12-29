@@ -16,7 +16,6 @@
 #include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
-#include <polyglot/schema/traits/suffix_width.hpp>
 
 
 namespace polyglot::check
@@ -97,110 +96,59 @@ namespace polyglot::check
     return {};
   }
 
-  // The content an element allows between its own prefix or terminator: size() is the range of widths,
-  // and accepts() tells whether one particular width is possible.
+  // The sizes that the content of an element can have, without its prefix, terminator, or markers. Bytes can have any.
   template<typename Element>
-  struct content_size;
+  inline constexpr wire_size content_size{};
 
   template<auto Id, typename Element>
-  struct content_size<field<Id, Element>> : content_size<Element> {};
-
-  template<typename Policy>
-  struct content_size<bytes<Policy>>
-  {
-    static consteval wire_size size() { return {}; }
-    static consteval bool accepts(std::size_t) { return true; }
-  };
+  inline constexpr wire_size content_size<field<Id, Element>> = content_size<Element>;
 
   template<typename T, typename Policy, typename Codec>
-  struct content_size<value<T, Policy, Codec>>
+  inline constexpr wire_size content_size<value<T, Policy, Codec>> = []() consteval
   {
-    static consteval wire_size size()
-    {
-      // A codec only answers for one width at a time. Ending the search early understates the minimum, which is safe.
-      std::size_t minimum = 0;
-      while (minimum < 128 && !accepts(minimum))
-        ++minimum;
+    wire_size result;
 
-      return {minimum, unbounded};
-    }
+    // A codec only answers for one width at a time. Ending the search early understates the minimum, which is safe.
+    if constexpr (requires { typename std::bool_constant<Codec::accepts_size(std::size_t{1})>; })
+      while (result.minimum < 128 && !Codec::accepts_size(result.minimum))
+        ++result.minimum;
 
-    static consteval bool accepts(std::size_t width)
-    {
-      if constexpr (requires { typename std::bool_constant<Codec::accepts_size(std::size_t{1})>; })
-        return Codec::accepts_size(width);
-      else
-        return true;
-    }
-  };
+    return result;
+  }();
 
   template<typename T, typename Policy, typename... Cases>
-  struct content_size<enumeration<T, Policy, Cases...>>
-  {
-    static consteval wire_size size() { return {std::min({Cases::sequence.size()...}), std::max({Cases::sequence.size()...})}; }
-    static consteval bool accepts(std::size_t width) { return ((Cases::sequence.size() == width) || ...); }
-  };
+  inline constexpr wire_size content_size<enumeration<T, Policy, Cases...>>{std::min({Cases::sequence.size()...}), std::max({Cases::sequence.size()...})};
 
   template<typename Policy, typename Split, typename... Fields>
-  struct content_size<tuple<Policy, Split, Fields...>>
+  inline constexpr wire_size content_size<tuple<Policy, Split, Fields...>> = []() consteval
   {
-    static consteval wire_size size()
+    constexpr auto count = sizeof...(Fields);
+
+    wire_size total{0, 0};
+    ((total = detail::join(total, measure_element<Fields>())), ...);
+
+    if constexpr (traits::is_split_policy_delimited<Split>)
     {
-      constexpr auto count = sizeof...(Fields);
+      constexpr auto separators = detail::multiply(count - 1, Split::sequence.size());
 
-      if constexpr (traits::is_split_policy_fixed<Split>)
-        return {detail::multiply(count, Split::size), detail::multiply(count, Split::size)};
-      else
-      {
-        wire_size total{0, 0};
-        ((total.minimum = detail::add(total.minimum, measure_element<Fields>().minimum), total.maximum = detail::add(total.maximum, measure_element<Fields>().maximum)), ...);
-
-        if constexpr (traits::is_split_policy_delimited<Split>)
-        {
-          constexpr auto separators = detail::multiply(count - 1, Split::sequence.size());
-
-          // Any position can be omitted except a single one, because empty content has no positions.
-          total.minimum = count == 1 ? std::max<std::size_t>(1, total.minimum) : separators;
-          total.maximum = detail::add(total.maximum, separators);
-        }
-
-        return total;
-      }
+      // Any position can be omitted except a single one, because empty content has no positions.
+      total.minimum = count == 1 ? std::max<std::size_t>(1, total.minimum) : separators;
+      total.maximum = detail::add(total.maximum, separators);
     }
 
-    static consteval bool accepts(std::size_t width) { return size().minimum <= width && width <= size().maximum; }
-  };
+    return total;
+  }();
 
   template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split>
-  struct content_size<list<Element, Min, Max, Policy, Split>>
+  inline constexpr wire_size content_size<list<Element, Min, Max, Policy, Split>> = []() consteval -> wire_size
   {
-    static consteval wire_size size()
-    {
-      if constexpr (traits::is_split_policy_fixed<Split>)
-        return {detail::multiply(Min, Split::size), detail::multiply(Max, Split::size)};
-      else
-      {
-        constexpr auto child = measure_element<Element>();
+    constexpr auto child = measure_element<Element>();
 
-        if constexpr (traits::is_split_policy_delimited<Split>)
-          return {Min == 0 ? 0 : std::max<std::size_t>(1, detail::multiply(Min - 1, Split::sequence.size())), detail::add(detail::multiply(Max, child.maximum), detail::multiply(Max - 1, Split::sequence.size()))};
-        else
-          return {detail::multiply(Min, child.minimum), detail::multiply(Max, child.maximum)};
-      }
-    }
-
-    static consteval bool accepts(std::size_t width)
-    {
-      // Slots and elements of a known width leave no partial position.
-      std::size_t position = 1;
-      if constexpr (traits::is_split_policy_fixed<Split>)
-        position = Split::size;
-      else if constexpr (traits::is_split_policy_implicit<Split> && traits::fixed_size<Element> > 0)
-        position = traits::fixed_size<Element>;
-
-      return size().minimum <= width && width <= size().maximum && width % position == 0;
-    }
-  };
+    if constexpr (traits::is_split_policy_delimited<Split>)
+      return {Min == 0 ? 0 : std::max<std::size_t>(1, detail::multiply(Min - 1, Split::sequence.size())), detail::add(detail::multiply(Max, child.maximum), detail::multiply(Max - 1, Split::sequence.size()))};
+    else
+      return {detail::multiply(Min, child.minimum), detail::multiply(Max, child.maximum)};
+  }();
 
   // Every wire size of one element as far as the schema alone establishes them.
   template<typename Element>
@@ -212,7 +160,7 @@ namespace polyglot::check
       return {policy_type::size, policy_type::size};
     else
     {
-      constexpr auto content = content_size<Element>::size();
+      constexpr auto content = content_size<Element>;
       constexpr auto overhead = overhead_size<policy_type>();
 
       std::size_t limit = content.maximum;
@@ -237,62 +185,5 @@ namespace polyglot::check
       total = detail::join(total, sizes[i]);
 
     return total;
-  }
-
-  // Can the element fill a region of exactly this width?
-  template<typename Element>
-  consteval bool fits(std::size_t width)
-  {
-    using policy_type = typename Element::size_policy_type;
-
-    if constexpr (traits::is_size_policy_fixed<policy_type>)
-      return width == policy_type::size;
-    else if constexpr (traits::is_size_policy_dynamic<policy_type>)
-    {
-      constexpr auto prefix = policy_type::payload_size_field_size;
-      return width >= prefix && width - prefix <= size_limit<prefix, typename policy_type::codec_type>() && content_size<Element>::accepts(width - prefix);
-    }
-    else if constexpr (traits::is_size_policy_terminated<policy_type>)
-      return width >= policy_type::terminator_size && content_size<Element>::accepts(width - policy_type::terminator_size);
-    else if constexpr (traits::is_size_policy_quoted<policy_type> || traits::is_size_policy_quotable<policy_type>)
-    {
-      for (const auto& quote : policy_type::quotes)
-        if (marker_width(quote) <= width && content_size<Element>::accepts(width - marker_width(quote)))
-          return true;
-
-      return traits::is_size_policy_quotable<policy_type> && content_size<Element>::accepts(width);
-    }
-    else
-      return content_size<Element>::accepts(width);
-  }
-
-  // The exact wire width a container with this much content leaves for the member at Index, or unbounded.
-  template<typename Split, std::size_t Index, typename... Fields>
-  consteval std::size_t member_width(std::size_t content)
-  {
-    if constexpr (traits::is_split_policy_fixed<Split>)
-      return Split::size;
-    else if constexpr (traits::is_split_policy_implicit<Split>)
-    {
-      const auto before = traits::fixed_width<Fields...>(0, Index);
-      const auto after = traits::fixed_width<Fields...>(Index + 1, sizeof...(Fields));
-
-      if (content != unbounded && before && after && *before <= content && *after <= content - *before)
-        return content - *before - *after;
-    }
-
-    return unbounded;
-  }
-
-  // The exact content width of an element with this wire width, or unbounded.
-  template<typename Policy>
-  consteval std::size_t content_width(std::size_t width)
-  {
-    if constexpr (traits::is_size_policy_fixed<Policy>)
-      return Policy::size;
-
-    constexpr auto overhead = overhead_size<Policy>();
-
-    return width != unbounded && overhead.minimum == overhead.maximum && overhead.minimum <= width ? width - overhead.minimum : unbounded;
   }
 }

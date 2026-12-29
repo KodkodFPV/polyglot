@@ -31,7 +31,7 @@ If fields are reserved behind a `size::implicit` container and a sequence ends i
 - **THEN** the list has the record `01 00 02`, and the field holds `55`
 
 ### Requirement: Empty positions before reserved fields
-Where fields are reserved and a sequence ends the region, a position SHALL be omitted if a separator starts there, or if its element is an unquoted text that takes no bytes. A `delimited` list is empty if this text is its first position and no separator follows. A closed element or a container cannot be omitted there as the last position, and a list of them cannot be empty.
+Where fields are reserved and a sequence ends the region, a position SHALL be omitted if a separator starts there, or if its element is an open `bytes`, `value`, or `enumeration` without quotes that takes no bytes. Every other element is parsed, so one that needs bytes returns its error. A `delimited` list that takes no bytes has no positions. A member of an implicit tuple is no position, so without bytes it is present and empty.
 
 #### Scenario: Omitted last element
 - **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
@@ -42,6 +42,16 @@ Where fields are reserved and a sequence ends the region, a position SHALL be om
 - **GIVEN** the same frame with quoted elements
 - **WHEN** the parser receives `"a",1234;`
 - **THEN** parsing returns `field_invalid_quote`
+
+#### Scenario: Empty member of an implicit tuple
+- **GIVEN** the same frame, whose elements are implicit tuples of a one-byte field and `bytes`, both without a prefix or terminator
+- **WHEN** the parser receives `A,B1234;`
+- **THEN** the tuples hold `A` and `B`, each with an empty span behind it
+
+#### Scenario: Element that needs no bytes
+- **GIVEN** the same frame, whose elements are an `enumeration` with the cases `A` and empty under `size::matched`
+- **WHEN** the parser receives `1234;` and then `A,1234;`
+- **THEN** the list has no elements, and then the case `A` and the empty one
 
 ## MODIFIED Requirements
 

@@ -35,46 +35,6 @@ namespace polyglot::detail
     return 0;
   }
 
-  // Takes the enclosure that the quote opens here, and returns its interior.
-  constexpr std::expected<std::span<const std::uint8_t>, err::id> take_enclosure(cursor& input, const size::active_quote& quote)
-  {
-    auto probe = input;
-    probe.advance(quote.open.size());
-
-    for (;;)
-    {
-      const auto escaped = escaped_width(probe, quote);
-      if (!escaped)
-        return std::unexpected(escaped.error());
-
-      // An escaped sequence is content and is consumed atomically.
-      if (*escaped > 0)
-      {
-        probe.advance(quote.escape.size() + *escaped);
-        continue;
-      }
-
-      const auto closes = probe.stands(quote.close);
-      if (!closes)
-        return std::unexpected(closes.error());
-
-      if (*closes)
-        break;
-
-      // Nothing is left to read, and there is no room for the closing marker.
-      if (probe.available().empty())
-        return std::unexpected(err::id::field_invalid_quote);
-
-      probe.advance(1);
-    }
-
-    const auto width = probe.position() - input.position();
-    const auto interior = input.available().first(width).subspan(quote.open.size());
-    input.advance(width + quote.close.size());
-
-    return interior;
-  }
-
   // Copies a text without the escapes of its quote. Without a quote, it is copied as it is.
   inline std::expected<std::string_view, err::id> copy_text(std::string_view text, const size::active_quote* quote, std::span<char> output)
   {

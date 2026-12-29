@@ -31,7 +31,7 @@ namespace
   using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
   using u16 = polyglot::codec::bin::integer_le<std::uint16_t>;
   using number = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
-  using rest = polyglot::bytes<size::to_region_end>;
+  using rest = polyglot::bytes<size::implicit>;
 
   enum class header { command, message_class, id, name };
 
@@ -540,7 +540,7 @@ TEST_CASE("parser limits the fields of a message by the length")
 
 TEST_CASE("parser decodes with the settings in the type of a codec")
 {
-  using items = polyglot::list<polyglot::value<std::uint8_t, size::fixed<1>, shifted<20>>, 0, 4, size::to_region_end, split::implicit>;
+  using items = polyglot::list<polyglot::value<std::uint8_t, size::fixed<1>, shifted<20>>, 0, 4, size::implicit, split::implicit>;
   using message = content<match::always, field<1, items>>;
   using frame = polyglot::frame<field<header::command, polyglot::value<std::uint8_t, size::fixed<1>, shifted<10>>>, contents<message>, polyglot::stop<'!'>>;
 

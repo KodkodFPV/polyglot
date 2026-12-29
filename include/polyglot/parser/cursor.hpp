@@ -77,15 +77,6 @@ namespace polyglot::detail
 
       return bytes;
     }
-
-    // Looks behind bytes that the end does not count. They may not have arrived yet.
-    constexpr cursor behind(std::size_t count) const
-    {
-      auto result = *this;
-      result.m_input = m_input.subspan(std::min(count, m_input.size()));
-
-      return result;
-    }
     // ========
 
     // Sequences at the position

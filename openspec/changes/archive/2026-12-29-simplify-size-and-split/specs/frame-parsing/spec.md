@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Complete container content
-A container whose end is known before its elements are parsed SHALL be split only after its whole content has arrived. That is a `fixed` or `dynamic` container, and one that a `length` or an outer container of this kind bounds. The elements of any other container, also of an enclosed one, are parsed as they arrive: they return `frame_not_ready` while more input could change the result, and their errors appear at once.
+A container whose end is found before its elements are parsed SHALL be split only after its whole content has arrived. That is a `fixed` or `dynamic` container, an open one without an enclosure that a `length` bounds, and a list that is cut out before reserved fields. The elements of any other container are parsed as they arrive: they return `frame_not_ready` while more input could change the result, and their errors appear at once.
 
 #### Scenario: Error in a partial container
 - **GIVEN** a prefixed list of enum elements whose only case is `A`

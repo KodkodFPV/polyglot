@@ -16,7 +16,7 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
 TEST_CASE("parser exposes opaque value bytes for all size policies without copying")
 {
-  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::to_region_end>>, polyglot::stop<'!'>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::implicit>>, polyglot::stop<'!'>>;
   const std::array<std::uint8_t, 10> input{0, 0xFF, 2, 0x80, 0, 0xFE, ',', 0, 0x81, '!'};
   const auto original = input;
   std::size_t calls = 0;
@@ -44,7 +44,7 @@ TEST_CASE("parser exposes opaque value bytes for all size policies without copyi
 
 TEST_CASE("parser delivers populated empty bytes for variable size policies")
 {
-  using frame = polyglot::frame<polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::to_region_end>>, polyglot::stop<'!'>>;
+  using frame = polyglot::frame<polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>, polyglot::field<3, polyglot::bytes<size::terminated<','>>>, polyglot::field<4, polyglot::bytes<size::implicit>>, polyglot::stop<'!'>>;
   const std::array<std::uint8_t, 3> input{0, ',', '!'};
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)

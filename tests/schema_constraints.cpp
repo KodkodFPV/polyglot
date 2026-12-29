@@ -141,9 +141,9 @@ namespace elements
   template<typename Policy>
   concept valid_value_policy = requires { typename value<std::uint8_t, Policy, u8>; };
 
-  static_assert(valid_enum_policy<size::matched> && valid_enum_policy<size::to_region_end> && !valid_enum_policy<int>);
-  static_assert(valid_bytes<size::to_region_end> && !valid_bytes<size::matched>);
-  static_assert(valid_value_policy<size::to_region_end> && !valid_value_policy<size::matched>);
+  static_assert(valid_enum_policy<size::matched> && valid_enum_policy<size::implicit> && !valid_enum_policy<int>);
+  static_assert(valid_bytes<size::implicit> && !valid_bytes<size::matched>);
+  static_assert(valid_value_policy<size::implicit> && !valid_value_policy<size::matched>);
 }
 
 namespace containers
@@ -167,8 +167,8 @@ namespace containers
   template<typename Policy>
   concept valid_list_policy = requires { typename list<byte, 1, 1, Policy, split::implicit>; };
 
-  static_assert(valid_tuple_policy<size::to_region_end> && !valid_tuple_policy<size::matched>);
-  static_assert(valid_list_policy<size::to_region_end> && !valid_list_policy<size::matched>);
+  static_assert(valid_tuple_policy<size::implicit> && !valid_tuple_policy<size::matched>);
+  static_assert(valid_list_policy<size::implicit> && !valid_list_policy<size::matched>);
 }
 
 namespace messages
