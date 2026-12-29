@@ -65,7 +65,7 @@ namespace polyglot::codec::bin
         if (bytes.front() & 0x80)
         {
           for (std::size_t i = bytes.size(); i < sizeof(T); ++i)
-            bits |= static_cast<unsigned_type>(0xFF) << (i * 8);
+            bits = static_cast<unsigned_type>(bits | (static_cast<unsigned_type>(0xFF) << (i * 8)));
         }
 
         return std::bit_cast<T>(bits);
