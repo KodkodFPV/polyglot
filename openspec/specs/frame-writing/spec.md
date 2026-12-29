@@ -27,7 +27,7 @@ Defines the writer call: how a frame is built in the buffer of the application, 
 - **THEN** the parser consumes the whole result and delivers the same values
 
 #### Scenario: Schema that the parser rejects
-- **WHEN** a writer is declared for a frame whose only field is `bytes<size::to_region_end>`
+- **WHEN** a writer is declared for a frame whose only field is `bytes<size::implicit>`
 - **THEN** the schema is rejected at compile time
 
 #### Scenario: Unsuitable writer callback
@@ -60,7 +60,7 @@ The writer SHALL write the fields in the order of the schema and add every marke
 The writer SHALL set `length` to the size of the bytes in its range, and then `checksum` to the result of `Calculate` over the final bytes of its range. The callback cannot give either. If the field cannot hold the result, `process()` returns `field_invalid_length` or `checksum_invalid`.
 
 #### Scenario: Ranges that cover each other
-- **GIVEN** a one-byte `length` over a `to_region_end` field and an 8-bit sum, where the sum covers the `length` and the field
+- **GIVEN** a one-byte `length` over a `size::implicit` field and an 8-bit sum, where the sum covers the `length` and the field
 - **WHEN** `41 42` is written
 - **THEN** the frame is `03 41 42 86`
 
@@ -134,7 +134,7 @@ The writer SHALL put the opening marker of the named quotes before the content o
 - **THEN** the element is `"a\"b"`
 
 ### Requirement: Written escapes
-In a `text`, the writer SHALL put the escape of the innermost enclosure around it before each closing marker and each escape, from left to right, but not before an opening marker. If the quotes have no escape, the text is written as given. Escapes are content: a prefix counts them, and they take room in a fixed size. They protect every text only in a single enclosure whose closing marker has one byte.
+In a `text`, the writer SHALL put the escape of the innermost enclosure around it before each closing marker and each escape, from left to right, but not before an opening marker. If the quotes have no escape, the text is written as given. Escapes are content: a prefix counts them, and they take room in a fixed size. They protect every text only if the closing marker has one byte.
 
 #### Scenario: Marker and escape in a text
 - **GIVEN** the marker `"` and the escape `\`
@@ -159,7 +159,7 @@ In a `text`, the writer SHALL put the escape of the innermost enclosure around i
 #### Scenario: Text in two enclosures
 - **GIVEN** a list in double quotes, whose elements are texts in brackets, both with the escape `\`
 - **WHEN** `a"b` is written
-- **THEN** the element is `"[a"b]"`, although the parser finds the end of the outer enclosure in the text
+- **THEN** the element is `"[a"b]"`, and the parser reads the same text back
 
 #### Scenario: Text in an enclosed list
 - **GIVEN** a comma-delimited list of `text` in one enclosure, with the marker `"` and the escape `\`
@@ -180,7 +180,7 @@ In a `text`, the writer SHALL put the escape of the innermost enclosure around i
 The writer SHALL NOT search values for separators, terminators, or markers, or compare the header with other messages. It writes the values as given, even if the parser would read another frame. The same holds for a prefix, `length`, or `checksum` that it calculates: its bytes may equal a terminator or marker. The application gives values that fit the schema.
 
 #### Scenario: Separator in a value without quotes
-- **GIVEN** a comma-delimited tuple of a `to_region_end` text and a number, terminated by a newline
+- **GIVEN** a comma-delimited tuple of a `size::implicit` text and a number, terminated by a newline
 - **WHEN** `Kyiv, UA` and 42 are written
 - **THEN** the frame is `Kyiv, UA,42\n`
 
@@ -195,7 +195,7 @@ The writer SHALL NOT search values for separators, terminators, or markers, or c
 - **THEN** the call succeeds, although the prefix `0A` is the terminator
 
 #### Scenario: Checksum equal to the stop marker
-- **GIVEN** a frame of `to_region_end` `bytes`, an 8-bit sum over them, and `stop<3>`
+- **GIVEN** a frame of `size::implicit` `bytes`, an 8-bit sum over them, and `stop<3>`
 - **WHEN** `01 02` is written
 - **THEN** the frame is `01 02 03 03`, although the parser finds the marker one byte earlier
 
@@ -203,29 +203,6 @@ The writer SHALL NOT search values for separators, terminators, or markers, or c
 - **GIVEN** a message for command 1 and a `match::always` message
 - **WHEN** the second message is written with the command 1
 - **THEN** the call succeeds
-
-### Requirement: Widths fixed by the schema
-An element in a slot of `split::fixed<N>`, and the content of a container with the size `fixed<N>`, MUST take exactly that width; otherwise `process()` returns `field_invalid_size`. Only an element that has the size `fixed` itself is filled with zeros.
-
-#### Scenario: Text shorter than its slot
-- **GIVEN** a four-byte slot with a text of the size `fixed<4>`
-- **WHEN** `ab` is written
-- **THEN** the slot is `61 62 00 00`
-
-#### Scenario: Integer wider than its slot
-- **GIVEN** a three-byte slot with a value of the size `fixed<3>` and a 32-bit `integer_be`
-- **WHEN** 258 is written
-- **THEN** the slot is `00 01 02`
-
-#### Scenario: Prefixed text shorter than its slot
-- **GIVEN** a four-byte slot with a text that has a one-byte prefix
-- **WHEN** `abc` and then `ab` are written
-- **THEN** the first slot is `03 61 62 63`, and the second call returns `field_invalid_size`
-
-#### Scenario: Container that is not full
-- **GIVEN** a list of two-byte records with the size `fixed<6>`
-- **WHEN** two records are written
-- **THEN** the call returns `field_invalid_size`
 
 ### Requirement: Errors of a writer call
 `process()` SHALL return the first error and no frame; `output` is then unspecified. An error from `encode` of a field is returned unchanged, and an `output` that is too small gives `codec_value_out_of_range`. It MUST NOT affect the next call.
@@ -242,3 +219,26 @@ An element in a slot of `split::fixed<N>`, and the content of a container with t
 #### Scenario: Frame after an error
 - **WHEN** one call returns an error, and the next call writes valid values
 - **THEN** the next call returns its complete frame
+
+### Requirement: Written content of a fixed size
+The content of a container with the size `fixed<N>` MUST take exactly that width; otherwise `process()` returns `field_invalid_size`. Only an element that has the size `fixed` itself SHALL be filled with zeros.
+
+#### Scenario: Text shorter than its field
+- **GIVEN** a list of texts with the size `fixed<4>`
+- **WHEN** `ab` and `c` are written
+- **THEN** the elements are `61 62 00 00` and `63 00 00 00`
+
+#### Scenario: Integer wider than its field
+- **GIVEN** a value with the size `fixed<3>` and a 32-bit `integer_be`
+- **WHEN** 258 is written
+- **THEN** the element is `00 01 02`
+
+#### Scenario: Prefixed text in a container of a fixed size
+- **GIVEN** a tuple with the size `fixed<4>`, whose only member is a text with a one-byte prefix
+- **WHEN** `abc` and then `ab` are written
+- **THEN** the first content is `03 61 62 63`, and the second call returns `field_invalid_size`
+
+#### Scenario: Container that is not full
+- **GIVEN** a list of two-byte records with the size `fixed<6>`
+- **WHEN** two records are written
+- **THEN** the call returns `field_invalid_size`

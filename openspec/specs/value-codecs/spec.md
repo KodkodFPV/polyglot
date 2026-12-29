@@ -374,12 +374,12 @@ An ASCII codec SHALL return `codec_value_out_of_range` whenever its output canno
 - **THEN** the bytes are `01 02`, and the value is 258
 
 #### Scenario: Bytes in both directions
-- **GIVEN** `bytes<size::to_region_end>`
+- **GIVEN** `bytes<size::implicit>`
 - **WHEN** `41 42` is encoded into two bytes, and the result is decoded
 - **THEN** the decoded span refers to these two bytes
 
 #### Scenario: Case in both directions
-- **GIVEN** an `enumeration` with the cases `A` for 1 and `OK` for 2 under `size::to_region_end`
+- **GIVEN** an `enumeration` with the cases `A` for 1 and `OK` for 2 under `size::implicit`
 - **WHEN** 2 is encoded into two bytes, and the result is decoded
 - **THEN** the bytes are `4F 4B`, and the value is 2
 
@@ -415,12 +415,12 @@ An ASCII codec SHALL return `codec_value_out_of_range` whenever its output canno
 - **THEN** encoding writes `01 02`, returns 2, and leaves the last two bytes unchanged
 
 #### Scenario: Binary value of an open size
-- **GIVEN** a `value` with a 16-bit `integer_be` under a `to_region_end`, a terminated, or a dynamic size
+- **GIVEN** a `value` with a 16-bit `integer_be` under a `size::implicit`, a terminated, or a dynamic size
 - **WHEN** 5 is encoded into four bytes
 - **THEN** encoding writes `00 05`, returns 2, and leaves the last two bytes unchanged
 
 #### Scenario: Spare bytes behind raw bytes
-- **WHEN** `bytes<size::to_region_end>` encode `41 42` into three bytes
+- **WHEN** `bytes<size::implicit>` encode `41 42` into three bytes
 - **THEN** encoding returns 2 and leaves the third byte unchanged
 
 ### Requirement: Failed field conversion
