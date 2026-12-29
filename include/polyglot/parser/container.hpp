@@ -1,3 +1,15 @@
+/**
+ * @file
+ *
+ * Parses what stands inside an element.
+ *
+ * Three functions call one another at every level of nesting:
+ *
+ * - parse_content() takes the value of an element, or the positions of a container.
+ * - parse_position() takes one position of a container. The split policy selects the overload.
+ * - parse_element() in parser/size_policy.hpp finds the end of the element at this position, and gives its content to parse_content(), or directly to decode_value() for a single value in front of a terminator or a closing marker. The size policy selects the overload.
+ */
+
 #pragma once
 
 #include <cstddef>
@@ -26,14 +38,16 @@ namespace polyglot::detail
 {
   // Split policies
   // Each parse_position() overload parses the position at the start of the content and moves the content behind it.
+  // Each follows() overload tells whether another position follows the one that ends here, and moves the content to its start.
 
-  // Only the element itself can tell where its position ends.
+  //! Only the element itself can tell where its position ends.
   template<typename Element>
   std::optional<err::id> parse_position(reader& content, const split::implicit&, storage<Element>& result)
   {
     return parse_element(content, typename Element::size_policy_type{}, result);
   }
 
+  //! The element ends at the separator, or where the content does.
   template<auto... Bytes, typename Element>
   std::optional<err::id> parse_position(reader& content, const split::delimited<Bytes...>& policy, storage<Element>& result)
   {
@@ -57,12 +71,13 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
-  // Each follows() overload tells whether another position follows the one that ends here, and moves the content to its start.
+  //! Without separators, positions follow until the content ends.
   inline std::expected<bool, err::id> follows(reader& content, const split::implicit&)
   {
     return content.ends().transform([](bool ended) { return !ended; });
   }
 
+  //! A separator must stand between two positions.
   template<auto... Bytes>
   std::expected<bool, err::id> follows(reader& content, const split::delimited<Bytes...>& policy)
   {
@@ -83,7 +98,9 @@ namespace polyglot::detail
   // ==============
 
   // Contents
-  // Turns an answer other than the expected one into an error.
+  // Each parse_content() overload parses the content and moves it to its end.
+
+  //! Turns an answer other than the expected one into an error.
   inline std::optional<err::id> require(const std::expected<bool, err::id>& answer, bool expected, err::id error)
   {
     if (!answer)
@@ -92,7 +109,7 @@ namespace polyglot::detail
     return *answer == expected ? std::nullopt : std::optional{error};
   }
 
-  // Parses members that stand in a fixed order, until one fails.
+  //! Parses members that stand in a fixed order, until one fails.
   template<typename SplitPolicy, typename... Fields>
   std::optional<err::id> parse_members(reader& content, const SplitPolicy& split_policy, std::tuple<storage<Fields>...>& members)
   {
@@ -123,7 +140,7 @@ namespace polyglot::detail
     return error;
   }
 
-  // Each parse_content() overload parses the content and moves it to its end.
+  //! Takes the bytes of an element without members.
   template<typename Element>
     requires (!concepts::is_divided<Element>)
   std::optional<err::id> parse_content(reader& content, storage<Element>& result)
@@ -139,7 +156,7 @@ namespace polyglot::detail
     return decode_value(content, *bytes, result);
   }
 
-  // The content of a container ends with the known end of the reader, or where a sequence that may end it stands.
+  //! Parses the members of a tuple. With separators, its content must also end behind the last member.
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
   std::optional<err::id> parse_content(reader& content, storage<tuple<SizePolicy, SplitPolicy, Fields...>>& result)
   {
@@ -155,6 +172,7 @@ namespace polyglot::detail
       return std::nullopt;
   }
 
+  //! Parses the elements of a list, and checks their number.
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
   std::optional<err::id> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
   {
@@ -206,7 +224,7 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
-  // The fields of a message stand next to each other, like the members of an implicit tuple. The frame checks what follows them.
+  //! The fields of a message stand next to each other, like the members of an implicit tuple. The frame checks what follows them.
   template<typename MatchPolicy, typename... Fields>
   std::optional<err::id> parse_content(reader& input, storage<content<MatchPolicy, Fields...>>& result)
   {

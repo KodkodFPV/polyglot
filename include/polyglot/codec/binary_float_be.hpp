@@ -13,6 +13,14 @@
 
 namespace polyglot::codec::bin
 {
+  //! @addtogroup codecs
+  //! @{
+
+  /**
+   * Converts a floating-point number of IEEE 754 to binary bytes, with the most significant byte first.
+   *
+   * @tparam T  `float` for 4 bytes, or `double` for 8.
+   */
   template<typename T>
   struct float_be
   {
@@ -24,11 +32,13 @@ namespace polyglot::codec::bin
     using bits_type = std::conditional_t<std::is_same_v<T, float>, std::uint32_t, std::uint64_t>;
     static constexpr std::size_t encoded_size = sizeof(T);
 
+    //! Does the codec accept this number of bytes?
     static constexpr bool accepts_size(std::size_t size) noexcept
     {
       return size == sizeof(T);
     }
 
+    //! Returns the value of the bytes.
     constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
@@ -41,6 +51,7 @@ namespace polyglot::codec::bin
       return std::bit_cast<T>(bits);
     }
 
+    //! Writes the value over the whole output, and returns its size.
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
@@ -53,4 +64,6 @@ namespace polyglot::codec::bin
       return bytes.size();
     }
   };
+
+  //! @}
 }

@@ -57,6 +57,33 @@
 - The framing core does not interpret `bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
 - The writer uses the same `frame` schema as the parser and writes in one pass into caller-owned storage. Do not add a storage for given values or a second pass.
 
+## Comments of declarations
+
+Public types, functions, and enumerators have Doxygen comments. Every other type and function has a short comment with `//!`, and so has each overload and specialization, also next to one that has a comment. Type aliases, constants, data members, and deleted functions need none.
+
+The target `polyglot_docs` builds the pages. It fails if a `@param` names no parameter, or if only some parameters of a function are described. It does not find a wrong name behind `@tparam` or `@retval`, a missing `@tparam` or `@return`, or a function without any `@param`: compare these with the declaration by hand.
+
+```cpp
+/**
+ * Reads a text without its escapes.
+ *
+ * @tparam Id  The ID of the field.
+ *
+ * @param output  The memory for the text.
+ *
+ * @return The text, as a view of the output.
+ * @retval err::id::field_omitted  The position is empty.
+ */
+```
+
+- Start with `/**`; Doxygen ignores `/*`. Do not write `@brief`: the first sentence is the short description.
+- Put an empty line between the description, `@tparam`, `@param`, and `@return`, but not between lines of the same kind or between `@return` and `@retval`.
+- Write a short comment in one line: `//! The position is empty.` before a type or a function, and `//!< The position is empty.` behind an enumerator or a data member.
+- Say what a call needs: purpose, parameters, results, errors, and how long a result lives. Leave the rules to `openspec/specs/`.
+- Use `//` inside functions, behind private data members, and for the titles of sections.
+- Put public names into a group of [docs/groups.dox](docs/groups.dox): `//! @addtogroup calls` and `//! @{` at the start of the namespace, `//! @}` at its end.
+- Give a file an overview with `@file` in front of `#pragma once` only if its parts work together in a way that no single comment shows. Do not repeat the file name in words.
+
 ## Header includes
 
 Standard headers in library code and tests follow this order. Include only the headers needed by the file; do not add unused headers to reproduce the full list.

@@ -16,7 +16,19 @@
 
 namespace polyglot::codec::ascii
 {
-  // Width is the smallest number of bytes to write: a shorter number gets zeros after its sign, but `inf` and `nan` do not.
+  //! @addtogroup codecs
+  //! @{
+
+  /**
+   * Converts a floating-point number to text, as `std::to_chars` and `std::from_chars` do.
+   *
+   * `ascii::floating_point<float, std::chars_format::fixed, 1>` writes 21.54 as `21.5`.
+   *
+   * @tparam T          `float` or `double`.
+   * @tparam Format     `general`, `fixed`, or `scientific`, for reading and for writing.
+   * @tparam Precision  The precision of `std::to_chars`. It may round the number.
+   * @tparam Width      The smallest number of characters that are written. A shorter number gets zeros behind its sign, but `inf` and `nan` do not.
+   */
   template<typename T, std::chars_format Format = std::chars_format::general, int Precision = 6, std::size_t Width = 1>
   struct floating_point
   {
@@ -27,8 +39,10 @@ namespace polyglot::codec::ascii
 
     using value_type = T;
 
+    //! Is a field of this fixed size wide enough? Decoding does not test it.
     static constexpr bool accepts_size(std::size_t size) noexcept { return size >= Width; }
 
+    //! Returns the value of the bytes.
     std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       const auto zero = std::find(bytes.begin(), bytes.end(), std::uint8_t{0});
@@ -52,6 +66,7 @@ namespace polyglot::codec::ascii
       return value;
     }
 
+    //! Writes the value at the start of the output, and returns the number of bytes.
     std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       char* first = reinterpret_cast<char*>(bytes.data());
@@ -67,4 +82,6 @@ namespace polyglot::codec::ascii
       return detail::fill_zeros<Width>(bytes, size);
     }
   };
+
+  //! @}
 }

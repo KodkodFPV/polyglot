@@ -18,17 +18,30 @@
 
 namespace polyglot::codec::ascii
 {
+  //! @addtogroup codecs
+  //! @{
+
+  //! The settings of ascii::binary.
   namespace bin
   {
+    //! What stands before the digits.
     enum class prefix : std::uint8_t
     {
-      none,
-      lower,
-      upper,
+      none,  //!< No prefix.
+      lower, //!< The prefix `0b`.
+      upper, //!< The prefix `0B`.
     };
   }
 
-  // Width is the smallest number of bytes to write: a shorter number gets zeros after its prefix.
+  /**
+   * Converts an integer to binary digits, such as `101`. A negative number is written with every bit of its two's complement.
+   *
+   * `ascii::binary<std::uint8_t, ascii::bin::prefix::lower>` writes 5 as `0b00000101`.
+   *
+   * @tparam T       An integer of 8, 16, 32, or 64 bits, such as `std::uint16_t`.
+   * @tparam Prefix  What stands before the digits, for reading and for writing.
+   * @tparam Width   The smallest number of characters that are written. A shorter number gets zeros behind its prefix.
+   */
   template<typename T, bin::prefix Prefix = bin::prefix::none, std::size_t Width = sizeof(T) * 8 + (Prefix == bin::prefix::none ? 0 : 2)>
   struct binary
   {
@@ -44,8 +57,10 @@ namespace polyglot::codec::ascii
     static constexpr std::size_t bit_count = sizeof(T) * 8;
     static constexpr std::size_t prefix_size = Prefix == bin::prefix::none ? 0 : 2;
 
+    //! Is a field of this fixed size wide enough? Decoding does not test it.
     static constexpr bool accepts_size(std::size_t size) noexcept { return size >= std::max(Width, prefix_size + 1); }
 
+    //! The largest value that this number of bytes can hold.
     static constexpr T max_value(std::size_t size) noexcept
     {
       if (size <= prefix_size)
@@ -56,6 +71,7 @@ namespace polyglot::codec::ascii
       return digits >= std::numeric_limits<T>::digits ? std::numeric_limits<T>::max() : static_cast<T>((std::uint64_t{1} << digits) - 1);
     }
 
+    //! Returns the error of bytes that are no such number, or nothing.
     static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if constexpr (Prefix != bin::prefix::none)
@@ -85,6 +101,7 @@ namespace polyglot::codec::ascii
       return err::id::codec_invalid_format;
     }
 
+    //! Returns the value of the bytes.
     constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
@@ -103,6 +120,7 @@ namespace polyglot::codec::ascii
       return std::bit_cast<T>(bits);
     }
 
+    //! Writes the value at the start of the output, and returns the number of bytes.
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       const auto bits = std::bit_cast<unsigned_type>(value);
@@ -123,4 +141,6 @@ namespace polyglot::codec::ascii
       return detail::fill_zeros<Width, prefix_size>(bytes, size);
     }
   };
+
+  //! @}
 }

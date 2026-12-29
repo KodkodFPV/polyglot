@@ -17,31 +17,48 @@
 
 namespace polyglot
 {
+  //! @addtogroup containers
+  //! @{
+
   namespace detail
   {
+    //! Is the type a bytes, a value, an enumeration, a tuple, or a list?
     template<typename T>
     inline constexpr bool is_element = false;
 
+    //! True for every bytes.
     template<typename Policy>
     inline constexpr bool is_element<bytes<Policy>> = true;
 
+    //! True for every value.
     template<typename T, typename Policy, typename Codec>
     inline constexpr bool is_element<value<T, Policy, Codec>> = true;
 
+    //! True for every enumeration.
     template<typename T, typename Policy, typename... Cases>
     inline constexpr bool is_element<enumeration<T, Policy, Cases...>> = true;
   }
 
   namespace concepts
   {
+    //! Is the type a bytes, a value, an enumeration, a tuple, or a list?
     template<typename T>
     concept element = detail::is_element<T>;
 
+    //! Is the type a split policy?
     template<typename T>
     concept split_policy = traits::is_split_policy<T>;
   }
 
   // Field container
+  /**
+   * Gives an element the ID that the application uses to read and to write it. It adds no bytes.
+   *
+   * `polyglot::field<1, polyglot::bytes<size::fixed<2>>>`
+   *
+   * @tparam Id       An integer or an enumerator. It is unique in its frame, tuple, or message, and a message must not reuse an ID of its frame.
+   * @tparam Element  A bytes, a value, an enumeration, a tuple, or a list.
+   */
   template<auto Id, concepts::element Element>
   struct field : Element
   {
@@ -53,6 +70,7 @@ namespace polyglot
 
   namespace concepts
   {
+    //! Is the type a polyglot::field?
     template<typename T>
     concept is_field = requires
     {
@@ -60,12 +78,23 @@ namespace polyglot
       requires std::same_as<T, field<T::id, typename T::element_type>>;
     };
 
-    // A list or a tuple, or a field with one.
+    //! A list or a tuple, or a field with one.
     template<typename T>
     concept is_divided = requires { typename T::split_policy_type; };
   }
 
   // List container
+  /**
+   * Repeats one element.
+   *
+   * `list<record, 0, 8, size::dynamic<1, u8>, split::implicit>` holds up to eight records behind the number of their bytes.
+   *
+   * @tparam Element      The repeated element. It has no ID.
+   * @tparam MinNum       The smallest number of elements.
+   * @tparam MaxNum       The largest number of elements. The parser has storage for all of them.
+   * @tparam SizePolicy   Where the list ends, see polyglot::size.
+   * @tparam SplitPolicy  What stands between the elements, see polyglot::split.
+   */
   template<concepts::element Element, std::size_t MinNum, std::size_t MaxNum, concepts::size_policy SizePolicy, concepts::split_policy SplitPolicy>
   struct list : size_policy<SizePolicy>
   {
@@ -82,6 +111,7 @@ namespace polyglot
 
   namespace detail
   {
+    //! True for every list.
     template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
     inline constexpr bool is_element<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>> = true;
   }
@@ -89,6 +119,7 @@ namespace polyglot
   // Tuple container
   namespace detail
   {
+    //! Are the IDs equal? Those of different types never are.
     template<auto First, auto Second>
     consteval bool is_same_id()
     {
@@ -98,6 +129,7 @@ namespace polyglot
         return false;
     }
 
+    //! Do two members have the same ID?
     template<typename First, typename Second>
     consteval bool is_same_field_id()
     {
@@ -107,7 +139,7 @@ namespace polyglot
         return false;
     }
 
-    // Members without an ID, such as framing fields, never collide.
+    //! Do all IDs differ? Members without an ID, such as framing fields, never collide.
     template<typename... Fields>
     consteval bool has_unique_ids()
     {
@@ -118,6 +150,15 @@ namespace polyglot
     }
   }
 
+  /**
+   * Holds different fields in the order of the wire.
+   *
+   * `tuple<size::terminated<'\n'>, split::delimited<','>, name, code>` reads a line with a name and a code.
+   *
+   * @tparam SizePolicy   Where the tuple ends, see polyglot::size.
+   * @tparam SplitPolicy  What stands between the fields, see polyglot::split.
+   * @tparam Fields       polyglot::field, at least one.
+   */
   template<concepts::size_policy SizePolicy, concepts::split_policy SplitPolicy, concepts::is_field... Fields>
   struct tuple : size_policy<SizePolicy>
   {
@@ -130,7 +171,10 @@ namespace polyglot
 
   namespace detail
   {
+    //! True for every tuple.
     template<typename SizePolicy, typename SplitPolicy, typename... Fields>
     inline constexpr bool is_element<tuple<SizePolicy, SplitPolicy, Fields...>> = true;
   }
+
+  //! @}
 }

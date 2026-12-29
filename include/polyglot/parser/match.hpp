@@ -12,7 +12,8 @@
 
 namespace polyglot::detail
 {
-  // Match policies. The schema places every key before contents, so its value is already parsed.
+  // Match policies
+  //! Does the policy hold? The schema places every key before contents, so its value is already parsed.
   template<auto Id, auto Value, typename... Fields>
   bool matches(match::equals<Id, Value>, const storage<frame<Fields...>>& frame)
   {
@@ -21,19 +22,21 @@ namespace polyglot::detail
     return key == std::remove_cvref_t<decltype(key)>{Value};
   }
 
+  //! Every condition must hold.
   template<typename... Conditions, typename... Fields>
   bool matches(match::all<Conditions...>, const storage<frame<Fields...>>& frame)
   {
     return (matches(Conditions{}, frame) && ...);
   }
 
+  //! Holds for every frame.
   template<typename... Fields>
   bool matches(match::always, const storage<frame<Fields...>>&)
   {
     return true;
   }
 
-  // Makes the first message that the header selects the active one. Returns false if there is none.
+  //! Makes the first message that the header selects the active one. Returns false if there is none.
   template<typename... Messages, typename... Fields>
   bool select(storage<contents<Messages...>>& contents, const storage<frame<Fields...>>& frame)
   {

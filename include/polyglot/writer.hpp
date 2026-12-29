@@ -32,15 +32,20 @@
 
 namespace polyglot
 {
+  //! @addtogroup calls
+  //! @{
+
   namespace detail
   {
-    // Can the frame carry this message? Without contents, it has none, and the message is void.
+    //! Do the contents list this message?
     template<typename Contents, typename Message>
     inline constexpr bool has_message = false;
 
+    //! The message must be one of them.
     template<typename... Messages, typename Message>
     inline constexpr bool has_message<contents<Messages...>, Message> = (std::same_as<Messages, Message> || ...);
 
+    //! Does the frame list this message? Without contents, the message must be void.
     template<typename Frame, typename Message>
     consteval bool carries_message()
     {
@@ -51,12 +56,15 @@ namespace polyglot
     }
 
     // Each find_condition() overload returns the condition of a match policy on the field with this ID, or match::always if there is none.
+
+    //! There is no condition to search.
     template<auto Id>
     consteval match::always find_condition(const match::always&)
     {
       return {};
     }
 
+    //! Searches the conditions of a match::all.
     template<auto Id, typename... Conditions>
     consteval auto find_condition(const match::all<Conditions...>&)
     {
@@ -66,6 +74,7 @@ namespace polyglot
         return match::always{};
     }
 
+    //! Searches the only condition of a match::equals.
     template<auto Id, auto Key, auto Value>
     consteval auto find_condition(const match::equals<Key, Value>&)
     {
@@ -73,11 +82,17 @@ namespace polyglot
     }
   }
 
-  // Gives the callback of a writer access to the frame, and to the message that it carries.
+  /**
+   * The argument of the callback of a writer. The callback fills the frame through it.
+   *
+   * @tparam Frame    The schema, a polyglot::frame.
+   * @tparam Message  The content that is written, or void for a frame without contents.
+   */
   template<typename Frame, typename Message = void>
   class frame_builder
   {
   public:
+    //! The writer creates the builder for the output of process().
     explicit frame_builder(std::span<std::uint8_t> bytes)
       : m_bytes{bytes}
     {
@@ -87,8 +102,18 @@ namespace polyglot
     frame_builder(const frame_builder&) = delete;
     frame_builder& operator=(const frame_builder&) = delete;
 
-    // Writes the whole frame and returns its bytes. The arguments give every field of the frame and of the message once, in any order: set<Id>(value).
-    // The message sets the fields that select it. If one of them must stand in quotes, set<Id, Quote>() names them.
+    /**
+     * Writes the whole frame from the values of its fields. Call it once, and return its result from the callback.
+     *
+     * `return data.fill(set<1>(42), set<2, double_quote>("home"));`
+     *
+     * The writer itself sets the length, the checksum, and the fields that select the message. `set<3, double_quote>()` only names the quotes of such a field, which size::quoted requires.
+     *
+     * @param given  A polyglot::set for every other field of the frame and of the message, in any order. A missing, repeated, or unknown one does not compile.
+     *
+     * @return The bytes of the frame, as a view of the output of writer::process().
+     * @retval err::id  The first error, for example of a value that does not fit its field.
+     */
     template<typename... Given>
     [[nodiscard]] std::expected<std::span<const std::uint8_t>, err::id> fill(Given&&... given)
     {
@@ -128,6 +153,7 @@ namespace polyglot
     std::span<std::uint8_t> m_bytes;
 
   private:
+    //! Writes one member of the frame, or leaves room for its length or checksum.
     template<typename Field, typename... Given>
     void write_field(detail::output& output, Given&... given)
     {
@@ -148,14 +174,14 @@ namespace polyglot
         output.write([](std::span<std::uint8_t> room) { return Field::encode(room); });
     }
 
-    // The fields of a message stand next to each other, like the members of an implicit tuple.
+    //! The fields of a message stand next to each other, like the members of an implicit tuple.
     template<typename MatchPolicy, typename... Fields, typename... Given>
     void write_message(detail::output& output, const content<MatchPolicy, Fields...>&, Given&... given)
     {
       (detail::write_field<split::implicit, Fields>(output, given...), ...);
     }
 
-    // Writes a field of the header with the value that the message requires. The callback can only name its quotes.
+    //! Writes a field of the header with the value that the message requires. The callback can only name its quotes.
     template<typename Field, auto Value, typename... Given>
     void write_key(detail::output& output, Given&...)
     {
@@ -175,18 +201,45 @@ namespace polyglot
     }
   };
 
+  /**
+   * Writes frames of one schema from the values that a callback gives.
+   *
+   * It never allocates. It adds everything around the values: markers, separators, terminators, escapes, sizes, and the checksum.
+   *
+   * `polyglot::writer writer{frame{}, [&](auto& data) { return data.fill(polyglot::set<1>(letters)); }};`
+   *
+   * @tparam Frame     The schema, a polyglot::frame. An invalid one does not compile.
+   * @tparam Callback  Accepts `frame_builder<Frame>&`, or `frame_builder<Frame, Message>&` for each message that is written.
+   *                   Returns the result of frame_builder::fill(), or an error of its own.
+   */
   template<typename Frame, typename Callback>
   class writer
   {
   public:
+    /**
+     * Takes the schema from the type of the first argument, and stores the callback.
+     *
+     * @param callback  Runs once for each call of process().
+     */
     explicit writer(Frame, Callback callback)
       : m_callback{std::move(callback)}
     {
       check::validate_structure(std::type_identity<Frame>{});
     }
 
-    // One call writes one frame at the start of the output and returns the result of the callback, which is that of fill.
-    // Message names the content to write, one of those that the frame lists.
+    /**
+     * Calls the callback, and writes one frame at the start of the output.
+     *
+     * The writer does not search the values: a text that ends at a separator, a terminator, or a marker must not contain it. In quotes of its own it may, and if they have an escape, it may contain their closing marker as well.
+     *
+     * @tparam Message  The content to write, one of those that the frame lists. Leave it out for a frame without contents.
+     *
+     * @param output  The memory for the frame. No value may stand in it. After an error, its bytes are unspecified.
+     *
+     * @return The bytes of the frame, as a view of the output.
+     * @retval err::id::codec_value_out_of_range  The output is too small, or a value does not fit its field.
+     * @retval err::id                            Another error of a value, or the one that the callback returned.
+     */
     template<typename Message = void>
     std::expected<std::span<const std::uint8_t>, err::id> process(std::span<std::uint8_t> output)
     {
@@ -203,4 +256,6 @@ namespace polyglot
   private:
     Callback m_callback;
   };
+
+  //! @}
 }

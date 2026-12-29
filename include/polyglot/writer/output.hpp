@@ -1,3 +1,14 @@
+/**
+ * @file
+ *
+ * Refers to the memory that a frame is written to, and holds the first error.
+ *
+ * A frame is written in one pass. Only two things change bytes in front of the position that is reached:
+ *
+ * - The bytes that depend on later ones, such as a length or a size prefix: skip() leaves room for them, and patch() fills it.
+ * - The escapes of a text: escape() moves the written text apart to put them in.
+ */
+
 #pragma once
 
 #include <cstdint>
@@ -19,11 +30,12 @@
 
 namespace polyglot::detail
 {
-  // Writes one frame from its first byte to its last one.
-  // It remembers the first error, because the functions of the application return none, and writes nothing after it.
+  //! Writes one frame from its first byte to its last one.
+  //! It remembers the first error, because the functions of the application return none, and writes nothing after it.
   class output
   {
   public:
+    //! Writes at the start of these bytes.
     explicit output(std::span<std::uint8_t> bytes)
       : m_bytes{bytes}
     {
@@ -31,7 +43,7 @@ namespace polyglot::detail
     }
 
     // State
-    // The bytes of the finished frame, or the first error.
+    //! The bytes of the finished frame, or the first error.
     std::expected<std::span<const std::uint8_t>, err::id> frame() const
     {
       if (m_error)
@@ -40,29 +52,31 @@ namespace polyglot::detail
       return m_bytes.first(m_position);
     }
 
+    //! The number of bytes that are written.
     std::size_t position() const
     {
       return m_position;
     }
 
-    // The bytes between two positions.
+    //! The bytes between two positions.
     std::span<std::uint8_t> written(std::size_t from, std::size_t to) const
     {
       return m_bytes.subspan(from, to - from);
     }
 
-    // Do the innermost open quotes have an escape?
+    //! Do the innermost open quotes have an escape?
     bool has_escape() const
     {
       return m_quote && !m_quote->escape.empty();
     }
 
-    // The quotes of the innermost open enclosure, or null. Returns those that were set before.
+    //! The quotes of the innermost open enclosure, or null. Returns those that were set before.
     const size::active_quote* set_quote(const size::active_quote* quote)
     {
       return std::exchange(m_quote, quote);
     }
 
+    //! Keeps the error, unless there is an earlier one.
     void fail(err::id error)
     {
       if (!m_error)
@@ -71,7 +85,7 @@ namespace polyglot::detail
     // =====
 
     // Movement
-    // Encode gets the free bytes, writes at their start, and returns how many it took.
+    //! Encode gets the free bytes, writes at their start, and returns how many it took.
     template<typename Encode>
     void write(Encode encode)
     {
@@ -85,12 +99,13 @@ namespace polyglot::detail
         fail(size.error());
     }
 
+    //! Copies the bytes behind those that are written.
     void copy(std::span<const std::uint8_t> bytes)
     {
       write([&](std::span<std::uint8_t> room) { return copy_bytes(bytes, room); });
     }
 
-    // Leaves room for bytes that depend on later ones.
+    //! Leaves room for bytes that depend on later ones.
     void skip(std::size_t count)
     {
       write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, err::id>
@@ -102,7 +117,7 @@ namespace polyglot::detail
       });
     }
 
-    // Fills what was written from this position on with zeros up to the size.
+    //! Fills what was written from this position on with zeros up to the size.
     void fill(std::size_t start, std::size_t size)
     {
       write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, err::id>
@@ -117,7 +132,7 @@ namespace polyglot::detail
       });
     }
 
-    // Puts an escape before every escape and closing marker of the text behind start.
+    //! Puts an escape before every escape and closing marker of the text behind start.
     void escape(std::size_t start)
     {
       // Returns the width of the sequence here that needs an escape, or zero. The whole text has been written, so the answer is known.
@@ -162,7 +177,7 @@ namespace polyglot::detail
       }
     }
 
-    // Fills the room that was left at an earlier position.
+    //! Fills the room that was left at an earlier position.
     template<typename Encode>
     void patch(std::size_t position, Encode encode)
     {

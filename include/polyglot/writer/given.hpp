@@ -17,9 +17,12 @@
 
 namespace polyglot
 {
+  //! @addtogroup calls
+  //! @{
+
   namespace detail
   {
-    // The arguments of one set(). It only refers to them. Without named quotes, Quote is void.
+    //! The arguments of one set(). It only refers to them. Without named quotes, Quote is void.
     template<auto Id, typename Quote, typename... Values>
     struct given_field
     {
@@ -31,16 +34,19 @@ namespace polyglot
       std::tuple<Values...> values;
     };
 
+    //! Is the type a result of set()?
     template<typename T>
     inline constexpr bool is_given_field = false;
 
+    //! True for every given_field.
     template<auto Id, typename Quote, typename... Values>
     inline constexpr bool is_given_field<given_field<Id, Quote, Values...>> = true;
 
+    //! Does one of the containers have a field with this ID?
     template<auto Id, typename... Containers>
     inline constexpr bool is_declared = ((traits::position_id<Id, Containers> != traits::npos) || ...);
 
-    // Checks the arguments that give the fields of the containers.
+    //! Checks the arguments that give the fields of the containers.
     template<typename... Given, typename... Containers>
     consteval void validate_given(std::type_identity<Containers>...)
     {
@@ -49,7 +55,7 @@ namespace polyglot
       static_assert((is_declared<std::remove_cvref_t<Given>::id, Containers...> && ...), "writer: no field has this ID");
     }
 
-    // Returns the position of the argument that names this field, or npos.
+    //! Returns the position of the argument that names this field, or npos.
     template<typename Field, typename... Given>
     consteval std::size_t find_given()
     {
@@ -59,14 +65,15 @@ namespace polyglot
       return traits::find_position(found);
     }
 
-    // Integers and characters. A bool is a state and not a number.
+    //! Integers and characters. A bool is a state and not a number.
     template<typename T>
     concept number = std::integral<T> && !std::same_as<T, bool>;
 
+    //! Does the type convert to the value without narrowing?
     template<typename T, typename Value>
     concept converts_without_narrowing = std::convertible_to<T, Value> && requires(T&& value) { Value{std::forward<T>(value)}; };
 
-    // A number may have another type than the field, because its value can be tested.
+    //! A number may have another type than the field, because its value can be tested.
     template<typename Value, typename T>
     std::expected<Value, err::id> convert(T&& value)
     {
@@ -89,8 +96,22 @@ namespace polyglot
     }
   }
 
-  // Names a field and gives its value, the fields of its tuple, or the source of its list. Quote names the quotes around it, one of those in the schema.
-  // Without a value, it only names the quotes of a field that the message sets. Pass the result on directly: it refers to its arguments.
+  /**
+   * Gives the value of one field to frame_builder::fill(), to list_builder::append(), or to the set of the tuple around it.
+   *
+   * - `set<1>(42)` gives a single value.
+   * - `set<2>(set<3>(1), set<4>(2))` gives the members of a tuple, in any order.
+   * - `set<5>(std::array{1, 2})` gives the elements of a list. A function that takes its list_builder can append them as well.
+   * - `set<6>(std::nullopt)` omits a position between separators, and so does an empty `std::optional`.
+   * - `set<7, double_quote>()` only names the quotes of a field that the message sets.
+   *
+   * @tparam Id     The ID of the field.
+   * @tparam Quote  The quotes around the field, one of those in its size policy. Leave it out for a field without quotes.
+   *
+   * @param values  The value, the members, or the source of the elements. They must live until the fill() or append() that gets them returns.
+   *
+   * @return An object that refers to the values. Pass it on directly, and do not store it.
+   */
   template<auto Id, typename Quote = void, typename... Values>
   [[nodiscard]] constexpr detail::given_field<Id, Quote, Values&&...> set(Values&&... values)
   {
@@ -98,4 +119,6 @@ namespace polyglot
 
     return {std::forward_as_tuple(std::forward<Values>(values)...)};
   }
+
+  //! @}
 }

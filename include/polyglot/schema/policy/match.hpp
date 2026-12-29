@@ -4,9 +4,21 @@
 #include <concepts>
 
 
+//! When a frame carries a message.
 namespace polyglot::match
 {
+  //! @addtogroup messages
+  //! @{
+
   // Equals match policy
+  /**
+   * Holds if a field before the contents has this value. The writer writes the value itself.
+   *
+   * `match::equals<id::command, 1>`
+   *
+   * @tparam Id     The ID of a value or an enumeration directly in the frame.
+   * @tparam Value  A value that the field can have.
+   */
   template<auto Id, auto Value>
   struct equals
   {
@@ -18,13 +30,15 @@ namespace polyglot::match
   // All match policy
   namespace detail
   {
+    //! Is the type a match::equals?
     template<typename T>
     inline constexpr bool is_equals = false;
 
+    //! True for every match::equals.
     template<auto Id, auto Value>
     inline constexpr bool is_equals<equals<Id, Value>> = true;
 
-    // IDs of different types name different fields.
+    //! IDs of different types name different fields.
     template<typename First, typename Second>
     consteval bool is_same_field()
     {
@@ -34,6 +48,7 @@ namespace polyglot::match
         return false;
     }
 
+    //! Does every condition name another field?
     template<typename... Conditions>
     consteval bool has_unique_fields()
     {
@@ -44,6 +59,11 @@ namespace polyglot::match
     }
   }
 
+  /**
+   * Holds if all its conditions hold.
+   *
+   * @tparam Conditions  match::equals of different fields, at least one.
+   */
   template<typename... Conditions>
     requires (sizeof...(Conditions) > 0) && (detail::is_equals<Conditions> && ...)
   struct all
@@ -53,6 +73,9 @@ namespace polyglot::match
   // ================
 
   // Always match policy
+  //! Holds for every frame. Only the last message can have it.
   struct always {};
   // ===================
+
+  //! @}
 }

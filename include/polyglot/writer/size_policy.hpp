@@ -22,7 +22,7 @@ namespace polyglot::detail
   // Each write_element() overload writes the content of an element, and around it what the size policy requires.
   // The write_content() overloads are declared later and found through the output when the templates are instantiated.
 
-  // Nothing stands around the content. Without named quotes, this includes a quotable element.
+  //! Nothing stands around the content. Without named quotes, this includes a quotable element.
   template<typename SizePolicy, typename Element, typename... Values>
   void write_element(output& result, const SizePolicy&, const Element& element, Values&&... values)
   {
@@ -31,6 +31,7 @@ namespace polyglot::detail
     write_content(result, element, std::forward<Values>(values)...);
   }
 
+  //! The content must fill the size exactly.
   template<std::size_t N, typename Element, typename... Values>
   void write_element(output& result, const size::fixed<N>&, const Element& element, Values&&... values)
   {
@@ -43,6 +44,7 @@ namespace polyglot::detail
       result.fail(err::id::field_invalid_size);
   }
 
+  //! The prefix is written last, when the size of the content is known.
   template<std::size_t N, typename Codec, typename Element, typename... Values>
   void write_element(output& result, const size::dynamic<N, Codec>&, const Element& element, Values&&... values)
   {
@@ -53,6 +55,7 @@ namespace polyglot::detail
     result.patch(start, [&](std::span<std::uint8_t> prefix) { return size::dynamic<N, Codec>::encode(result.position() - start - N, prefix); });
   }
 
+  //! The terminator stands behind the content.
   template<auto... Bytes, typename Element, typename... Values>
   void write_element(output& result, const size::terminated<Bytes...>&, const Element& element, Values&&... values)
   {
@@ -61,6 +64,7 @@ namespace polyglot::detail
   }
 
   // Named quotes
+  //! The markers of the quotes stand around the content.
   template<typename Open, typename Close, typename Escape, typename Element, typename... Values>
   void write_element(output& result, const size::quote<Open, Close, Escape>&, const Element& element, Values&&... values)
   {
