@@ -174,7 +174,7 @@ namespace polyglot
       auto trim = [](std::span<const std::uint8_t> bytes)
       {
         auto end = std::find_if(bytes.rbegin(), bytes.rend(), [](std::uint8_t byte) { return byte != 0; }).base();
-        return bytes.first(end - bytes.begin());
+        return bytes.first(static_cast<std::size_t>(end - bytes.begin()));
       };
 
       for (auto left = entries.begin(); left != entries.end(); ++left)

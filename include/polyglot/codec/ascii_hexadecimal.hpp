@@ -156,7 +156,7 @@ namespace polyglot::codec::ascii
           magnitude = static_cast<unsigned_type>(unsigned_type{} - magnitude);
       }
 
-      const std::size_t digits = std::max<std::size_t>(1, (std::bit_width(magnitude) + 3) / 4);
+      const std::size_t digits = std::max<std::size_t>(1, (static_cast<std::size_t>(std::bit_width(magnitude)) + 3) / 4);
       const std::size_t digits_start = prefix_size + (negative ? 1 : 0);
       const std::size_t size = digits_start + digits;
       if (bytes.size() < std::max(Width, size))

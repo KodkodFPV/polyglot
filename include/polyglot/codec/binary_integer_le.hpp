@@ -57,7 +57,7 @@ namespace polyglot::codec::bin
       unsigned_type bits{};
 
       for (std::size_t i = 0; i < bytes.size(); ++i)
-        bits |= static_cast<unsigned_type>(bytes[i]) << (i * 8);
+        bits = static_cast<unsigned_type>(bits | (static_cast<unsigned_type>(bytes[i]) << (i * 8)));
 
       if constexpr (std::is_signed_v<T>)
       {

@@ -15,7 +15,12 @@ configure_file(
 add_library(polyglot INTERFACE)
 
 target_compile_features(polyglot INTERFACE cxx_std_23)
-target_include_directories(polyglot INTERFACE
+# Other projects get the headers as system headers, so their compiler reports no warnings about them.
+set(polyglot_include_kind)
+if(NOT PROJECT_IS_TOP_LEVEL)
+  set(polyglot_include_kind SYSTEM)
+endif()
+target_include_directories(polyglot ${polyglot_include_kind} INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
 
@@ -56,6 +61,13 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
 
   list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
   include(Catch)
+
+  # Applications use these levels, so the tests must show what they report. C4459 depends on the global names of a program.
+  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(polyglot_warnings /W4 /wd4459)
+  else()
+    set(polyglot_warnings -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+  endif()
 
   add_executable(polyglot_tests
     tests/compile_check.cpp
@@ -103,6 +115,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/writer_contents.cpp
     tests/writer_round_trip.cpp)
   target_link_libraries(polyglot_tests PRIVATE polyglot Catch2::Catch2WithMain)
+  target_compile_options(polyglot_tests PRIVATE ${polyglot_warnings})
   target_compile_definitions(polyglot_tests PRIVATE
     "POLYGLOT_PROJECT_VERSION=\"${PROJECT_VERSION}\""
     POLYGLOT_PROJECT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}

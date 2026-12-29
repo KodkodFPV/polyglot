@@ -172,21 +172,25 @@ namespace polyglot::detail
       return std::nullopt;
   }
 
-  //! Parses the elements of a list, and checks their number.
+  //! The count ends a closed list without a size of its own.
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
+    requires (traits::is_size_policy_implicit<SizePolicy> && !traits::is_open<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>)
   std::optional<err::id> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
   {
     content.set_overflow(err::id::field_invalid_size);
 
-    // The count ends a closed list without a size of its own.
-    if constexpr (traits::is_size_policy_implicit<SizePolicy> && !traits::is_open<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>)
-    {
-      for (; result.count < MaxNum; ++result.count)
-        if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
-          return failed;
+    for (; result.count < MaxNum; ++result.count)
+      if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
+        return failed;
 
-      return std::nullopt;
-    }
+    return std::nullopt;
+  }
+
+  //! Parses the elements of any other list, and checks their number.
+  template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
+  std::optional<err::id> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
+  {
+    content.set_overflow(err::id::field_invalid_size);
 
     // Without separators, nothing shows where the reserved bytes start, so the elements get everything before them.
     if constexpr (traits::is_split_policy_implicit<SplitPolicy>)

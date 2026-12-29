@@ -54,14 +54,14 @@ TEST_CASE("frame data returns optional leaf references by local ID")
 
   const std::array<std::uint8_t, 2> payload{0x41, 0x42};
   std::get<0>(storage.members).value = payload;
-  std::get<1>(storage.members).value = 7;
+  std::get<1>(storage.members).value = std::uint8_t{7};
   std::get<2>(storage.members).value = 1;
   CHECK(data.get<1>()->data() == payload.data());
   CHECK(data.get<1>()->size() == payload.size());
   CHECK(&data.get<2>() == &std::get<1>(storage.members).value);
   CHECK(&data.get<3>() == &std::get<2>(storage.members).value);
 
-  std::get<1>(storage.members).value = 9;
+  std::get<1>(storage.members).value = std::uint8_t{9};
   CHECK(copied.get<2>() == 9);
   std::get<0>(storage.members).value = std::span<const std::uint8_t>{};
   REQUIRE(copied.get<1>().has_value());
@@ -91,8 +91,8 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   CHECK(records.empty());
 
   list.count = 3;
-  std::get<0>(list.elements[0].members).value = 12;
-  std::get<0>(list.elements[2].members).value = 34;
+  std::get<0>(list.elements[0].members).value = std::uint8_t{12};
+  std::get<0>(list.elements[2].members).value = std::uint8_t{34};
   std::get<1>(list.elements[2].members).value = 1;
 
   CHECK(records.size() == 3);
@@ -109,7 +109,7 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
   static_assert(!has_size<decltype(record)>);
   const auto& value = record.get<1>();
   CHECK(&value == &std::get<0>(list.elements[2].members).value);
-  std::get<0>(list.elements[2].members).value = 99;
+  std::get<0>(list.elements[2].members).value = std::uint8_t{99};
   CHECK(value == 99);
 }
 
@@ -142,11 +142,11 @@ TEST_CASE("frame data reads the header and the message through one scope")
   CHECK_FALSE(data.get<1>().has_value());
   CHECK(data.get<2>().empty());
 
-  std::get<0>(storage.members).value = 1;
-  std::get<0>(reading.members).value = 7;
+  std::get<0>(storage.members).value = std::uint8_t{1};
+  std::get<0>(reading.members).value = std::uint8_t{7};
   auto& records = std::get<1>(reading.members);
   records.count = 1;
-  std::get<0>(records.elements[0].members).value = 9;
+  std::get<0>(records.elements[0].members).value = std::uint8_t{9};
 
   CHECK(&data.get<10>() == &std::get<0>(storage.members).value);
   CHECK(&data.get<1>() == &std::get<0>(reading.members).value);
