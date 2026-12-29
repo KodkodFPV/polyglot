@@ -32,22 +32,27 @@ namespace polyglot
 {
   namespace detail
   {
+    //! Can the value be missing?
     template<typename T>
     inline constexpr bool is_optional = std::same_as<T, std::nullopt_t>;
 
+    //! True for every std::optional.
     template<typename T>
     inline constexpr bool is_optional<std::optional<T>> = true;
 
+    //! Does the size policy list the quote?
     template<typename SizePolicy, typename Quote>
     inline constexpr bool has_quote = false;
 
+    //! Searches the quotes of a size::quoted.
     template<typename... Quotes, typename Quote>
     inline constexpr bool has_quote<size::quoted<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
 
+    //! Searches the quotes of a size::quotable.
     template<typename... Quotes, typename Quote>
     inline constexpr bool has_quote<size::quotable<Quotes...>, Quote> = (std::same_as<Quotes, Quote> || ...);
 
-    // Writes one position of a container, and returns whether it holds an element. An omitted one holds no bytes, not even those of its size policy.
+    //! Writes one position of a container, and returns whether it holds an element. An omitted one holds no bytes, not even those of its size policy.
     template<typename SplitPolicy, typename Element, typename Quote, typename First, typename... Rest>
     bool write_position(output& result, First&& first, Rest&&... rest)
     {
@@ -77,7 +82,7 @@ namespace polyglot
       }
     }
 
-    // Writes one field of a container with the argument that gives it, and returns whether it was not omitted.
+    //! Writes one field of a container with the argument that gives it, and returns whether it was not omitted.
     template<typename SplitPolicy, typename Field, typename... Given>
     bool write_field(output& result, Given&... given)
     {
@@ -90,7 +95,7 @@ namespace polyglot
       return std::apply([&]<typename... Values>(Values&&... values) { return write_position<SplitPolicy, typename Field::element_type, typename given_type::quote_type>(result, std::forward<Values>(values)...); }, std::move(std::get<position>(std::tie(given...)).values));
     }
 
-    // Writes what stands before a position that is not the first one.
+    //! Writes what stands before a position that is not the first one.
     template<typename SplitPolicy>
     void write_separator(output& result)
     {
@@ -98,13 +103,17 @@ namespace polyglot
         result.copy(SplitPolicy::sequence);
     }
 
+    //! Is the element a text?
     template<typename Element>
     inline constexpr bool is_text_value = false;
 
+    //! True for every value with a std::string_view.
     template<typename SizePolicy, typename Codec>
     inline constexpr bool is_text_value<value<std::string_view, SizePolicy, Codec>> = true;
 
     // Each write_content() overload writes what stands between the prefix or the markers of an element.
+
+    //! Writes the value of an element without members.
     template<typename Element, typename Value>
       requires (!concepts::is_divided<Element>)
     void write_content(output& result, const Element&, Value&& value)
@@ -133,6 +142,7 @@ namespace polyglot
       result.write([&](std::span<std::uint8_t> room) { return Element::encode(*converted, room); });
     }
 
+    //! Writes the members of a tuple, with the separators between them.
     template<typename SizePolicy, typename SplitPolicy, typename... Fields, typename... Given>
     void write_content(output& result, const tuple<SizePolicy, SplitPolicy, Fields...>&, Given&&... given)
     {

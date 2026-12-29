@@ -32,24 +32,45 @@
 #include "parser/storage.hpp"
 
 
+//! Parses and writes frames that a schema describes.
 namespace polyglot
 {
+  //! @addtogroup calls
+  //! @{
+
   namespace detail
   {
-    // Does the callback accept every message that the frame can carry?
+    //! Does the callback accept every message that the frame can carry?
     template<typename Callback, typename Frame, typename Contents>
     inline constexpr bool accepts_contents = false;
 
+    //! The callback must take the frame_data of every message.
     template<typename Callback, typename Frame, typename... Messages>
     inline constexpr bool accepts_contents<Callback, Frame, contents<Messages...>> = (std::is_invocable_r_v<void, Callback&, const frame_data<Frame, Messages>&> && ...);
   }
 
+  /**
+   * Parses frames of one schema, and passes each valid one to a callback.
+   *
+   * It owns the storage for the parsed values and never allocates. It can be neither copied nor moved.
+   *
+   * `polyglot::parser parser{frame{}, [](const polyglot::frame_data<frame>& data) { use(data.get<1>()); }};`
+   *
+   * @tparam Frame     The schema, a polyglot::frame. An invalid one does not compile.
+   * @tparam Callback  Accepts `const frame_data<Frame>&`, or `const frame_data<Frame, Content>&` for each of the contents of the frame.
+   */
   template<typename Frame, typename Callback>
   class parser
   {
   public:
+    //! Bytes of the application, which the parser only reads.
     using byte_view = std::span<const std::uint8_t>;
 
+    /**
+     * Takes the schema from the type of the first argument, and stores the callback.
+     *
+     * @param callback  Runs once for each valid frame. Its result is ignored. It must not call process() of the same parser.
+     */
     explicit parser(Frame, Callback callback)
       : m_data{m_storage}
       , m_callback{std::move(callback)}
@@ -68,7 +89,17 @@ namespace polyglot
     parser(parser&&) = delete;
     parser& operator=(parser&&) = delete;
 
-    // One call parses the frame from its first byte; repeating an accumulated prefix repeats the same progress.
+    /**
+     * Parses one frame from the first byte of the data, and calls the callback once if the frame is valid.
+     *
+     * Nothing is kept for the next call. An incomplete frame is parsed again from its first byte.
+     *
+     * @param data  The received bytes, starting with the frame. More bytes may follow. The callback gets spans into them.
+     *
+     * @return The number of bytes of the frame. The next frame starts behind them.
+     * @retval err::id::frame_not_ready  The frame is incomplete. Call again with the same bytes and the new ones behind them.
+     * @retval err::id                   Any other error: the frame is invalid, and the callback has not run.
+     */
     std::expected<std::size_t, err::id> process(byte_view data)
     {
       offsets_type offsets{}; // Where every field starts, and where the last one ends.
@@ -129,7 +160,7 @@ namespace polyglot
     Callback               m_callback;
 
   private:
-    // Reads the bytes that the field at Index may use. The schema selects what ends them: the field itself, a length, or a marker.
+    //! Returns a reader for the bytes that the field at Index may use. The schema selects what ends them: the field itself, a length, or a marker.
     template<std::size_t Index>
     std::expected<detail::reader, err::id> make_reader(byte_view data, const offsets_type& offsets) const
     {
@@ -161,7 +192,7 @@ namespace polyglot
         return detail::reader{input};
     }
 
-    // Checks the length as soon as its range is complete, and the checksum after the last field.
+    //! Checks the length as soon as its range is complete, and the checksum after the last field.
     template<std::size_t Index>
     std::optional<err::id> validate(byte_view data, const offsets_type& offsets) const
     {
@@ -185,6 +216,7 @@ namespace polyglot
       return std::nullopt;
     }
 
+    //! Calls the callback with the frame, and with the message that it carries.
     void deliver()
     {
       if constexpr (traits::position_contents<Frame> != traits::npos)
@@ -199,4 +231,6 @@ namespace polyglot
         std::invoke(m_callback, std::as_const(m_data));
     }
   };
+
+  //! @}
 }

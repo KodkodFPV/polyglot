@@ -16,7 +16,7 @@
 
 namespace polyglot::detail
 {
-  // Returns the width of the escape or closing marker that is escaped here, or zero.
+  //! Returns the width of the escape or closing marker that is escaped here, or zero.
   constexpr std::expected<std::size_t, err::id> escaped_width(const cursor& input, const size::active_quote& quote)
   {
     if (quote.escape.empty())
@@ -35,7 +35,7 @@ namespace polyglot::detail
     return 0;
   }
 
-  // Copies a text without the escapes of its quote. Without a quote, it is copied as it is.
+  //! Copies a text without the escapes of its quote. Without a quote, it is copied as it is.
   inline std::expected<std::string_view, err::id> copy_text(std::string_view text, const size::active_quote* quote, std::span<char> output)
   {
     const std::span bytes{reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};

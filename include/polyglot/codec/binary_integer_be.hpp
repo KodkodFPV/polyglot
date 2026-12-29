@@ -11,8 +11,19 @@
 #include <polyglot/error.hpp>
 
 
+//! Codecs for binary numbers.
 namespace polyglot::codec::bin
 {
+  //! @addtogroup codecs
+  //! @{
+
+  /**
+   * Converts an integer to binary bytes, with the most significant byte first.
+   *
+   * A field may be narrower than the integer. A signed number then keeps its sign.
+   *
+   * @tparam T  An integer of 8, 16, 32, or 64 bits, such as `std::uint16_t`.
+   */
   template<typename T>
   struct integer_be
   {
@@ -25,16 +36,19 @@ namespace polyglot::codec::bin
     using value_type = T;
     static constexpr std::size_t encoded_size = sizeof(T);
 
+    //! Does the codec accept this number of bytes?
     static constexpr bool accepts_size(std::size_t size) noexcept
     {
       return size >= 1 && size <= sizeof(T);
     }
 
+    //! The largest value that this number of bytes can hold.
     static constexpr T max_value(std::size_t size) noexcept
     {
       return static_cast<T>(std::numeric_limits<T>::max() >> (8 * (sizeof(T) - size)));
     }
 
+    //! Returns the value of the bytes.
     constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
@@ -60,6 +74,7 @@ namespace polyglot::codec::bin
         return static_cast<T>(bits);
     }
 
+    //! Writes the value over the whole output, and returns its size.
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
@@ -87,4 +102,6 @@ namespace polyglot::codec::bin
       return bytes.size();
     }
   };
+
+  //! @}
 }

@@ -1,3 +1,17 @@
+/**
+ * @file
+ *
+ * Rejects a schema whose frames could not be parsed or written.
+ *
+ * Everything here runs at compile time. validate_structure() is the entry, and checks the order, the ranges, and the IDs of the fields itself. The sections before it check:
+ *
+ * - Endings: a sequence that ends one thing must not look like the start of another.
+ * - Traversal: the end of every element can be found, and its size fits. The check passes on the same endings as the parser.
+ * - Messages: every condition can hold, and every message fits into the frame.
+ *
+ * A rule about a single policy or element stands in its own declaration.
+ */
+
 #pragma once
 
 #include <cstdint>
@@ -35,12 +49,13 @@ namespace polyglot::check
   namespace detail
   {
     // Endings section
+    //! Does the whole sequence stand at the start of the bytes?
     consteval bool starts_with(std::span<const std::uint8_t> bytes, std::span<const std::uint8_t> sequence)
     {
       return bytes.size() >= sequence.size() && std::ranges::equal(bytes.first(sequence.size()), sequence);
     }
 
-    // A sequence that may end an element. It is also tested where a position starts, unless bytes are reserved before it.
+    //! A sequence that may end an element. It is also tested where a position starts, unless bytes are reserved before it.
     template<auto Sequence, bool IsTested>
     struct ending
     {
@@ -48,17 +63,18 @@ namespace polyglot::check
       static constexpr bool is_tested = IsTested;
     };
 
-    // The same endings that the parser passes to an element.
+    //! The same endings that the parser passes to an element.
     template<typename... Endings>
     struct endings {};
 
+    //! The closing markers of the quotes, each of which ends the content.
     template<typename... Quotes>
     consteval auto closing_endings(std::type_identity<size::quoted<Quotes...>>)
     {
       return endings<ending<Quotes::close, true>...>{};
     }
 
-    // The endings of the content of an element. An end that is known hides those from outside, and so may an enclosure.
+    //! The endings of the content of an element. An end that is known hides those from outside, and so may an enclosure.
     template<typename Policy, typename... Endings>
     consteval auto content_endings(endings<Endings...> outer)
     {
@@ -72,7 +88,7 @@ namespace polyglot::check
         return endings<>{};
     }
 
-    // The endings that a container tests for where one of its positions starts.
+    //! The endings that a container tests for where one of its positions starts.
     template<typename Split, typename... Endings>
     consteval auto position_endings(endings<Endings...> content)
     {
@@ -82,21 +98,21 @@ namespace polyglot::check
         return content;
     }
 
-    // The endings of an element with this many reserved bytes behind it.
+    //! The endings of an element with this many reserved bytes behind it.
     template<std::size_t Reserved, typename... Endings>
     consteval auto element_endings(endings<Endings...>)
     {
       return endings<ending<Endings::sequence, Endings::is_tested && Reserved == 0>...>{};
     }
 
-    // Where both start, the end of the container wins over its separator.
+    //! Where both start, the end of the container wins over its separator.
     template<typename Split, typename... Endings>
     consteval bool separator_conflicts(endings<Endings...>)
     {
       return (starts_with(Split::sequence, Endings::sequence) || ...);
     }
 
-    // An element without an end of its own stops at the first ending, which may stand inside a case.
+    //! An element without an end of its own stops at the first ending, which may stand inside a case.
     template<typename Element, typename... Endings>
     consteval bool cases_contain(endings<Endings...>)
     {
@@ -108,7 +124,7 @@ namespace polyglot::check
       return false;
     }
 
-    // Does a position that holds a case look omitted, or like the end of its container? A prefix or a marker stands before the case.
+    //! Does a position that holds a case look omitted, or like the end of its container? A prefix or a marker stands before the case.
     template<typename Element, typename... Endings>
     consteval bool cases_start_with(endings<Endings...>)
     {
@@ -122,7 +138,7 @@ namespace polyglot::check
       return false;
     }
 
-    // Do an opening marker of the element and an ending start with one another? Where the element starts, the two cannot be told apart.
+    //! Do an opening marker of the element and an ending start with one another? Where the element starts, the two cannot be told apart.
     template<typename Element, typename... Endings>
     consteval bool markers_conflict(endings<Endings...>)
     {
@@ -136,6 +152,7 @@ namespace polyglot::check
       return false;
     }
 
+    //! Rejects an element that cannot be told from a sequence that is tested where the element starts.
     template<typename Element, typename Endings>
     consteval void check_position(Endings)
     {
@@ -145,9 +162,11 @@ namespace polyglot::check
     // =================
 
     // Traversal section
+    //! Rejects an element whose end cannot be found or whose size cannot fit, and checks the elements in it.
     template<bool IndependentEnd, typename Element, typename Endings>
     consteval void check_element(std::type_identity<Element>, Endings);
 
+    //! Checks the members of a tuple with the endings that the parser passes to them.
     template<typename Policy, typename Split, typename... Fields, typename Endings>
     consteval void check_children(std::type_identity<tuple<Policy, Split, Fields...>>, Endings)
     {
@@ -166,6 +185,7 @@ namespace polyglot::check
       }(std::index_sequence_for<Fields...>{});
     }
 
+    //! Checks the element of a list with the endings that the parser passes to it.
     template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split, typename Endings>
     consteval void check_children(std::type_identity<list<Element, Min, Max, Policy, Split>>, Endings)
     {
@@ -179,19 +199,21 @@ namespace polyglot::check
       check_element<!traits::is_split_policy_implicit<Split>>(std::type_identity<Element>{}, element_endings<0>(position_type{}));
     }
 
-    // Can the container hold more than one position, so that its separator must occur?
+    //! Can the tuple hold more than one member, so that its separator must occur?
     template<typename Policy, typename Split, typename... Fields>
     consteval bool separates(std::type_identity<tuple<Policy, Split, Fields...>>)
     {
       return sizeof...(Fields) > 1;
     }
 
+    //! Can the list hold more than one element, so that its separator can occur?
     template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split>
     consteval bool separates(std::type_identity<list<Element, Min, Max, Policy, Split>>)
     {
       return Max > 1;
     }
 
+    //! Checks an element, and then those inside it.
     template<bool IndependentEnd, typename Element, typename Endings>
     consteval void check_element(std::type_identity<Element> element, Endings)
     {
@@ -223,7 +245,7 @@ namespace polyglot::check
       }
     }
 
-    // The marker ends a root field only if the parser searches for it there.
+    //! The marker ends a root field only if the parser searches for it there.
     template<std::size_t Index, typename Frame>
     consteval auto root_endings()
     {
@@ -237,6 +259,7 @@ namespace polyglot::check
         return endings<>{};
     }
 
+    //! Checks every field of a frame.
     template<typename... Fields>
     consteval void check_frame_elements(std::type_identity<frame<Fields...>>)
     {
@@ -252,16 +275,18 @@ namespace polyglot::check
     // =================
 
     // Messages section
+    //! Can the type represent the value exactly?
     template<typename T, auto Value>
     concept holds = std::convertible_to<decltype(Value), T> && requires { typename std::integral_constant<T, T{Value}>; };
 
-    // Can the parsed field ever have this value?
+    //! Can the parsed field ever have this value?
     template<auto Value, typename T, typename Policy, typename Codec>
     consteval bool can_hold(std::type_identity<value<T, Policy, Codec>>)
     {
       return holds<T, Value>;
     }
 
+    //! An enumeration only has the values of its cases.
     template<auto Value, typename T, typename Policy, typename... Cases>
     consteval bool can_hold(std::type_identity<enumeration<T, Policy, Cases...>>)
     {
@@ -271,6 +296,7 @@ namespace polyglot::check
         return false;
     }
 
+    //! Rejects a condition that names no suitable field, or that never holds.
     template<typename... Fields, auto Id, auto Value>
     consteval void check_match(std::type_identity<frame<Fields...>>, std::type_identity<match::equals<Id, Value>>)
     {
@@ -293,19 +319,21 @@ namespace polyglot::check
       }
     }
 
+    //! Checks every condition.
     template<typename... Fields, typename... Conditions>
     consteval void check_match(std::type_identity<frame<Fields...>> root, std::type_identity<match::all<Conditions...>>)
     {
       (check_match(root, std::type_identity<Conditions>{}), ...);
     }
 
+    //! There is nothing to check.
     template<typename... Fields>
     consteval void check_match(std::type_identity<frame<Fields...>>, std::type_identity<match::always>)
     {
 
     }
 
-    // The parser reads a message like an implicit tuple in the region of contents.
+    //! The parser reads a message like an implicit tuple in the region of contents.
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message_elements(std::type_identity<frame<Fields...>>, std::type_identity<content<Policy, Members...>>)
     {
@@ -319,6 +347,7 @@ namespace polyglot::check
       }(std::index_sequence_for<Members...>{});
     }
 
+    //! Rejects a message that the length of the frame cannot state.
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message_length(std::type_identity<frame<Fields...>>, std::type_identity<content<Policy, Members...>>)
     {
@@ -334,6 +363,7 @@ namespace polyglot::check
       }
     }
 
+    //! Checks one message together with the frame around it.
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message(std::type_identity<frame<Fields...>> root, std::type_identity<content<Policy, Members...>> message)
     {
@@ -348,6 +378,7 @@ namespace polyglot::check
       check_message_length(root, message);
     }
 
+    //! Checks every message of the frame.
     template<typename... Fields, typename... Messages>
     consteval void check_messages(std::type_identity<frame<Fields...>> root, std::type_identity<contents<Messages...>>)
     {
@@ -356,6 +387,7 @@ namespace polyglot::check
     // ================
   }
 
+  //! Rejects an invalid schema at compile time. The parser and the writer rely on it, and do not repeat its checks.
   template<typename... Fields>
   consteval void validate_structure(std::type_identity<frame<Fields...>>)
   {

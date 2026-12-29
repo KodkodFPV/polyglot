@@ -18,24 +18,39 @@
 
 namespace polyglot::codec::ascii
 {
+  //! @addtogroup codecs
+  //! @{
+
+  //! The settings of ascii::hexadecimal.
   namespace hex
   {
+    //! What stands before the digits.
     enum class prefix : std::uint8_t
     {
-      none,
-      lower,
-      upper,
+      none,  //!< No prefix.
+      lower, //!< The prefix `0x`.
+      upper, //!< The prefix `0X`.
     };
 
+    //! The letters of the digits from ten to fifteen.
     enum class letter_case : std::uint8_t
     {
-      lower,
-      upper,
-      mixed,
+      lower, //!< `a` to `f`.
+      upper, //!< `A` to `F`.
+      mixed, //!< Reads both, and writes `a` to `f`.
     };
   }
 
-  // Width is the smallest number of bytes to write: a shorter number gets zeros after its sign and prefix.
+  /**
+   * Converts an integer to hexadecimal digits, such as `-0x2A`.
+   *
+   * `ascii::hexadecimal<std::uint8_t, ascii::hex::prefix::none, ascii::hex::letter_case::upper, 2>` writes 10 as `0A`.
+   *
+   * @tparam T           An integer of at most 64 bits, but not `bool`.
+   * @tparam Prefix      What stands before the digits, for reading and for writing.
+   * @tparam LetterCase  The letters of the digits, for reading and for writing.
+   * @tparam Width       The smallest number of characters that are written. A shorter number gets zeros behind its sign and prefix.
+   */
   template<typename T, hex::prefix Prefix = hex::prefix::none, hex::letter_case LetterCase = hex::letter_case::upper, std::size_t Width = 1>
   struct hexadecimal
   {
@@ -46,8 +61,10 @@ namespace polyglot::codec::ascii
     using unsigned_type = std::make_unsigned_t<T>;
     static constexpr std::size_t prefix_size = Prefix == hex::prefix::none ? 0 : 2;
 
+    //! Is a field of this fixed size wide enough? Decoding does not test it.
     static constexpr bool accepts_size(std::size_t size) noexcept { return size >= std::max(Width, prefix_size + 1); }
 
+    //! The largest value that this number of bytes can hold.
     static constexpr T max_value(std::size_t size) noexcept
     {
       constexpr std::size_t width = 2 * sizeof(T);
@@ -60,6 +77,7 @@ namespace polyglot::codec::ascii
       return digits >= width ? std::numeric_limits<T>::max() : static_cast<T>((std::uint64_t{1} << (4 * digits)) - 1);
     }
 
+    //! Returns the error of bytes that are no such number, or nothing.
     static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if constexpr (std::is_signed_v<T>)
@@ -101,6 +119,7 @@ namespace polyglot::codec::ascii
       return err::id::codec_invalid_format;
     }
 
+    //! Returns the value of the bytes.
     constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
@@ -125,6 +144,7 @@ namespace polyglot::codec::ascii
       return static_cast<T>(negative ? unsigned_type{} - magnitude : magnitude);
     }
 
+    //! Writes the value at the start of the output, and returns the number of bytes.
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       auto magnitude = static_cast<unsigned_type>(value);
@@ -164,4 +184,6 @@ namespace polyglot::codec::ascii
       return detail::fill_zeros<Width, prefix_size>(bytes, size);
     }
   };
+
+  //! @}
 }

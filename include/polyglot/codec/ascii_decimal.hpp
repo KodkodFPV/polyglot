@@ -15,9 +15,20 @@
 #include <polyglot/codec/ascii_zeros.hpp>
 
 
+//! Codecs for numbers and texts in ASCII. They accept zero bytes behind the value as padding.
 namespace polyglot::codec::ascii
 {
-  // Width is the smallest number of bytes to write: a shorter number gets zeros after its sign.
+  //! @addtogroup codecs
+  //! @{
+
+  /**
+   * Converts an integer to decimal digits, such as `-42`.
+   *
+   * `ascii::decimal<std::uint16_t, 5>` writes 42 as `00042`.
+   *
+   * @tparam T      An integer of at most 64 bits, but not `bool`.
+   * @tparam Width  The smallest number of characters that are written. A shorter number gets zeros behind its sign.
+   */
   template<typename T, std::size_t Width = 1>
   struct decimal
   {
@@ -26,8 +37,10 @@ namespace polyglot::codec::ascii
 
     using value_type = T;
 
+    //! Is a field of this fixed size wide enough? Decoding does not test it.
     static constexpr bool accepts_size(std::size_t size) noexcept { return size >= Width; }
 
+    //! The largest value that this number of bytes can hold.
     static constexpr T max_value(std::size_t size) noexcept
     {
       constexpr T limit = std::numeric_limits<T>::max();
@@ -39,6 +52,7 @@ namespace polyglot::codec::ascii
       return value;
     }
 
+    //! Returns the error of bytes that are no such number, or nothing.
     static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes)
     {
       if (bytes.empty())
@@ -72,6 +86,7 @@ namespace polyglot::codec::ascii
       return err::id::codec_invalid_format;
     }
 
+    //! Returns the value of the bytes.
     constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
@@ -93,6 +108,7 @@ namespace polyglot::codec::ascii
       return value;
     }
 
+    //! Writes the value at the start of the output, and returns the number of bytes.
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       char* first = reinterpret_cast<char*>(bytes.data());
@@ -104,4 +120,6 @@ namespace polyglot::codec::ascii
       return detail::fill_zeros<Width>(bytes, static_cast<std::size_t>(result.ptr - first));
     }
   };
+
+  //! @}
 }

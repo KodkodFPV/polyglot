@@ -19,6 +19,30 @@ target_include_directories(polyglot INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
 
+# The pages of the public API, only on demand: cmake --build build --target polyglot_docs
+if(PROJECT_IS_TOP_LEVEL)
+  find_package(Doxygen QUIET)
+  if(DOXYGEN_FOUND)
+    set(DOXYGEN_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/docs")
+    set(DOXYGEN_STRIP_FROM_PATH "${PROJECT_SOURCE_DIR}/include")
+    set(DOXYGEN_STRIP_FROM_INC_PATH "${PROJECT_SOURCE_DIR}/include")
+    set(DOXYGEN_FILE_PATTERNS *.hpp *.md)
+    set(DOXYGEN_USE_MDFILE_AS_MAINPAGE README.md)
+    set(DOXYGEN_MARKDOWN_ID_STYLE GITHUB)
+    set(DOXYGEN_JAVADOC_AUTOBRIEF YES)
+    set(DOXYGEN_QUIET YES)
+
+    # Only names with a comment appear. A wrong @param is an error, but a wrong name behind @tparam or @retval is not.
+    set(DOXYGEN_EXCLUDE_SYMBOLS polyglot::detail polyglot::*::detail polyglot::check polyglot::traits)
+    set(DOXYGEN_HIDE_UNDOC_CLASSES YES)
+    set(DOXYGEN_HIDE_UNDOC_MEMBERS YES)
+    set(DOXYGEN_WARN_IF_UNDOCUMENTED NO)
+    set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)
+
+    doxygen_add_docs(polyglot_docs docs/groups.dox include README.md)
+  endif()
+endif()
+
 if(PROJECT_IS_TOP_LEVEL)
   include(CTest)
 endif()

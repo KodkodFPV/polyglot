@@ -1,0 +1,71 @@
+/**
+ * @defgroup calls Calls
+ *
+ * Parse and write frames.
+ *
+ * polyglot::parser passes each valid frame to a callback as polyglot::frame_data. polyglot::writer calls a callback that fills a frame through polyglot::frame_builder. A call that gives no result returns a polyglot::err::id.
+ */
+
+/**
+ * @defgroup schema Schema
+ *
+ * Describe a frame.
+ *
+ * A polyglot::frame lists its fields in the order of their bytes. The parser and the writer use the same one.
+ */
+
+/**
+ * @defgroup framing Framing fields
+ * @ingroup schema
+ *
+ * Mark where a frame starts and ends, and state its length and its checksum. They stand in a frame without an ID.
+ */
+
+/**
+ * @defgroup elements Elements
+ * @ingroup schema
+ *
+ * Hold a single value: raw bytes, a decoded value, or one of several cases.
+ *
+ * A list holds elements directly. Everywhere else, a polyglot::field gives an element its ID.
+ */
+
+/**
+ * @defgroup containers Containers
+ * @ingroup schema
+ *
+ * Give an element an ID, or put several elements together.
+ */
+
+/**
+ * @defgroup messages Messages
+ * @ingroup schema
+ *
+ * Let one frame carry different fields. The fields in front of them select the message.
+ */
+
+/**
+ * @defgroup sizes Size policies
+ * @ingroup schema
+ *
+ * Say where an element ends. Every element and every container has one.
+ */
+
+/**
+ * @defgroup splits Split policies
+ * @ingroup schema
+ *
+ * Say what stands between the elements of a container.
+ */
+
+/**
+ * @defgroup codecs Codecs
+ *
+ * Convert a value to and from its bytes. An application can write its own, see polyglot::concepts::codec_value.
+ */
+
+/**
+ * @namespace polyglot::codec
+ *
+ * Conversions between values and bytes.
+ */

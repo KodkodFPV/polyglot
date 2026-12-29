@@ -346,7 +346,13 @@ polyglot::writer place_writer{place_frame{}, [](auto& data)
 }};
 ```
 
-This writes `"say \"hi\"",42\n`: in a text, the writer puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The writer never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
+This writes the following line:
+
+```text
+"say \"hi\"",42\n
+```
+
+In a text, the writer puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The writer never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
 
 A `list` takes a range of values, such as a `std::array` or a `std::vector`, or a function that appends the elements:
 
@@ -470,6 +476,17 @@ using line_frame = polyglot::frame<key, polyglot::contents<ok, quality, other>, 
 The empty case matches when no other one can. Without it, a line with an unlisted key is an error. A line that only starts with a listed key, such as `OKAY`, selects that key and is then an error too. If one key starts another, such as `+CREG` and `+CREGX`, the shorter one is complete only after the next byte arrives, so include the byte that follows a key in its case, as in `+CSQ: `.
 
 The parser does not track requests. If a message is a response, the callback decides which request it answers.
+
+## Reference
+
+The headers describe every type and function that an application uses, so an editor shows the description next to the name. With Doxygen installed, the same text is available as pages. Run this in the folder of polyglot itself:
+
+```text
+cmake -S . -B build
+cmake --build build --target polyglot_docs
+```
+
+Then open `build/docs/html/index.html`.
 
 ## Exact behavior
 

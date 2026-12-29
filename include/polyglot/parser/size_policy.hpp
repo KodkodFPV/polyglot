@@ -26,7 +26,7 @@ namespace polyglot::detail
   // Each parse_element() overload finds the content of an element, parses it, and moves the input behind the whole element.
   // The parse_content() overloads for a reader are declared later and found through it when the templates are instantiated.
 
-  // An element without members interprets its bytes at once, after their end is found.
+  //! An element without members interprets its bytes at once, after their end is found.
   template<typename Element>
   std::optional<err::id> decode_value(const reader& input, std::span<const std::uint8_t> bytes, storage<Element>& result)
   {
@@ -43,7 +43,7 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
-  // The content is known and has arrived.
+  //! The content is known and has arrived.
   template<typename Element>
   std::optional<err::id> parse_complete(const reader& input, std::expected<std::span<const std::uint8_t>, err::id> bytes, storage<Element>& result)
   {
@@ -57,7 +57,7 @@ namespace polyglot::detail
     return content.is_finished() ? std::nullopt : std::optional{err::id::field_invalid_size};
   }
 
-  // The sequence must stand behind the content. Missing is the error if something else does. Moves the input behind the sequence.
+  //! The sequence must stand behind the content. Missing is the error if something else does. Moves the input behind the sequence.
   template<typename Element>
   std::optional<err::id> parse_ended(reader& input, reader content, std::span<const std::uint8_t> sequence, err::id missing, storage<Element>& result)
   {
@@ -92,12 +92,14 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
+  //! The size of the content is known.
   template<std::size_t N, typename Element>
   std::optional<err::id> parse_element(reader& input, const size::fixed<N>&, storage<Element>& result)
   {
     return parse_complete(input, input.take(N), result);
   }
 
+  //! The prefix holds the size of the content.
   template<std::size_t N, typename Codec, typename Element>
   std::optional<err::id> parse_element(reader& input, const size::dynamic<N, Codec>&, storage<Element>& result)
   {
@@ -108,6 +110,7 @@ namespace polyglot::detail
     return parse_complete(input, input.take(*count), result);
   }
 
+  //! The content ends at the terminator.
   template<auto... Bytes, typename Element>
   std::optional<err::id> parse_element(reader& input, const size::terminated<Bytes...>& policy, storage<Element>& result)
   {
@@ -120,6 +123,7 @@ namespace polyglot::detail
     return parse_ended(input, *content, policy.terminator_sequence, err::id::field_invalid_terminator, result);
   }
 
+  //! Only the content itself, or what stands around the element, ends it.
   template<typename Element>
   std::optional<err::id> parse_element(reader& input, const size::implicit&, storage<Element>& result)
   {
@@ -137,7 +141,7 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
-  // An element in quotes. Only quotable accepts one without them.
+  //! An element in quotes. Only quotable accepts one without them.
   template<typename Policy, typename Element>
     requires (traits::is_size_policy_quoted<Policy> || traits::is_size_policy_quotable<Policy>)
   std::optional<err::id> parse_element(reader& input, const Policy& policy, storage<Element>& result)
@@ -165,7 +169,7 @@ namespace polyglot::detail
     return parse_ended(input, *content, close.sequence, err::id::field_invalid_quote, result);
   }
 
-  // Only an enumeration has this policy.
+  //! Only an enumeration has this policy.
   template<typename Element>
   std::optional<err::id> parse_element(reader& input, const size::matched&, storage<Element>& result)
   {

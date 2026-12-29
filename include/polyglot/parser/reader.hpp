@@ -1,3 +1,17 @@
+/**
+ * @file
+ *
+ * Finds where an element ends. It knows bytes, but no elements of a schema.
+ *
+ * A reader stands for the bytes that one element may use. Three things tell it where they end:
+ *
+ * - A known end: a size, a length, or the bytes that are reserved for the elements behind this one.
+ * - Sequences that may end the element: the terminator, closing marker, or separator of the element or of a container around it, or the marker that ends the frame.
+ * - The quotes around the element, whose escapes hide a closing marker.
+ *
+ * An element inside another one gets a reader of its own, made by rest(), before(), until(), within(), over(), or with(). The outer reader then moves behind what the inner one has taken.
+ */
+
 #pragma once
 
 #include <cstdint>
@@ -15,7 +29,7 @@
 
 namespace polyglot::detail
 {
-  // A sequence that may end an element, and the ones of the containers further out.
+  //! A sequence that may end an element, and the ones of the containers further out.
   struct ending
   {
     std::span<const std::uint8_t> sequence{};
@@ -23,13 +37,14 @@ namespace polyglot::detail
     const ending*                 outer    = nullptr;
   };
 
-  // A cursor over the input of one element that also knows what may end it. It knows bytes, but no elements of a schema.
+  //! A cursor over the input of one element that also knows what may end it. It knows bytes, but no elements of a schema.
   class reader : public cursor
   {
   public:
     using cursor::cursor;
 
-    // Other limits. Each reader starts at the position of this one and counts from there.
+    // Other limits
+    //! The same limits, but counted from the position of this reader. All of these functions count from there.
     constexpr reader rest() const
     {
       auto result = *this;
@@ -38,7 +53,7 @@ namespace polyglot::detail
       return result;
     }
 
-    // Leaves the last bytes to the elements behind this one.
+    //! Leaves the last bytes to the elements behind this one.
     constexpr std::expected<reader, err::id> before(std::size_t suffix) const
     {
       if (suffix > m_end)
@@ -52,7 +67,7 @@ namespace polyglot::detail
       return result;
     }
 
-    // Only the terminator may end this reader before its known end, which must have room for it.
+    //! Only the terminator may end this reader before its known end, which must have room for it.
     constexpr std::expected<reader, err::id> until(const ending& terminator) const
     {
       if (terminator.sequence.size() > m_end)
@@ -66,7 +81,7 @@ namespace polyglot::detail
       return result;
     }
 
-    // The same for the closing marker of an enclosure, which brings its escape.
+    //! The same for the closing marker of an enclosure, which brings its escape.
     constexpr std::expected<reader, err::id> within(const size::active_quote& quote, const ending& close) const
     {
       if (close.sequence.size() > m_end)
@@ -81,7 +96,7 @@ namespace polyglot::detail
       return result;
     }
 
-    // These bytes have arrived, and nothing else ends them. The escapes in them stay those of the enclosure around them.
+    //! These bytes have arrived, and nothing else ends them. The escapes in them stay those of the enclosure around them.
     constexpr reader over(byte_view bytes) const
     {
       reader result{bytes, bytes.size()};
@@ -90,13 +105,13 @@ namespace polyglot::detail
       return result;
     }
 
-    // The separator stands before the reserved bytes of this reader.
+    //! The separator stands before the reserved bytes of this reader.
     constexpr ending make_separator(byte_view sequence) const
     {
       return {sequence, m_reserved, m_endings};
     }
 
-    // The separator may end this reader as well, which is a position between separators.
+    //! The separator may end this reader as well, which is a position between separators.
     constexpr reader with(const ending& separator) const
     {
       auto result = rest();
@@ -108,12 +123,13 @@ namespace polyglot::detail
     // ============
 
     // State
+    //! Can a sequence end this reader?
     constexpr bool has_endings() const
     {
       return m_endings != nullptr;
     }
 
-    // Do reserved bytes stand before a sequence that may end this reader?
+    //! Do reserved bytes stand before a sequence that may end this reader?
     constexpr bool has_reserved() const
     {
       for (const auto* ending = m_endings; ending; ending = ending->outer)
@@ -123,13 +139,13 @@ namespace polyglot::detail
       return false;
     }
 
-    // The quote of the innermost enclosure around the position, or null.
+    //! The quote of the innermost enclosure around the position, or null.
     constexpr const size::active_quote* quote() const
     {
       return m_quote;
     }
 
-    // Does the content end here? Reserved bytes hide the sequence behind them, and an escape the closing marker in it.
+    //! Does the content end here? Reserved bytes hide the sequence behind them, and an escape the closing marker in it.
     constexpr std::expected<bool, err::id> ends() const
     {
       if (is_finished())
@@ -157,7 +173,7 @@ namespace polyglot::detail
       return result;
     }
 
-    // Is this a whole position between separators, which may be omitted?
+    //! Is this a whole position between separators, which may be omitted?
     constexpr bool is_position() const
     {
       return m_is_position;
@@ -165,7 +181,7 @@ namespace polyglot::detail
     // =====
 
     // Movement
-    // Takes everything before the nearest sequence that may end this reader and before the bytes reserved there, or before the known end.
+    //! Takes everything before the nearest sequence that may end this reader and before the bytes reserved there, or before the known end.
     constexpr std::expected<byte_view, err::id> take_rest()
     {
       if (!has_endings())
@@ -218,7 +234,7 @@ namespace polyglot::detail
     bool                      m_is_position = false;
 
   private:
-    // Returns the ending that stands here, or null. Of several, the outermost one wins. The end of this reader counts the reserved bytes.
+    //! Returns the ending that stands here, or null. Of several, the outermost one wins. The end of this reader counts the reserved bytes.
     constexpr std::expected<const ending*, err::id> find_ending() const
     {
       std::expected<const ending*, err::id> result = nullptr;

@@ -11,12 +11,22 @@
 
 namespace polyglot::codec::ascii
 {
+  //! @addtogroup codecs
+  //! @{
+
+  /**
+   * Checks a text of 7-bit characters. It does not know quotes and escapes.
+   *
+   * `value<std::string_view, size::terminated<'\n'>, ascii::text>`
+   */
   struct text
   {
     using value_type = std::string_view;
 
+    //! Accepts every number of bytes.
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
+    //! Returns a view of the bytes without the zeros behind the text.
     constexpr std::expected<std::string_view, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       std::size_t text_size = bytes.size();
@@ -39,6 +49,7 @@ namespace polyglot::codec::ascii
       return std::string_view{reinterpret_cast<const char*>(bytes.data()), text_size};
     }
 
+    //! Copies the text to the start of the output, and returns its size.
     constexpr std::expected<std::size_t, err::id> encode(std::string_view value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (value.size() > bytes.size())
@@ -54,4 +65,6 @@ namespace polyglot::codec::ascii
       return value.size();
     }
   };
+
+  //! @}
 }

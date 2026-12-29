@@ -12,6 +12,7 @@
 
 namespace polyglot::traits
 {
+  //! Returns From and To of the length or the checksum at this position.
   template<std::size_t Pos, typename... Fields>
   consteval auto range()
   {
