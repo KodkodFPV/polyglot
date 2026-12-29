@@ -10,6 +10,7 @@ endforeach()
 add_library(polyglot_header_checks OBJECT ${header_sources})
 set_target_properties(polyglot_header_checks PROPERTIES UNITY_BUILD OFF)
 target_link_libraries(polyglot_header_checks PRIVATE polyglot)
+target_compile_options(polyglot_header_checks PRIVATE ${polyglot_warnings})
 add_dependencies(polyglot_tests polyglot_header_checks)
 
 # Each invalid program is one direct call of the compiler, which only checks it and writes no files.

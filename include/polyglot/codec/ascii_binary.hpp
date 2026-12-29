@@ -124,7 +124,7 @@ namespace polyglot::codec::ascii
     constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       const auto bits = std::bit_cast<unsigned_type>(value);
-      const std::size_t digits = std::max<std::size_t>(1, std::bit_width(bits));
+      const std::size_t digits = std::max<std::size_t>(1, static_cast<std::size_t>(std::bit_width(bits)));
       const std::size_t size = prefix_size + digits;
       if (bytes.size() < std::max(Width, size))
         return std::unexpected(err::id::codec_value_out_of_range);

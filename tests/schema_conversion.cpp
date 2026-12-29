@@ -306,7 +306,7 @@ TEST_CASE("a binary value takes its encoded size under every open size")
 TEST_CASE("missing room is reported before a value that does not fit")
 {
   std::array<std::uint8_t, 1> output{};
-  for (const std::size_t count : {100, 300})
+  for (const std::size_t count : {100u, 300u})
   {
     CHECK(length<2, decimal>::encode(count, output) == std::unexpected(err::id::codec_value_out_of_range));
     CHECK(size::dynamic<2, decimal>::encode(count, output) == std::unexpected(err::id::codec_value_out_of_range));

@@ -93,9 +93,9 @@ namespace polyglot::traits
   template<std::size_t Index, typename Frame>
   inline constexpr bool is_covered = []
   {
-    if constexpr (constexpr auto length = position_length<Frame>; length != npos && length < Index)
+    if constexpr (position_length<Frame> < Index) // npos is never less.
     {
-      using length_type = std::tuple_element_t<length, typename Frame::fields_type>;
+      using length_type = std::tuple_element_t<position_length<Frame>, typename Frame::fields_type>;
       return length_type::from <= Index && Index <= length_type::to;
     }
     else
