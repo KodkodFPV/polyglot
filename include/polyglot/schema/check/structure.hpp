@@ -259,18 +259,21 @@ namespace polyglot::check
         return endings<>{};
     }
 
+    //! Checks the element at one position of a frame, if a field stands there.
+    template<std::size_t Index, typename Frame>
+    consteval void check_frame_element()
+    {
+      using field_type = std::tuple_element_t<Index, typename Frame::fields_type>;
+
+      if constexpr (traits::is_field<field_type>)
+        check_element<traits::suffix_width<Index, Frame>.has_value()>(std::type_identity<typename field_type::element_type>{}, root_endings<Index, Frame>());
+    }
+
     //! Checks every field of a frame.
     template<typename... Fields>
     consteval void check_frame_elements(std::type_identity<frame<Fields...>>)
     {
-      [&]<std::size_t... I>(std::index_sequence<I...>)
-      {
-        ([&]
-        {
-          if constexpr (traits::is_field<Fields>)
-            check_element<traits::suffix_width<I, frame<Fields...>>.has_value()>(std::type_identity<typename Fields::element_type>{}, root_endings<I, frame<Fields...>>());
-        }(), ...);
-      }(std::index_sequence_for<Fields...>{});
+      []<std::size_t... I>(std::index_sequence<I...>) { (check_frame_element<I, frame<Fields...>>(), ...); }(std::index_sequence_for<Fields...>{});
     }
     // =================
 
