@@ -147,22 +147,4 @@ namespace polyglot::detail
     else if constexpr (requires { result.members; })
       std::apply([](auto&... members) { (clear(members), ...); }, result.members);
   }
-
-  // Gives the quote to every text of a parsed result. A text inside an inner enclosure already has its own.
-  template<typename Element>
-  constexpr void set_quote(storage<Element>& result, const size::active_quote& quote)
-  {
-    if constexpr (is_text<storage<Element>>)
-    {
-      if (!result.quote)
-        result.quote = &quote;
-    }
-    else if constexpr (requires { result.count; })
-    {
-      for (auto& child : std::span{result.elements}.first(result.count))
-        set_quote(child, quote);
-    }
-    else if constexpr (requires { result.members; })
-      std::apply([&](auto&... members) { (set_quote(members, quote), ...); }, result.members);
-  }
 }

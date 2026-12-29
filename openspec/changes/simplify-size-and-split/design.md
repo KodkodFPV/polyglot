@@ -81,7 +81,7 @@ Alternatives that were rejected:
 `quoted` parses like `terminated` with an opening marker before it. The closing marker is the only sequence that the content sees, and the reader holds the escape of the innermost quotes:
 
 - A search skips a complete `Escape + Escape` and `Escape + Close`.
-- A closing marker that starts such a pair ends nothing. Quotes with `Escape == Close` still wait for the byte behind it.
+- A closing marker that starts such a pair ends nothing, and quotes with `Escape == Close` wait for the byte behind it. Only behind the last member of an implicit tuple does it always close, because nothing else can stand there. Two neighboring fields in such quotes can then be read.
 - A text takes the quotes from its reader, so `set_quote` no longer walks through finished results.
 
 An enclosed container has no known end any more. Its elements are parsed as they arrive.
@@ -109,15 +109,36 @@ Existing tests may change only where the delta specs or this table say so. Every
 | The same in an enclosed implicit tuple | `field_invalid_size` | `field_invalid_quote` |
 | Too few bytes in a known region for an implicit list of a fixed count with `size::implicit` | `container_invalid_count` | the error of an element that does not fit |
 | Invalid element of an enclosed container that is not complete | `frame_not_ready` | the error of the element |
+| Invalid element of a closed container behind a `length`, before the container is complete | `frame_not_ready` | the error of the element |
+| Closed container that is shorter than its `length` states | `field_invalid_size` | `field_invalid_length` |
 | Reserved bytes that start with the separator, such as `a,b,\n` with one of them | read | an error |
-| Last position omitted before reserved fields, if its element requires quotes | read | `field_invalid_quote` |
-| Implicit list of quoted elements before reserved fields, with the marker inside | read | cut at the marker |
+| Empty list, or last position omitted, before reserved fields, if the element requires quotes or is a container that needs bytes | read | an error, such as `field_invalid_quote` or `container_invalid_count` |
+| Last position without bytes before reserved fields, if the element is closed or a container and needs none, such as an `enumeration` with an empty case | omitted | present, with the value of that case |
+| Implicit list with a variable count before reserved fields, with the marker inside an element | read, unless a marker stood where the look ahead found it | cut at the marker |
+| Other bytes than a separator behind a closed element before reserved fields | `field_invalid_separator` | the error of what follows, such as `field_invalid_stop` |
+| Marker of an enclosed container inside an element that ends itself | `field_invalid_quote`, or another error | read, or `frame_not_ready` until the closing marker arrives |
 | Opening marker that starts with a separator or an end around it | valid | rejected |
+
+## Results
+
+The old and the new parser read the same 342,000 inputs of 57 schemas, which together use every element, size policy, split policy, and several quotes: valid frames, changed ones, and random bytes. In 32 schemas, every result is equal, or only the code of an error differs. All other differences belong to "Changed results". Each valid frame that only the old parser read has a marker or separator in a reserved field, a marker in a list without separators, or an empty last position or list of the kind in the table. Such frames were frequent, because the generator filled the reserved fields with random bytes, among them many separators and markers.
+
+Measured with GCC 15.2 for a program with three parsers and one writer, before and after:
+
+| | Before | After |
+| :-- | --: | --: |
+| Lines of the schema, parser, and writer, without empty ones | 3534 | 3326 |
+| Code size with `-O2` / `-Os`, bytes | 19,744 / 16,928 | 19,500 / 17,536 |
+| Length, records, checksum, `-O2` / `-Os`, ns | 186 / 551 | 160 / 328 |
+| Row with quotes, `-O2` / `-Os`, ns | 476 / 1261 | 394 / 1060 |
+| Row before a field and a marker, `-O2` / `-Os`, ns | 211 / 760 | 196 / 445 |
+| Writer, `-O2` / `-Os`, ns | 76 / 302 | 74 / 304 |
+
+The code shrank by 6 %, mostly in the schema. The parser kept its size, because its reader now also searches for closing markers. With `-Os`, the program grew by 3.6 %.
 
 ## Risks / Trade-offs
 
 - **A marker in an implicit list before reserved fields can give a wrong frame without an error** → `README.md` says that binary data and binary checksums before a marker need a `length`. A `checksum` field finds almost all of these frames.
 - **Fewer dead schemas are rejected**, such as a list terminated by `"` of tuples whose first member is quoted with `"` → the first test of such a schema fails.
 - **A list that is cut out is read twice**, once for the sequence and once for the elements → only this kind of list, and both passes are linear.
-- **The estimate of removed code is not measured.** About a fifth of the roughly 2300 lines of the schema, parser, and writer should go → task 8.2 measures it, together with code size and time.
-- **The model covers two kinds of frames only** → task 8.1 compares the old and the new parser on every kind of schema that both accept.
+- **Before a marker without a `length`, a list of quoted elements, or of containers that need bytes, cannot be empty** → an error reports it, and `README.md` names it. The old look ahead read such frames.

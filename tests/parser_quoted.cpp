@@ -24,7 +24,7 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
 namespace
 {
-  using rest = polyglot::bytes<size::to_region_end>;
+  using rest = polyglot::bytes<size::implicit>;
   using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
   using comma = split::delimited<','>;
 
@@ -36,7 +36,7 @@ namespace
   template<typename Policy>
   using text_of = polyglot::value<std::string_view, Policy, polyglot::codec::ascii::text>;
 
-  using plain_text = text_of<size::to_region_end>;
+  using plain_text = text_of<size::implicit>;
   using text = text_of<size::quotable<double_quote>>;
 
   template<typename Data, auto Id>
@@ -254,27 +254,28 @@ TEST_CASE("parser quoted tells an enclosed empty text from an omitted one")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser quoted fixed slots bound their enclosures")
+TEST_CASE("parser quoted known contents bound their enclosures")
 {
-  using slots = polyglot::tuple<size::dynamic<1, u8>, split::fixed<4>, polyglot::field<1, cell>, polyglot::field<2, cell>>;
-  using frame = polyglot::frame<polyglot::field<10, slots>>;
+  using part = polyglot::tuple<size::fixed<4>, split::implicit, polyglot::field<1, polyglot::bytes<size::quoted<double_quote>>>>;
+  using parts = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, part>, polyglot::field<2, part>>;
+  using frame = polyglot::frame<polyglot::field<10, parts>>;
 
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
-    CHECK(ascii_text(*data.get<10>().get<1>()).compare("ab") == 0);
-    CHECK(ascii_text(*data.get<10>().get<2>()).compare("cd") == 0);
+    CHECK(ascii_text(*data.get<10>().get<1>().get<1>()).compare("ab") == 0);
+    CHECK(ascii_text(*data.get<10>().get<2>().get<1>()).compare("cd") == 0);
   }};
 
   CHECK(parser.process(ascii_bytes("\x08\"ab\"\"cd\"")) == 9);
   CHECK(calls == 1);
 
-  // The closing marker lies outside the first slot.
+  // The closing marker lies outside the first part.
   CHECK(parser.process(ascii_bytes("\x08\"abcdef\"")) == std::unexpected(polyglot::err::id::field_invalid_quote));
-  // The enclosure does not fill its slot.
+  // The enclosure does not fill its part.
   CHECK(parser.process(ascii_bytes("\x08\"a\"x\"cd\"")) == std::unexpected(polyglot::err::id::field_invalid_size));
-  // The last slot is incomplete.
+  // The last part is incomplete.
   CHECK(parser.process(ascii_bytes("\x07\"ab\"\"c\"")) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);
 }
@@ -427,18 +428,19 @@ TEST_CASE("parser quoted closes an enclosure with its own closing marker")
 TEST_CASE("parser quoted removes markers of different widths")
 {
   using uneven = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
-  using slots = polyglot::list<polyglot::bytes<size::quotable<uneven>>, 0, 2, size::terminated<'\n'>, split::fixed<6>>;
-  using frame = polyglot::frame<polyglot::field<10, slots>>;
+  using part = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::quotable<uneven>>>>;
+  using parts = polyglot::list<part, 0, 2, size::terminated<'\n'>, split::implicit>;
+  using frame = polyglot::frame<polyglot::field<10, parts>>;
 
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     REQUIRE(data.get<10>().size() == 2);
-    CHECK(ascii_text(*data.get<10>()[0]).compare("abc") == 0);
-    CHECK(ascii_text(*data.get<10>()[1]).compare("<abcd>") == 0);
+    CHECK(ascii_text(*data.get<10>()[0].get<1>()).compare("abc") == 0);
+    CHECK(ascii_text(*data.get<10>()[1].get<1>()).compare("<abcd>") == 0);
   }};
-  CHECK(parser.process(ascii_bytes("<<abc><abcd>\n")) == 13);
+  CHECK(parser.process(ascii_bytes("\x06<<abc>\x06<abcd>\n")) == 15);
   CHECK(calls == 1);
 }
 
@@ -517,8 +519,9 @@ TEST_CASE("parser quoted delivers a text only when it fits")
 
 TEST_CASE("parser quoted removes the padding inside an enclosure")
 {
-  using slots = polyglot::list<text, 0, 2, size::terminated<'\n'>, split::fixed<6>>;
-  using frame = polyglot::frame<polyglot::field<10, slots>>;
+  using part = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, text>>;
+  using parts = polyglot::list<part, 0, 2, size::terminated<'\n'>, split::implicit>;
+  using frame = polyglot::frame<polyglot::field<10, parts>>;
 
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -526,15 +529,15 @@ TEST_CASE("parser quoted removes the padding inside an enclosure")
     ++calls;
 
     std::array<char, 2> buffer{};
-    const auto value = data.get<10>().get(0, buffer);
+    const auto value = data.get<10>()[0].get<1>(buffer);
     REQUIRE(value.has_value());
     CHECK(value->compare("AB") == 0);
   }};
-  CHECK(parser.process(ascii_bytes({"\"AB\0\0\"\n", 7})) == 7);
+  CHECK(parser.process(ascii_bytes({"\x06\"AB\0\0\"\n", 8})) == 8);
   CHECK(calls == 1);
 
   // The padding belongs to the interior, so its rules do not change.
-  CHECK(parser.process(ascii_bytes({"\"A\0B\0\"\n", 7})) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(parser.process(ascii_bytes({"\x06\"A\0B\0\"\n", 8})) == std::unexpected(polyglot::err::id::codec_invalid_format));
 }
 
 TEST_CASE("parser quoted reads only a text through a buffer")
@@ -578,7 +581,7 @@ TEST_CASE("parser quoted removes the escapes of an enclosure around a list")
   using single_quote = size::quote<size::sequence<'\''>, size::sequence<'\''>, size::sequence<'!'>>;
   using plain_type = polyglot::list<plain_text, 0, 4, size::quotable<double_quote>, comma>;
   using quoted_type = polyglot::list<text_of<size::quotable<single_quote>>, 0, 4, size::quotable<double_quote>, comma>;
-  using record_type = polyglot::list<polyglot::tuple<size::to_region_end, split::delimited<'='>, polyglot::field<1, plain_text>>, 0, 4, size::quotable<double_quote>, comma>;
+  using record_type = polyglot::list<polyglot::tuple<size::implicit, split::delimited<'='>, polyglot::field<1, plain_text>>, 0, 4, size::quotable<double_quote>, comma>;
   using row = polyglot::tuple<size::terminated<'\n'>, comma, polyglot::field<1, plain_type>, polyglot::field<2, quoted_type>, polyglot::field<3, record_type>, polyglot::field<4, plain_type>>;
   using frame = polyglot::frame<polyglot::field<10, row>>;
 
@@ -638,11 +641,12 @@ TEST_CASE("parser quoted forgets the enclosure of an earlier frame")
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser quoted does not open an enclosure across a slot")
+TEST_CASE("parser quoted does not open an enclosure across a known content")
 {
   using wide = size::quote<size::sequence<'#', '#', '#'>, size::sequence<'"'>, size::sequence<'#'>>;
-  using slots = polyglot::list<text_of<size::quotable<wide>>, 0, 4, size::terminated<'\n'>, split::fixed<2>>;
-  using frame = polyglot::frame<polyglot::field<10, slots>>;
+  using part = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, text_of<size::quotable<wide>>>>;
+  using parts = polyglot::list<part, 0, 4, size::terminated<'\n'>, split::implicit>;
+  using frame = polyglot::frame<polyglot::field<10, parts>>;
 
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -650,8 +654,8 @@ TEST_CASE("parser quoted does not open an enclosure across a slot")
     ++calls;
 
     std::array<char, 2> buffer{};
-    CHECK(data.get<10>().get(0, buffer).value().compare("##") == 0);
+    CHECK(data.get<10>()[0].get<1>(buffer).value().compare("##") == 0);
   }};
-  CHECK(parser.process(ascii_bytes("###a\n")) == 5);
+  CHECK(parser.process(ascii_bytes("\x02##\x02#a\n")) == 7);
   CHECK(calls == 1);
 }

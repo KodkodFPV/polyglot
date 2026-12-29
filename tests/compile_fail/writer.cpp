@@ -72,7 +72,7 @@ void instantiate()
     return data.fill(set<1>(1), stored);
   });
 #elif defined(POLYGLOT_CASE_WRITER_REJECTED_SCHEMA)
-  write<polyglot::frame<polyglot::field<1, polyglot::bytes<size::to_region_end>>>>([](auto& data) { return data.fill(set<1>(output)); });
+  write<polyglot::frame<polyglot::field<1, polyglot::bytes<size::implicit>>>>([](auto& data) { return data.fill(set<1>(output)); });
 #elif defined(POLYGLOT_CASE_MISSING_FILL)
   write<pair_frame>([](auto&) {});
 #elif defined(POLYGLOT_CASE_FORGOTTEN_RETURN)

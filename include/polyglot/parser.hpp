@@ -151,7 +151,7 @@ namespace polyglot
 
         return detail::reader{input, size - used, err::id::field_invalid_length}.before(suffix);
       }
-      else if constexpr (traits::is_open_ended<std::tuple_element_t<Index, fields_type>>)
+      else if constexpr (traits::is_open<std::tuple_element_t<Index, fields_type>>)
       {
         static constexpr detail::ending marker{std::tuple_element_t<traits::position_marker<Frame>, fields_type>::sequence};
 

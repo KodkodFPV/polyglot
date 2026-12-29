@@ -44,7 +44,7 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 
 using header = polyglot::start<0x02>;
 using payload_length = polyglot::length<2, 2, 1, u8>;
-using payload = polyglot::field<1, polyglot::bytes<size::to_region_end>>;
+using payload = polyglot::field<1, polyglot::bytes<size::implicit>>;
 using tail = polyglot::stop<0x03>;
 using frame = polyglot::frame<header, payload_length, payload, tail>;
 
@@ -160,12 +160,12 @@ Every element states how its end is found. These policies all describe the value
 | `size::fixed<2>`        | `41 42`           | After exactly two bytes.           |
 | `size::dynamic<1, u8>`  | `02 41 42`        | After the count in its own prefix. |
 | `size::terminated<','>` | `41 42 2C`        | At the first comma.                |
-| `size::to_region_end`   | `41 42`           | Where the surrounding region ends. |
+| `size::implicit`        | `41 42`           | Nothing on the wire says it.       |
 | `size::matched`         | `41 42`           | After the longest matching case.   |
 
 Only an `enumeration` accepts `size::matched`, because the other elements have no cases. Two more policies, `size::quoted` and `size::quotable`, are described under [Quotes](#quotes).
 
-For a field directly in a frame, `to_region_end` takes its end from a `length` that covers it, or from the marker that follows. The amount of received input is never a boundary.
+An element under `size::implicit` ends where its surroundings end it: at the end of a prefixed or fixed container, or at the nearest separator, terminator, or closing marker. For a field directly in a frame, this is the end of a `length` that covers it, or the marker that follows. A container can also end by itself, see [Containers](#containers). The amount of received input is never a boundary.
 
 ### Containers
 
@@ -174,12 +174,9 @@ For a field directly in a frame, `to_region_end` takes its end from a `length` t
 | Policy                       | How elements are separated            |
 | :--------------------------- | :------------------------------------ |
 | `split::implicit`            | They follow one another directly.     |
-| `split::fixed<N>`            | Each occupies a slot of `N` bytes.    |
 | `split::delimited<Bytes...>` | A separator stands between them.      |
 
-Where the schema already fixes the size of an element, the element states it itself. In a slot of `split::fixed<4>`, write `size::fixed<4>`: `to_region_end` does not compile there, nor between the fixed members of a `size::fixed` container, because there is no end to find.
-
-Every element finds its own end. Only a `to_region_end` element stops at the next separator, or at the end of a container around it. In all other elements, these bytes are content: a list that ends with `00` can hold prefixed elements that contain `00`.
+Every element finds its own end, except a single value under `size::implicit`: it stops at the next separator, or at the end of a container around it. In all other elements, these bytes are content: a list that ends with `00` can hold prefixed elements that contain `00`. Without separators, a list therefore cannot repeat such an open value.
 
 This frame is a length-prefixed list of up to eight three-byte records:
 
@@ -192,12 +189,28 @@ enum class record_id { channel, signal };
 
 using channel_field = polyglot::field<record_id::channel, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
 using signal_field = polyglot::field<record_id::signal, polyglot::value<std::int16_t, size::fixed<2>, i16>>;
-using record = polyglot::tuple<size::fixed<3>, split::implicit, channel_field, signal_field>;
+using record = polyglot::tuple<size::implicit, split::implicit, channel_field, signal_field>;
 using records = polyglot::field<root_id::records, polyglot::list<record, 0, 8, size::dynamic<1, u8>, split::implicit>>;
 using packet = polyglot::frame<records>;
 ```
 
 The prefix counts bytes, not records: `06` means two records.
+
+The record needs no size. If the elements of a container follow one another directly, find their own ends, and are of a fixed number, the container ends behind the last one. This is true for a `tuple`, and for a `list` whose `Min` and `Max` are equal. The records may therefore have different lengths, as here, where each one has a type and data with their own prefix:
+
+```cpp
+enum class option_id { options, type, data };
+
+using option_type = polyglot::field<option_id::type, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
+using option_data = polyglot::field<option_id::data, polyglot::bytes<size::dynamic<1, u8>>>;
+using option = polyglot::tuple<size::implicit, split::implicit, option_type, option_data>;
+using options = polyglot::field<option_id::options, polyglot::list<option, 0, 16, size::dynamic<1, u8>, split::implicit>>;
+using option_frame = polyglot::frame<options>;
+```
+
+`07 01 02 61 62 02 01 63` holds the option 1 with `61 62` and the option 2 with `63`.
+
+A `list` of exactly eight numbers is `polyglot::list<number, 8, 8, size::implicit, split::implicit>`. A list with a variable number of elements, and every container with separators, needs a size or surroundings that end it.
 
 ### Quotes
 
@@ -206,7 +219,7 @@ A `size::quote` has an opening marker, a closing marker, and optionally an escap
 | Policy                      | What it accepts                                                        |
 | :-------------------------- | :--------------------------------------------------------------------- |
 | `size::quoted<Quotes...>`   | Only an element in quotes.                                             |
-| `size::quotable<Quotes...>` | An element in quotes, or one without them that ends as `to_region_end`. |
+| `size::quotable<Quotes...>` | An element in quotes, or one without them that ends as `size::implicit`. |
 
 This row has a name in quotes and a number that may have them:
 
@@ -237,10 +250,39 @@ Inside quotes, separators and terminators are content. Codecs get the bytes with
 On a `tuple` or `list`, the quotes stand around the whole content. This list reads `"1,2,3"`:
 
 ```cpp
-using number_list = polyglot::list<polyglot::bytes<size::to_region_end>, 0, 8, size::quoted<double_quote>, split::delimited<','>>;
+using number_list = polyglot::list<polyglot::bytes<size::implicit>, 0, 8, size::quoted<double_quote>, split::delimited<','>>;
+```
+
+The closing marker ends a container like a terminator: inside an element that finds its own end, it is content. Elements in brackets can therefore hold texts in quotes, or further brackets. This list reads `(2,"a)b"),(1,"c")`:
+
+```cpp
+enum class entry_id { entries, state, name };
+
+using parentheses = size::quote<size::sequence<'('>, size::sequence<')'>>;
+using entry_state = polyglot::field<entry_id::state, polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+using entry_name = polyglot::field<entry_id::name, polyglot::value<std::string_view, size::quoted<double_quote>, polyglot::codec::ascii::text>>;
+using entry = polyglot::tuple<size::quoted<parentheses>, split::delimited<','>, entry_state, entry_name>;
+using entries = polyglot::field<entry_id::entries, polyglot::list<entry, 0, 8, size::implicit, split::delimited<','>>>;
+using entry_frame = polyglot::frame<entries, polyglot::stop<'\n'>>;
 ```
 
 If a closing marker gets lost, the parser takes the following lines as content and returns `frame_not_ready` until another marker arrives. The application limits this wait, for example by the size of its buffer.
+
+### Fields before a marker
+
+Often a checksum or another field of a known width stands between the data and the marker, and nothing states the length of the data. This frame has a row, four characters, and a `;`:
+
+```text
+a,"x;y"1234;
+```
+
+Each field starts where the one before it ends. A value in quotes, with a prefix, or of a fixed size shows its end, and a container with separators ends behind the first element that no separator follows. Only a single value under `size::implicit` and a list without separators show no end. They get everything before the nearest separator or marker, and leave the fields in front of it their bytes.
+
+Use a `length`, or a terminator in front of these fields, in the following cases. Otherwise the parser returns an error or, less often, a wrong frame:
+
+- The checksum is binary, or another field before the marker can hold any byte. It may then contain the marker or a separator.
+- The marker can stand in the elements of a list without separators, even in quotes.
+- A list of containers, or of elements that need their quotes, may be empty or end with an omitted element.
 
 ## Read the data
 
@@ -281,9 +323,9 @@ For a `tuple`, `set` takes the `set` of every member, again in any order. This l
 enum class sample_id { line, time, point, x, y };
 
 template<sample_id Id>
-using decimal_field = polyglot::field<Id, polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+using decimal_field = polyglot::field<Id, polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>>;
 
-using point = polyglot::field<sample_id::point, polyglot::tuple<size::to_region_end, split::delimited<'/'>, decimal_field<sample_id::x>, decimal_field<sample_id::y>>>;
+using point = polyglot::field<sample_id::point, polyglot::tuple<size::implicit, split::delimited<'/'>, decimal_field<sample_id::x>, decimal_field<sample_id::y>>>;
 using sample_line = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, decimal_field<sample_id::time>, point>;
 using sample_frame = polyglot::frame<polyglot::field<sample_id::line, sample_line>>;
 
@@ -330,9 +372,9 @@ The writer does not search your values. A text with a separator or a terminator,
 
 The writer does not report these conflicts either:
 
-- Quotes protect every text only if they have an escape, if their closing marker has one byte, and if no other quotes stand around them. With `>>`, a text that ends with `>` closes them one byte too early.
+- Quotes protect every text only if they have an escape, and if their closing marker has one byte. With `>>`, a text that ends with `>` closes them one byte too early.
 - A calculated prefix can equal a terminator or marker of the container around it. The prefix of a ten-byte text is `0A`, which ends a list that is terminated by `\n`.
-- A calculated checksum can equal the marker behind it. Then the parser ends a `to_region_end` field one byte too early. A `length` that covers the field avoids this, because the parser does not search for a marker then.
+- A calculated checksum can equal the marker behind it. Then the parser ends a `size::implicit` field one byte too early. A `length` that covers the field avoids this, because the parser does not search for a marker then.
 
 ## Handle different messages
 
@@ -359,8 +401,8 @@ using message_length = polyglot::length<2, 2, 1, u8>;
 using command = polyglot::field<message_id::command, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
 
 using speed = polyglot::content<match::equals<message_id::command, 1>, polyglot::field<message_id::speed, polyglot::value<std::uint16_t, size::fixed<2>, u16>>>;
-using name = polyglot::content<match::equals<message_id::command, 2>, polyglot::field<message_id::name, polyglot::bytes<size::to_region_end>>>;
-using unknown = polyglot::content<match::always, polyglot::field<message_id::raw, polyglot::bytes<size::to_region_end>>>;
+using name = polyglot::content<match::equals<message_id::command, 2>, polyglot::field<message_id::name, polyglot::bytes<size::implicit>>>;
+using unknown = polyglot::content<match::always, polyglot::field<message_id::raw, polyglot::bytes<size::implicit>>>;
 
 using message_frame = polyglot::frame<message_length, command, polyglot::contents<speed, name, unknown>>;
 ```
@@ -388,7 +430,7 @@ Do not use this `frame_data` after the next `process()` call, which may replace 
 
 The first `content` that matches is parsed. If none does, `process()` returns `content_unknown`.
 
-In `length` and `checksum`, `contents` counts as one position, whichever message it carries. `to_region_end` works in a message as it does directly in the frame.
+In `length` and `checksum`, `contents` counts as one position, whichever message it carries. `size::implicit` works in a message as it does directly in the frame.
 
 To write a message, name it in the call. The writer sets the fields that its match policy requires, here the command, so `fill` gives only the others:
 
@@ -410,7 +452,7 @@ enum class line_key { ok, quality, other };
 enum class line_id { key, text };
 
 using key = polyglot::field<line_id::key, polyglot::enumeration<line_key, size::matched, polyglot::case_str<line_key::ok, "OK">, polyglot::case_str<line_key::quality, "+CSQ: ">, polyglot::case_str<line_key::other, "">>>;
-using text = polyglot::field<line_id::text, polyglot::bytes<size::to_region_end>>;
+using text = polyglot::field<line_id::text, polyglot::bytes<size::implicit>>;
 
 using ok = polyglot::content<match::equals<line_id::key, line_key::ok>>;
 using quality = polyglot::content<match::equals<line_id::key, line_key::quality>, text>;

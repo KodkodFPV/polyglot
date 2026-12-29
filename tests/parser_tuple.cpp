@@ -41,9 +41,9 @@ TEST_CASE("parser tuple parses implicit members in wire order")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser tuple reserves a fixed suffix after an implicit to_region_end element")
+TEST_CASE("parser tuple reserves a fixed suffix after an implicit size::implicit element")
 {
-  using body = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
+  using body = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::implicit>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
   using frame = polyglot::frame<polyglot::field<10, body>>;
 
   std::size_t calls = 0;
@@ -57,7 +57,7 @@ TEST_CASE("parser tuple reserves a fixed suffix after an implicit to_region_end 
   CHECK(parser.process(payload) == payload.size());
   CHECK(calls == 1);
 
-  // An empty to_region_end element stays valid while the suffix still fits.
+  // An empty size::implicit element stays valid while the suffix still fits.
   const std::array<std::uint8_t, 2> empty_remainder{1, 0x55};
   CHECK(parser.process(empty_remainder) == empty_remainder.size());
   CHECK(calls == 2);
@@ -102,30 +102,31 @@ TEST_CASE("parser tuple nests containers and keeps local IDs")
   CHECK(calls == 1);
 }
 
-TEST_CASE("parser tuple fixed slots must be consumed completely")
+TEST_CASE("parser tuple uses a known content completely")
 {
-  using slots = polyglot::tuple<size::dynamic<1, u8>, split::fixed<2>, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, polyglot::bytes<size::dynamic<1, u8>>>>;
-  using frame = polyglot::frame<polyglot::field<10, slots>>;
+  using part = polyglot::tuple<size::fixed<2>, split::implicit, polyglot::field<1, polyglot::bytes<size::dynamic<1, u8>>>>;
+  using parts = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, polyglot::bytes<size::fixed<2>>>, polyglot::field<2, part>>;
+  using frame = polyglot::frame<polyglot::field<10, parts>>;
 
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
   {
     ++calls;
     CHECK(data.get<10>().get<1>()->size() == 2);
-    CHECK(data.get<10>().get<2>()->size() == 1);
+    CHECK(data.get<10>().get<2>().get<1>()->size() == 1);
   }};
 
-  // The second slot holds a one-byte prefix and its single value byte.
+  // The second part holds a one-byte prefix and its single value byte.
   const std::array<std::uint8_t, 5> input{4, 'A', 'B', 1, 'C'};
   CHECK(parser.process(input) == input.size());
   CHECK(calls == 1);
 
-  // A prefix of zero leaves one slot byte unused.
+  // A prefix of zero leaves one byte unused.
   const std::array<std::uint8_t, 5> unused{4, 'A', 'B', 0, 'C'};
   CHECK(parser.process(unused) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);
 
-  // The content must divide into complete slots.
+  // The content must hold both parts completely.
   const std::array<std::uint8_t, 4> partial{3, 'A', 'B', 1};
   CHECK(parser.process(partial) == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(calls == 1);

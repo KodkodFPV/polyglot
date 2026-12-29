@@ -71,13 +71,7 @@ namespace polyglot
         // The named quotes stand in place of the size policy.
         using policy_type = std::conditional_t<std::is_void_v<Quote>, size_policy_type, Quote>;
 
-        const auto start = result.position();
         write_element(result, policy_type{}, Element{}, std::forward<First>(first), std::forward<Rest>(rest)...);
-
-        // The element must use every byte of its slot.
-        if constexpr (traits::is_split_policy_fixed<SplitPolicy>)
-          if (result.position() - start != SplitPolicy::size)
-            result.fail(err::id::field_invalid_size);
 
         return true;
       }
@@ -124,7 +118,7 @@ namespace polyglot
       if constexpr (is_text_value<Element>)
         if (result.has_escape())
         {
-          using open_type = polyglot::value<std::string_view, size::to_region_end, typename Element::codec_type>;
+          using open_type = polyglot::value<std::string_view, size::implicit, typename Element::codec_type>;
 
           const auto start = result.position();
           result.write([&](std::span<std::uint8_t> room) { return open_type::encode(*converted, room); });

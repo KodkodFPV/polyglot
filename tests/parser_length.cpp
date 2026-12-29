@@ -21,9 +21,9 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 template<typename Codec>
 concept length_codec = requires { typename polyglot::length<1, 1, 1, Codec>; };
 
-TEST_CASE("parser length subtracts other covered fields from to_region_end")
+TEST_CASE("parser length subtracts other covered fields from size::implicit")
 {
-  using length_with_gap = polyglot::frame<polyglot::length<1, 3, 1, u8>, polyglot::field<7, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, polyglot::field<8, polyglot::bytes<size::to_region_end>>, polyglot::stop<0x03>>;
+  using length_with_gap = polyglot::frame<polyglot::length<1, 3, 1, u8>, polyglot::field<7, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, polyglot::field<8, polyglot::bytes<size::implicit>>, polyglot::stop<0x03>>;
   polyglot::parser gap{length_with_gap{}, [](const auto&) {}};
   const std::array<std::uint8_t, 5> gap_valid{4, 0x55, 0x41, 0x42, 0x03};
   CHECK(gap.process(gap_valid) == gap_valid.size());
@@ -33,9 +33,9 @@ TEST_CASE("parser length subtracts other covered fields from to_region_end")
   CHECK(gap.process(gap_incomplete) == std::unexpected(polyglot::err::id::frame_not_ready));
 }
 
-TEST_CASE("parser length permits an empty to_region_end payload")
+TEST_CASE("parser length permits an empty size::implicit payload")
 {
-  using zero_length_type = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::to_region_end>>>;
+  using zero_length_type = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::implicit>>>;
   polyglot::parser zero_length{zero_length_type{}, [](const auto&) {}};
   const std::array<std::uint8_t, 1> zero_payload{0};
   CHECK(zero_length.process(zero_payload) == zero_payload.size());
@@ -56,9 +56,9 @@ TEST_CASE("parser length validates ranges excluding payload fields")
   CHECK(outside_data.process(wrong_outside_length) == std::unexpected(polyglot::err::id::field_invalid_length));
 }
 
-TEST_CASE("parser length resolves to_region_end before a fixed value suffix")
+TEST_CASE("parser length resolves size::implicit before a fixed value suffix")
 {
-  using length_boundary_type = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::to_region_end>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
+  using length_boundary_type = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::implicit>>, polyglot::field<2, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
   polyglot::parser length_boundary{length_boundary_type{}, [](const auto&) {}};
   const std::array<std::uint8_t, 4> with_fixed_suffix{3, 0x41, 0x42, 0x55};
   CHECK(length_boundary.process(with_fixed_suffix) == with_fixed_suffix.size());
@@ -123,7 +123,7 @@ TEST_CASE("parser length bounds every covered size policy before its bytes arriv
 
 TEST_CASE("parser length places a stop that also occurs inside the bounded list")
 {
-  using items = polyglot::list<polyglot::bytes<size::terminated<0>>, 0, 4, size::to_region_end, polyglot::split::implicit>;
+  using items = polyglot::list<polyglot::bytes<size::terminated<0>>, 0, 4, size::implicit, polyglot::split::implicit>;
   using frame_type = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, items>, polyglot::stop<0>>;
 
   std::size_t calls = 0;
@@ -153,7 +153,7 @@ TEST_CASE("parser length reports a short range as soon as it ends")
 TEST_CASE("parser length rejects a range whose end is not a possible offset")
 {
   using codec = polyglot::codec::bin::integer_le<std::size_t>;
-  using frame_type = polyglot::frame<polyglot::length<1, 1, sizeof(std::size_t), codec>, polyglot::field<1, polyglot::bytes<size::to_region_end>>>;
+  using frame_type = polyglot::frame<polyglot::length<1, 1, sizeof(std::size_t), codec>, polyglot::field<1, polyglot::bytes<size::implicit>>>;
   polyglot::parser parser{frame_type{}, [](const auto&) {}};
 
   std::array<std::uint8_t, sizeof(std::size_t)> input{};

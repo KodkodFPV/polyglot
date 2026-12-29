@@ -100,8 +100,8 @@ namespace polyglot
     };
     // ======================
 
-    // to_region_end size policy
-    struct to_region_end
+    // Implicit size policy
+    struct implicit
     {
 
     };

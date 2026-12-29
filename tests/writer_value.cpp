@@ -167,6 +167,6 @@ TEST_CASE("writer gives a binary value the width of its field")
   CHECK(write_bytes<narrow>([](auto& data) { return data.fill(set<1>(258)); }) == byte_vector{0, 1, 2});
   CHECK(write_bytes<narrow>([](auto& data) { return data.fill(set<1>(0x01000000)); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 
-  using open = polyglot::frame<polyglot::field<1, polyglot::value<std::uint32_t, size::to_region_end, polyglot::codec::bin::integer_be<std::uint32_t>>>, polyglot::stop<3>>;
+  using open = polyglot::frame<polyglot::field<1, polyglot::value<std::uint32_t, size::implicit, polyglot::codec::bin::integer_be<std::uint32_t>>>, polyglot::stop<3>>;
   CHECK(write_bytes<open>([](auto& data) { return data.fill(set<1>(258)); }) == byte_vector{0, 0, 1, 2, 3});
 }

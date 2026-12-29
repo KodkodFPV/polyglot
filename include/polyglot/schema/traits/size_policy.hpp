@@ -26,10 +26,10 @@ namespace polyglot::traits
   inline constexpr bool is_size_policy_terminated<size::terminated<Bytes...>> = true;
 
   template<typename SizePolicy>
-  inline constexpr bool is_size_policy_to_region_end = false;
+  inline constexpr bool is_size_policy_implicit = false;
 
   template<>
-  inline constexpr bool is_size_policy_to_region_end<size::to_region_end> = true;
+  inline constexpr bool is_size_policy_implicit<size::implicit> = true;
 
   template<typename SizePolicy>
   inline constexpr bool is_size_policy_quoted = false;
@@ -45,7 +45,7 @@ namespace polyglot::traits
 
   // Does the end of the element depend on its surroundings?
   template<typename SizePolicy>
-  inline constexpr bool is_size_policy_open_ended = is_size_policy_to_region_end<SizePolicy> || is_size_policy_quotable<SizePolicy>;
+  inline constexpr bool is_size_policy_open_ended = is_size_policy_implicit<SizePolicy> || is_size_policy_quotable<SizePolicy>;
 
   // Not a part of is_size_policy: only an enumeration has the cases that this policy needs.
   template<typename SizePolicy>

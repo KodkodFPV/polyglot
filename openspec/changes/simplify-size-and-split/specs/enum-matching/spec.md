@@ -29,7 +29,7 @@ Under `size::matched`, an empty case SHALL match, without occupying any bytes, w
 - **THEN** the quoted members are `a\nb`, then `q` and `\nb`, and the two-byte field holds `XY`
 
 ### Requirement: Cases and sequences around them
-Under `size::implicit`, a case SHALL NOT contain a sequence that may end the `enumeration`. Under `delimited`, and in a list that does not end by its count, a case MUST NOT start with a separator or an end that is tested where its `enumeration` starts. Cases behind a prefix or an opening marker are free of this. Zero padding, a first member further in, and sequences that start inside a case and end after it are not checked.
+Under `size::implicit`, a case SHALL NOT contain a sequence that may end the `enumeration`. Under `delimited`, and in a list that does not end by its count, a case MUST NOT start with a separator or an end that is tested where its `enumeration` starts. Cases behind a prefix or an opening marker are free of this. The sequences that may end a `quotable` container, zero padding, a first member further in, and sequences that start inside a case and end after it are not checked.
 
 #### Scenario: Terminator of the container
 - **WHEN** a tuple terminated by `\r\n` holds an `enumeration` with the case `OK\r\n` under `size::implicit`

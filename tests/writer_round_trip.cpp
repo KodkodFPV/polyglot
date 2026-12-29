@@ -199,10 +199,10 @@ TEST_CASE("parser reads back a written binary frame")
 
 TEST_CASE("parser reads back a written line of text")
 {
-  using cells = polyglot::list<decimal<size::to_region_end>, 0, 5, size::quoted<brackets>, split::delimited<'|'>>;
-  using names = polyglot::list<text<size::quoted<double_quote, brackets>>, 0, 4, size::to_region_end, split::delimited<';'>>;
-  using state = polyglot::enumeration<int, size::to_region_end, polyglot::case_str<1, "ON">, polyglot::case_str<2, "OFF">>;
-  using row = polyglot::tuple<size::terminated<'*'>, split::delimited<','>, field<1, text<size::quoted<double_quote>>>, field<2, text<size::quotable<double_quote, brackets>>>, field<3, text<size::quotable<double_quote, brackets>>>, field<4, decimal<size::to_region_end>>, field<5, cells>, field<6, state>, field<7, names>>;
+  using cells = polyglot::list<decimal<size::implicit>, 0, 5, size::quoted<brackets>, split::delimited<'|'>>;
+  using names = polyglot::list<text<size::quoted<double_quote, brackets>>, 0, 4, size::implicit, split::delimited<';'>>;
+  using state = polyglot::enumeration<int, size::implicit, polyglot::case_str<1, "ON">, polyglot::case_str<2, "OFF">>;
+  using row = polyglot::tuple<size::terminated<'*'>, split::delimited<','>, field<1, text<size::quoted<double_quote>>>, field<2, text<size::quotable<double_quote, brackets>>>, field<3, text<size::quotable<double_quote, brackets>>>, field<4, decimal<size::implicit>>, field<5, cells>, field<6, state>, field<7, names>>;
   using checksum = polyglot::checksum<std::uint8_t, 2, 1, 1, polyglot::codec::ascii::hexadecimal<std::uint8_t, polyglot::codec::ascii::hex::prefix::none, polyglot::codec::ascii::hex::letter_case::upper, 2>, checksum8>;
   using frame = polyglot::frame<polyglot::start<'$'>, field<0, row>, checksum, polyglot::delimiter<'\r', '\n'>>;
 
@@ -253,7 +253,7 @@ TEST_CASE("parser reads back a written line of text")
 
 TEST_CASE("parser reads back written texts in an enclosed container")
 {
-  using separated = polyglot::list<text<size::to_region_end>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
+  using separated = polyglot::list<text<size::implicit>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
   using prefixed = polyglot::list<text<size::dynamic<1, u8>>, 0, 4, size::quoted<double_quote>, split::implicit>;
   using padded = polyglot::tuple<size::quoted<brackets>, split::implicit, field<1, text<size::fixed<12>>>, field<2, byte>>;
   using frame = polyglot::frame<field<1, separated>, field<2, prefixed>, field<3, padded>, polyglot::stop<'\n'>>;
@@ -292,10 +292,10 @@ TEST_CASE("parser reads back written elements of a known width")
 {
   using number = polyglot::value<std::uint32_t, size::fixed<3>, polyglot::codec::bin::integer_be<std::uint32_t>>;
   using sole = polyglot::list<number, 1, 1, size::fixed<3>, split::implicit>;
-  using slots = polyglot::tuple<size::fixed<12>, split::fixed<3>, field<1, text<size::fixed<3>>>, field<2, number>, field<3, sole>, field<4, polyglot::bytes<size::fixed<3>>>>;
-  using decimals = polyglot::list<decimal<size::fixed<6>>, 0, 6, size::dynamic<1, u8>, split::fixed<6>>;
+  using parts = polyglot::tuple<size::fixed<12>, split::implicit, field<1, text<size::fixed<3>>>, field<2, number>, field<3, sole>, field<4, polyglot::bytes<size::fixed<3>>>>;
+  using decimals = polyglot::list<decimal<size::fixed<6>>, 0, 6, size::dynamic<1, u8>, split::implicit>;
   using middle = polyglot::tuple<size::fixed<6>, split::implicit, field<1, byte>, field<2, text<size::fixed<4>>>, field<3, byte>>;
-  using frame = polyglot::frame<field<1, slots>, field<2, decimals>, field<3, middle>>;
+  using frame = polyglot::frame<field<1, parts>, field<2, decimals>, field<3, middle>>;
 
   std::string name;
   std::uint32_t first = 0;
@@ -329,9 +329,46 @@ TEST_CASE("parser reads back written elements of a known width")
   });
 }
 
+TEST_CASE("parser reads back written containers that end themselves")
+{
+  using option = polyglot::tuple<size::implicit, split::implicit, field<1, byte>, field<2, polyglot::bytes<size::dynamic<1, u8>>>>;
+  using options = polyglot::list<option, 0, 5, size::dynamic<1, u8>, split::implicit>;
+  using triple = polyglot::list<decimal<size::terminated<','>>, 3, 3, size::implicit, split::implicit>;
+  using frame = polyglot::frame<field<1, options>, field<2, option>, field<3, triple>, field<4, byte>>;
+
+  std::vector<std::vector<std::uint8_t>> data_of_options;
+  std::vector<std::uint8_t> single;
+  std::array<int, 3> numbers{};
+
+  check_round_trip<frame>([&](generator& random)
+  {
+    data_of_options = random.list(0, 5, [&] { return random.bytes(0, 9); });
+    single = random.bytes(0, 9);
+    std::ranges::generate(numbers, [&] { return random.number(-32768, 32767); });
+  }, [&](auto& data)
+  {
+    auto append_options = [&](polyglot::list_builder<options>& list)
+    {
+      for (std::size_t i = 0; i < data_of_options.size(); ++i)
+        list.append(set<1>(i), set<2>(data_of_options[i]));
+    };
+
+    return data.fill(set<1>(append_options), set<2>(set<1>(7), set<2>(single)), set<3>(numbers), set<4>(8));
+  }, [&](const polyglot::frame_data<frame>& data)
+  {
+    bool same = data.get<1>().size() == data_of_options.size() && data.get<2>().get<1>() == 7 && equals(data.get<2>().get<2>(), single) && data.get<3>().size() == 3 && data.get<4>() == 8;
+    for (std::size_t i = 0; same && i < data_of_options.size(); ++i)
+      same = data.get<1>()[i].get<1>() == i && equals(data.get<1>()[i].get<2>(), data_of_options[i]);
+    for (std::size_t i = 0; same && i < numbers.size(); ++i)
+      same = data.get<3>()[i] == numbers[i];
+
+    return same;
+  });
+}
+
 TEST_CASE("parser reads back written lists in a list")
 {
-  using row = polyglot::list<decimal<size::to_region_end>, 1, 4, size::terminated<';'>, split::delimited<',', ' '>>;
+  using row = polyglot::list<decimal<size::implicit>, 1, 4, size::terminated<';'>, split::delimited<',', ' '>>;
   using rows = polyglot::list<row, 0, 3, size::terminated<'\n'>, split::implicit>;
   using frame = polyglot::frame<field<1, rows>, polyglot::delimiter<'\r'>>;
 
@@ -357,9 +394,9 @@ TEST_CASE("parser reads back written lists in a list")
 
 TEST_CASE("parser reads back written messages")
 {
-  using speed = polyglot::content<match::all<match::equals<1, 1>, match::equals<2, 7>>, field<4, decimal<size::to_region_end>>>;
-  using name = polyglot::content<match::equals<1, 2>, field<4, text<size::to_region_end>>, field<5, byte>>;
-  using raw = polyglot::content<match::always, field<4, polyglot::bytes<size::to_region_end>>>;
+  using speed = polyglot::content<match::all<match::equals<1, 1>, match::equals<2, 7>>, field<4, decimal<size::implicit>>>;
+  using name = polyglot::content<match::equals<1, 2>, field<4, text<size::implicit>>, field<5, byte>>;
+  using raw = polyglot::content<match::always, field<4, polyglot::bytes<size::implicit>>>;
   using checksum = polyglot::checksum<std::uint8_t, 1, 0, 4, u8, checksum8>;
   using frame = polyglot::frame<polyglot::length<4, 4, 1, u8>, field<1, byte>, field<2, byte>, field<3, byte>, polyglot::contents<speed, name, raw>, checksum>;
 
@@ -401,7 +438,7 @@ TEST_CASE("parser reads back written lines with a matched key")
 
   using key = field<1, polyglot::enumeration<line_key, size::matched, polyglot::case_str<line_key::ok, "OK">, polyglot::case_str<line_key::quality, "+CSQ: ">>>;
   using ok = polyglot::content<match::equals<1, line_key::ok>>;
-  using quality = polyglot::content<match::equals<1, line_key::quality>, field<2, polyglot::tuple<size::to_region_end, split::delimited<','>, field<1, decimal<size::to_region_end>>, field<2, decimal<size::to_region_end>>>>>;
+  using quality = polyglot::content<match::equals<1, line_key::quality>, field<2, polyglot::tuple<size::implicit, split::delimited<','>, field<1, decimal<size::implicit>>, field<2, decimal<size::implicit>>>>>;
   using frame = polyglot::frame<key, polyglot::contents<ok, quality>, polyglot::stop<'\r'>, polyglot::delimiter<'\n'>>;
 
   int first = 0;

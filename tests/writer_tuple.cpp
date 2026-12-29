@@ -23,8 +23,8 @@ using byte_vector = std::vector<std::uint8_t>;
 namespace
 {
   using byte = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
-  using number = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
-  using text = polyglot::value<std::string_view, size::to_region_end, polyglot::codec::ascii::text>;
+  using number = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using text = polyglot::value<std::string_view, size::implicit, polyglot::codec::ascii::text>;
 
   template<typename Policy, typename Split, typename... Fields>
   using row_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<Policy, Split, Fields...>>>;
@@ -117,7 +117,7 @@ TEST_CASE("writer rejects a tuple whose only member is omitted")
   CHECK(write_text<single>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt))); }) == std::unexpected(polyglot::err::id::container_invalid_count));
 
   // The tuple itself can be omitted.
-  using inner = polyglot::tuple<size::to_region_end, split::delimited<'/'>, polyglot::field<1, number>>;
+  using inner = polyglot::tuple<size::implicit, split::delimited<'/'>, polyglot::field<1, number>>;
   using outer = row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, inner>, polyglot::field<2, number>>;
   CHECK(write_text<outer>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt), set<2>(3))); }) == ",3\n");
   CHECK(write_text<outer>([](auto& data) { return data.fill(set<0>(set<1>(set<1>(std::nullopt)), set<2>(3))); }) == std::unexpected(polyglot::err::id::container_invalid_count));

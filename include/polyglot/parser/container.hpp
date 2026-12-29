@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <utility>
-#include <array>
 #include <optional>
 #include <expected>
 #include <tuple>
@@ -14,7 +13,6 @@
 
 #include <polyglot/schema/policy/split.hpp>
 
-#include <polyglot/schema/traits/openings.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 #include <polyglot/schema/traits/suffix_width.hpp>
@@ -36,37 +34,19 @@ namespace polyglot::detail
     return parse_element(content, typename Element::size_policy_type{}, result);
   }
 
-  template<std::size_t N, typename Element>
-  std::optional<err::id> parse_position(reader& content, const split::fixed<N>&, storage<Element>& result)
-  {
-    const auto bytes = content.take(N);
-    if (!bytes)
-      return bytes.error();
-
-    reader slot{*bytes, N};
-    if (const auto failed = parse_element(slot, typename Element::size_policy_type{}, result))
-      return failed;
-
-    // The element must use every byte of its slot.
-    if (!slot.is_finished())
-      return err::id::field_invalid_size;
-
-    return std::nullopt;
-  }
-
   template<auto... Bytes, typename Element>
   std::optional<err::id> parse_position(reader& content, const split::delimited<Bytes...>& policy, storage<Element>& result)
   {
+    // For the element, the separator is an end like the others.
     const auto separator = content.make_separator(policy.sequence);
     auto position = content.with(separator);
 
-    // For the element, the separator is an end like the others.
-    const auto found = position.find_place({}, traits::openings<Element>, {});
-    if (!found)
-      return found.error();
+    const auto ended = position.ends();
+    if (!ended)
+      return ended.error();
 
     // An empty position is omitted: it counts, but its element stays cleared.
-    if (*found == place::end)
+    if (*ended)
       return std::nullopt;
 
     if (const auto failed = parse_element(position, typename Element::size_policy_type{}, result))
@@ -77,42 +57,28 @@ namespace polyglot::detail
     return std::nullopt;
   }
 
-  // Each starts() overload tells whether the content has a first position. Under a separator, that position may be omitted.
-  // The markers are those that may open an enclosure in the first position and in the second one.
-  template<typename SplitPolicy>
-  std::expected<bool, err::id> starts(const reader& content, const SplitPolicy&, reader::sequence_view first, reader::sequence_view)
-  {
-    return content.find_place({}, first, {}).transform([](place found) { return found != place::end; });
-  }
-
-  template<auto... Bytes>
-  std::expected<bool, err::id> starts(const reader& content, const split::delimited<Bytes...>& policy, reader::sequence_view first, reader::sequence_view second)
-  {
-    return content.find_place(policy.sequence, first, second).transform([](place found) { return found != place::end; });
-  }
-
   // Each follows() overload tells whether another position follows the one that ends here, and moves the content to its start.
-  // The markers are those that may open an enclosure there. Behind the last position, there are none.
-  template<typename SplitPolicy>
-  std::expected<bool, err::id> follows(reader& content, const SplitPolicy&, reader::sequence_view next)
+  inline std::expected<bool, err::id> follows(reader& content, const split::implicit&)
   {
-    return content.find_place({}, next, {}).transform([](place found) { return found != place::end; });
+    return content.ends().transform([](bool ended) { return !ended; });
   }
 
   template<auto... Bytes>
-  std::expected<bool, err::id> follows(reader& content, const split::delimited<Bytes...>& policy, reader::sequence_view next)
+  std::expected<bool, err::id> follows(reader& content, const split::delimited<Bytes...>& policy)
   {
-    const auto found = content.find_place(policy.sequence, {}, next);
-    if (!found)
-      return std::unexpected(found.error());
+    if (const auto ended = content.ends(); !ended || *ended)
+      return ended.transform([](bool) { return false; });
 
-    if (*found == place::content)
+    const auto found = content.stands(policy.sequence);
+    if (!found)
+      return found;
+
+    if (*found)
+      content.advance(policy.sequence.size());
+    else if (!content.has_reserved()) // The reserved bytes may follow at once.
       return std::unexpected(err::id::field_invalid_separator);
 
-    if (*found == place::separator)
-      content.advance(policy.sequence.size());
-
-    return *found == place::separator;
+    return *found;
   }
   // ==============
 
@@ -134,13 +100,8 @@ namespace polyglot::detail
     {
       // Only a separator shows that a member is missing.
       if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
-      {
-        constexpr std::array<reader::sequence_view, sizeof...(Fields) + 1> markers{traits::openings<typename Fields::element_type>...};
-
-        const auto present = Index == 0 ? starts(content, split_policy, markers[0], markers[1]) : follows(content, split_policy, markers[Index]);
-        if (const auto failed = require(present, true, err::id::container_invalid_count))
+        if (const auto failed = require(Index == 0 ? content.ends() : follows(content, split_policy), Index > 0, err::id::container_invalid_count))
           return failed;
-      }
 
       constexpr auto suffix = *traits::member_suffix_width<SplitPolicy, Index, Fields...>();
 
@@ -163,7 +124,6 @@ namespace polyglot::detail
   }
 
   // Each parse_content() overload parses the content and moves it to its end.
-  // An element without members interprets its bytes at once, after their end is found.
   template<typename Element>
     requires (!concepts::is_divided<Element>)
   std::optional<err::id> parse_content(reader& content, storage<Element>& result)
@@ -172,19 +132,11 @@ namespace polyglot::detail
     if (!bytes)
       return bytes.error();
 
-    // A missing terminator is reported before the errors of the value.
-    if constexpr (traits::is_size_policy_terminated<typename Element::size_policy_type>)
-      if (content.is_finished())
-        return err::id::field_invalid_terminator;
+    // Between separators, a value that leaves all its bytes to the reserved fields is omitted.
+    if (bytes->empty() && content.is_position())
+      return std::nullopt;
 
-    auto decoded = Element::decode(*bytes);
-    if (!decoded)
-      return decoded.error();
-
-    if constexpr (requires { result.value; })
-      result.value = std::move(*decoded);
-
-    return std::nullopt;
+    return decode_value(content, *bytes, result);
   }
 
   // The content of a container ends with the known end of the reader, or where a sequence that may end it stands.
@@ -196,8 +148,11 @@ namespace polyglot::detail
     if (const auto failed = parse_members(content, SplitPolicy{}, result.members))
       return failed;
 
-    // The members must exhaust the content. Behind a separator, there are further positions.
-    return require(follows(content, SplitPolicy{}, {}), false, traits::is_split_policy_delimited<SplitPolicy> ? err::id::container_invalid_count : err::id::field_invalid_size);
+    // Empty content has no positions, and behind a separator, there are further ones.
+    if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
+      return content.position() == 0 ? std::optional{err::id::container_invalid_count} : require(follows(content, SplitPolicy{}), false, err::id::container_invalid_count);
+    else
+      return std::nullopt;
   }
 
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
@@ -205,10 +160,22 @@ namespace polyglot::detail
   {
     content.set_overflow(err::id::field_invalid_size);
 
-    // Behind the last element of a full list, no enclosure can open.
-    auto markers = [](std::size_t index) { return index < MaxNum ? reader::sequence_view{traits::openings<Element>} : reader::sequence_view{}; };
+    // The count ends a closed list without a size of its own.
+    if constexpr (traits::is_size_policy_implicit<SizePolicy> && !traits::is_open<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>)
+    {
+      for (; result.count < MaxNum; ++result.count)
+        if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
+          return failed;
 
-    auto more = starts(content, SplitPolicy{}, markers(0), markers(1));
+      return std::nullopt;
+    }
+
+    // Without separators, nothing shows where the reserved bytes start, so the elements get everything before them.
+    if constexpr (traits::is_split_policy_implicit<SplitPolicy>)
+      if (content.has_reserved())
+        return parse_complete(content, content.take_rest(), result);
+
+    auto more = follows(content, split::implicit{});
     while (more && *more)
     {
       if (result.count == MaxNum)
@@ -219,11 +186,19 @@ namespace polyglot::detail
 
       ++result.count;
 
-      more = follows(content, SplitPolicy{}, markers(result.count));
+      more = follows(content, SplitPolicy{});
     }
 
     if (!more)
       return more.error();
+
+    // Content without bytes has no positions, although the reserved bytes hid its end from the first one.
+    if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
+      if (content.position() == 0 && result.count > 0)
+      {
+        result.count = 0;
+        clear(result.elements.front());
+      }
 
     if (result.count < MinNum)
       return err::id::container_invalid_count;

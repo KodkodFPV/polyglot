@@ -71,7 +71,7 @@ struct empty_value
 
 TEST_CASE("parser accepts empty value representations with variable size policies")
 {
-  using frame = polyglot::frame<polyglot::field<2, polyglot::value<int, size::dynamic<1, u8>, empty_value>>, polyglot::field<3, polyglot::value<int, size::terminated<';'>, empty_value>>, polyglot::field<4, polyglot::value<int, size::to_region_end, empty_value>>, polyglot::stop<'!'>>;
+  using frame = polyglot::frame<polyglot::field<2, polyglot::value<int, size::dynamic<1, u8>, empty_value>>, polyglot::field<3, polyglot::value<int, size::terminated<';'>, empty_value>>, polyglot::field<4, polyglot::value<int, size::implicit, empty_value>>, polyglot::stop<'!'>>;
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) {
     ++calls;
@@ -123,10 +123,10 @@ TEST_CASE("parser decodes only value bytes and recovers after codec errors")
   CHECK(calls == 2);
 }
 
-TEST_CASE("parser resolves a to_region_end value from length and excludes its fixed suffix")
+TEST_CASE("parser resolves a size::implicit value from length and excludes its fixed suffix")
 {
   using decimal = polyglot::codec::ascii::decimal<std::int16_t>;
-  using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::value<std::int16_t, size::to_region_end, decimal>>, polyglot::stop<'!'>>;
+  using frame = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::value<std::int16_t, size::implicit, decimal>>, polyglot::stop<'!'>>;
   std::int16_t value = 0;
   std::size_t calls = 0;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -160,9 +160,9 @@ TEST_CASE("parser propagates value codec errors for locally bounded fields")
     const std::array<std::uint8_t, 3> input{1, 2, ','};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
   }
-  SECTION("to_region_end value exceeds codec width")
+  SECTION("size::implicit value exceeds codec width")
   {
-    using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::to_region_end, u8>>, polyglot::stop<'!'>>;
+    using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::implicit, u8>>, polyglot::stop<'!'>>;
     polyglot::parser parser{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, '!'};
     CHECK(parser.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));

@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <polyglot/parser.hpp>
 #include <polyglot/writer.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/codec/ascii_decimal.hpp>
@@ -31,7 +32,7 @@ namespace
   template<typename Policy>
   using text = polyglot::value<std::string_view, Policy, polyglot::codec::ascii::text>;
 
-  using number = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using number = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
 
   template<typename... Fields>
   using row_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, Fields...>>>;
@@ -115,14 +116,25 @@ TEST_CASE("writer does not protect a text that ends like a longer closing marker
   CHECK(write_quoted<long_quote>("a>") == "<<a>>>");
 }
 
-TEST_CASE("writer does not protect a text from quotes further outside")
+TEST_CASE("writer leaves the markers of quotes further outside in a text")
 {
-  // Only the innermost quotes count, so the parser closes the outer ones inside the text.
+  // Only the innermost quotes count. The parser does not look for the outer ones inside them.
   using texts = polyglot::list<text<size::quoted<brackets>>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
-  CHECK(write_text<polyglot::frame<polyglot::field<1, texts>>>([](auto& data)
+  using frame = polyglot::frame<polyglot::field<1, texts>>;
+  const auto written = write_text<frame>([](auto& data)
   {
     return data.fill(set<1, double_quote>([](polyglot::list_builder<texts>& list) { list.append<brackets>("a\"b"); }));
-  }) == R"("[a"b]")");
+  });
+  REQUIRE(written == R"("[a"b]")");
+
+  bool is_equal = false;
+  polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
+  {
+    std::array<char, 8> buffer{};
+    is_equal = data.get<1>().size() == 1 && data.get<1>().get(0, buffer) == std::string_view{"a\"b"};
+  }};
+  CHECK(parser.process(ascii_bytes(*written)) == written->size());
+  CHECK(is_equal);
 }
 
 TEST_CASE("writer writes a text as given if its quotes have no escape")
@@ -153,8 +165,8 @@ TEST_CASE("writer counts escapes in a fixed size")
 TEST_CASE("writer uses the innermost quotes for a text")
 {
   // Behind the inner tuple, the outer quotes apply again.
-  using inner = polyglot::tuple<size::quoted<brackets>, split::delimited<';'>, polyglot::field<1, text<size::to_region_end>>, polyglot::field<2, text<size::to_region_end>>>;
-  using outer = polyglot::tuple<size::quoted<double_quote>, split::delimited<','>, polyglot::field<1, inner>, polyglot::field<2, text<size::to_region_end>>>;
+  using inner = polyglot::tuple<size::quoted<brackets>, split::delimited<';'>, polyglot::field<1, text<size::implicit>>, polyglot::field<2, text<size::implicit>>>;
+  using outer = polyglot::tuple<size::quoted<double_quote>, split::delimited<','>, polyglot::field<1, inner>, polyglot::field<2, text<size::implicit>>>;
   using frame = polyglot::frame<polyglot::field<0, outer>>;
 
   CHECK(write_text<frame>([](auto& data) { return data.fill(set<0, double_quote>(set<1, brackets>(set<1>("a\"]"), set<2>("b")), set<2>("c\"]"))); }) == R"("[a"\];b],c\"]")");
@@ -191,7 +203,7 @@ TEST_CASE("writer puts each element into its named quotes")
 
 TEST_CASE("writer escapes the texts of an enclosed list")
 {
-  using frame = polyglot::frame<polyglot::field<1, polyglot::list<text<size::to_region_end>, 0, 4, size::quoted<double_quote>, split::delimited<','>>>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::list<text<size::implicit>, 0, 4, size::quoted<double_quote>, split::delimited<','>>>>;
   CHECK(write_text<frame>([](auto& data) { return data.fill(set<1, double_quote>(std::array{"a\"b", "c"})); }) == R"("a\"b,c")");
 }
 

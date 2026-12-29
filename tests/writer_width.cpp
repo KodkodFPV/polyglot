@@ -38,12 +38,12 @@ namespace
   template<typename Policy>
   using decimal = polyglot::value<std::uint16_t, Policy, polyglot::codec::ascii::decimal<std::uint16_t>>;
 
-  // One slot of N bytes with this element.
+  // A container of N bytes with this element.
   template<std::size_t N, typename Element>
-  using slot_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<size::fixed<N>, split::fixed<N>, polyglot::field<1, Element>>>>;
+  using fixed_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<size::fixed<N>, split::implicit, polyglot::field<1, Element>>>>;
 
   template<typename Frame, typename Quote = void, typename Value>
-  std::expected<byte_vector, polyglot::err::id> write_slot(Value&& value)
+  std::expected<byte_vector, polyglot::err::id> write_only(Value&& value)
   {
     return write_bytes<Frame>([&](auto& data) { return data.fill(set<0>(set<1, Quote>(value))); });
   }
@@ -51,36 +51,34 @@ namespace
   constexpr auto invalid_size = std::unexpected(polyglot::err::id::field_invalid_size);
 }
 
-TEST_CASE("writer fills a slot with an element of its size")
+TEST_CASE("writer fills an element of a fixed size")
 {
-  CHECK(write_slot<slot_frame<4, text<size::fixed<4>>>>("ab") == byte_vector{'a', 'b', 0, 0});
-  CHECK(write_slot<slot_frame<4, text<size::fixed<4>>>>("abcd") == byte_vector{'a', 'b', 'c', 'd'});
-  CHECK(write_slot<slot_frame<4, text<size::fixed<4>>>>("abcde") == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(write_slot<slot_frame<4, decimal<size::fixed<4>>>>(42) == byte_vector{'4', '2', 0, 0});
+  CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("ab") == byte_vector{'a', 'b', 0, 0});
+  CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("abcd") == byte_vector{'a', 'b', 'c', 'd'});
+  CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("abcde") == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_only<fixed_frame<4, decimal<size::fixed<4>>>>(42) == byte_vector{'4', '2', 0, 0});
 
-  CHECK(write_slot<slot_frame<3, number<size::fixed<3>>>>(258) == byte_vector{0, 1, 2});
-  CHECK(write_slot<slot_frame<1, number<size::fixed<1>>>>(258) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_only<fixed_frame<3, number<size::fixed<3>>>>(258) == byte_vector{0, 1, 2});
+  CHECK(write_only<fixed_frame<1, number<size::fixed<1>>>>(258) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
 }
 
-TEST_CASE("writer rejects an element that does not fill its slot")
+TEST_CASE("writer rejects an element that does not fill its container")
 {
-  // A prefix or a terminator tells the end, so the rest of the slot would not belong to the element.
-  CHECK(write_slot<slot_frame<4, text<size::dynamic<1, u8>>>>("abc") == byte_vector{3, 'a', 'b', 'c'});
-  CHECK(write_slot<slot_frame<4, text<size::dynamic<1, u8>>>>("ab") == invalid_size);
-  CHECK(write_slot<slot_frame<4, text<size::terminated<';'>>>>("abc") == byte_vector{'a', 'b', 'c', ';'});
-  CHECK(write_slot<slot_frame<4, text<size::terminated<';'>>>>("ab") == invalid_size);
-  CHECK(write_slot<slot_frame<4, text<size::terminated<';'>>>>("abcd") == invalid_size);
+  // A prefix or a terminator tells the end, so the rest of the container would not belong to the element.
+  CHECK(write_only<fixed_frame<4, text<size::dynamic<1, u8>>>>("abc") == byte_vector{3, 'a', 'b', 'c'});
+  CHECK(write_only<fixed_frame<4, text<size::dynamic<1, u8>>>>("ab") == invalid_size);
+  CHECK(write_only<fixed_frame<4, text<size::terminated<';'>>>>("abc") == byte_vector{'a', 'b', 'c', ';'});
+  CHECK(write_only<fixed_frame<4, text<size::terminated<';'>>>>("ab") == invalid_size);
+  CHECK(write_only<fixed_frame<4, text<size::terminated<';'>>>>("abcd") == invalid_size);
 
   // A binary value always has the width of its type there.
-  CHECK(write_slot<slot_frame<5, number<size::dynamic<1, u8>>>>(258) == byte_vector{4, 0, 0, 1, 2});
-  CHECK(write_slot<slot_frame<4, number<size::dynamic<1, u8>>>>(258) == invalid_size);
+  CHECK(write_only<fixed_frame<5, number<size::dynamic<1, u8>>>>(258) == byte_vector{4, 0, 0, 1, 2});
+  CHECK(write_only<fixed_frame<4, number<size::dynamic<1, u8>>>>(258) == invalid_size);
 
-  using quotable = text<size::quotable<double_quote, wide_quote>>;
-  CHECK(write_slot<slot_frame<6, quotable>, double_quote>("abcd") == byte_vector{'"', 'a', 'b', 'c', 'd', '"'});
-  CHECK(write_slot<slot_frame<6, quotable>, wide_quote>("ab") == byte_vector{'<', '<', 'a', 'b', '>', '>'});
-  CHECK(write_slot<slot_frame<6, quotable>, double_quote>("ab") == invalid_size);
-  CHECK(write_slot<slot_frame<6, quotable>>("abcdef") == byte_vector{'a', 'b', 'c', 'd', 'e', 'f'});
-  CHECK(write_slot<slot_frame<6, quotable>>("ab") == invalid_size);
+  using quoted = text<size::quoted<double_quote, wide_quote>>;
+  CHECK(write_only<fixed_frame<6, quoted>, double_quote>("abcd") == byte_vector{'"', 'a', 'b', 'c', 'd', '"'});
+  CHECK(write_only<fixed_frame<6, quoted>, wide_quote>("ab") == byte_vector{'<', '<', 'a', 'b', '>', '>'});
+  CHECK(write_only<fixed_frame<6, quoted>, double_quote>("ab") == invalid_size);
 }
 
 TEST_CASE("writer rejects a container that does not fill its size")
@@ -105,24 +103,24 @@ TEST_CASE("writer rejects a container that does not fill its size")
   CHECK(write(4) == std::unexpected(polyglot::err::id::container_invalid_count));
 
   // Several delimited positions share the size.
-  using pair = polyglot::tuple<size::fixed<5>, split::delimited<','>, polyglot::field<1, decimal<size::to_region_end>>, polyglot::field<2, decimal<size::to_region_end>>>;
+  using pair = polyglot::tuple<size::fixed<5>, split::delimited<','>, polyglot::field<1, decimal<size::implicit>>, polyglot::field<2, decimal<size::implicit>>>;
   using pair_frame = polyglot::frame<polyglot::field<0, pair>>;
   CHECK(write_text<pair_frame>([](auto& data) { return data.fill(set<0>(set<1>(12), set<2>(34))); }) == "12,34");
   CHECK(write_text<pair_frame>([](auto& data) { return data.fill(set<0>(set<1>(1), set<2>(34))); }) == invalid_size);
 }
 
-TEST_CASE("writer fills the slots of a list")
+TEST_CASE("writer fills the elements of a list")
 {
-  using numbers = polyglot::list<number<size::fixed<2>>, 0, 4, size::dynamic<1, u8>, split::fixed<2>>;
+  using numbers = polyglot::list<number<size::fixed<2>>, 0, 4, size::dynamic<1, u8>, split::implicit>;
   CHECK(write_bytes<polyglot::frame<polyglot::field<1, numbers>>>([](auto& data) { return data.fill(set<1>(std::array{1, 258})); }) == byte_vector{4, 0, 1, 1, 2});
 
-  using texts = polyglot::list<text<size::fixed<3>>, 0, 4, size::terminated<'\n'>, split::fixed<3>>;
+  using texts = polyglot::list<text<size::fixed<3>>, 0, 4, size::terminated<'\n'>, split::implicit>;
   CHECK(write_bytes<polyglot::frame<polyglot::field<1, texts>>>([](auto& data) { return data.fill(set<1>(std::array{"a", "bcd"})); }) == byte_vector{'a', 0, 0, 'b', 'c', 'd', '\n'});
 }
 
-TEST_CASE("writer fills a slot behind the escapes of its text")
+TEST_CASE("writer fills a fixed size behind the escapes of its text")
 {
-  using texts = polyglot::list<text<size::fixed<4>>, 0, 4, size::quoted<double_quote>, split::fixed<4>>;
+  using texts = polyglot::list<text<size::fixed<4>>, 0, 4, size::quoted<double_quote>, split::implicit>;
   using frame = polyglot::frame<polyglot::field<1, texts>>;
   auto write = [](std::string_view value) { return write_bytes<frame>([&](auto& data) { return data.fill(set<1, double_quote>(std::array{value})); }); };
 

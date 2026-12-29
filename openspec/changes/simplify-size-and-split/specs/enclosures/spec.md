@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Declaration of quotes
-`quoted` and `quotable` SHALL declare at least one `quote<Open, Close, Escape>`. The markers are arbitrary nonempty byte sequences that may be equal, and an empty escape disables escaping. The opening markers of one policy MUST be distinct. A closing marker MUST NOT start with its doubled escape, because it could never close the enclosure. If a separator or an end is tested where an element starts, neither it nor an opening marker of this element may start with the other.
+`quoted` and `quotable` SHALL declare at least one `quote<Open, Close, Escape>`. The markers are nonempty byte sequences that may be equal, and an empty escape disables escaping. The opening markers of one policy MUST be distinct. A closing marker MUST NOT start with its doubled escape, which could never close.
 
 #### Scenario: Empty marker
 - **WHEN** a quote has an empty opening or closing marker
@@ -17,6 +17,13 @@
 - **WHEN** a quote has the marker `##` and the escape `#`
 - **THEN** the declaration is rejected at compile time
 
+#### Scenario: [compile-check] Escape equal to the marker
+- **WHEN** a quote has the marker `"` and the escape `"`
+- **THEN** the declaration is valid
+
+### Requirement: Opening markers and sequences around them
+If a separator or an end is tested where an element starts, neither it nor an opening marker of this element SHALL start with the other, because the two could not be told apart. The sequences that may end a `quotable` container are not compared, because its enclosed form ends in another way.
+
 #### Scenario: Marker equal to the separator
 - **WHEN** a member of a comma-delimited tuple has the opening marker `,`
 - **THEN** the schema is rejected at compile time
@@ -29,9 +36,10 @@
 - **WHEN** an implicit list of elements quoted with `<<` and `>` is terminated by `<`
 - **THEN** the schema is rejected at compile time
 
-#### Scenario: [compile-check] Escape equal to the marker
-- **WHEN** a quote has the marker `"` and the escape `"`
-- **THEN** the declaration is valid
+#### Scenario: Quotes of a quotable container
+- **GIVEN** a comma-delimited list before `stop<';'>`, which is quotable with `"`, as its elements are
+- **WHEN** the parser receives `a,"b";`
+- **THEN** the elements are `a` and `b`
 
 ### Requirement: Start of an enclosure
 The longest matching opening marker at the start of an element SHALL open the enclosure, also before reserved fields. A marker later in an element without an enclosure is ordinary content.
@@ -130,7 +138,7 @@ An enclosure SHALL hide its bytes from every separator, terminator, and marker a
 ## MODIFIED Requirements
 
 ### Requirement: Quotable size
-`size::quotable<Quotes...>` SHALL accept an element with or without an enclosure. If the element starts with an opening marker, it ends like a `quoted` one, and otherwise like a `size::implicit` one. It is allowed exactly where `size::implicit` is.
+`size::quotable<Quotes...>` SHALL accept an element with or without an enclosure. If the element starts with an opening marker, it ends like a `quoted` one, and otherwise like a `size::implicit` one, except that a count never ends a list. It is allowed exactly where an open element is.
 
 #### Scenario: Both forms in one column
 - **GIVEN** a comma-delimited row of a quotable `text` and a quotable decimal number
@@ -145,6 +153,11 @@ An enclosure SHALL hide its bytes from every separator, terminator, and marker a
 #### Scenario: No independent end
 - **WHEN** a frame has a quotable field, and nothing supplies its end
 - **THEN** the schema is rejected at compile time
+
+#### Scenario: List with a fixed count
+- **GIVEN** an implicit list of exactly two two-byte elements before `stop<';'>`, which is quotable with `[` and `]`
+- **WHEN** the parser receives `abcd;`, `[abcd];`, and `;abc;`
+- **THEN** the first two frames hold `ab` and `cd`, and the last one returns `container_invalid_count`, because the marker is tested before each element
 
 ### Requirement: Quoted containers
 A `tuple` or `list` with a `quoted` or `quotable` size SHALL have at most one enclosure, around its whole content. Its elements do not inherit it, and each of them MAY declare its own.
@@ -165,7 +178,7 @@ A `tuple` or `list` with a `quoted` or `quotable` size SHALL have at most one en
 - **THEN** the first inner list holds `1` and `2`, and the second holds `3`
 
 ### Requirement: Closing marker
-Inside an enclosure, a complete `Escape + Escape` or `Escape + Close` of the active quote SHALL be content that is consumed as a whole. Otherwise a complete closing marker closes the enclosure, except inside a closed element of an enclosed container, and any other byte is content. In a `bytes`, `value`, or `enumeration`, opening markers and other quotes have no meaning, so its enclosure does not nest.
+Inside an enclosure, a complete `Escape + Escape` or `Escape + Close` of the active quote SHALL be content that is consumed as a whole. Otherwise a complete closing marker closes the enclosure, except inside a closed element of an enclosed container, and any other byte is content. Behind the last member of an implicit tuple, it closes even if it starts such a pair. A `bytes`, `value`, or `enumeration` gives opening markers and other quotes no meaning.
 
 #### Scenario: Escaped marker
 - **GIVEN** the marker `##` and the escape `\`
@@ -212,6 +225,11 @@ Inside an enclosure, a complete `Escape + Escape` or `Escape + Close` of the act
 - **WHEN** the content is `(2,"a)b")`
 - **THEN** the members hold 2 and `a)b`
 
+#### Scenario: Doubled marker behind the last member
+- **GIVEN** a frame of an implicit tuple of two one-byte members and of `bytes`, both quoted with a quote whose marker and escape are `"`
+- **WHEN** the parser receives `"ab""cd"` and another field follows
+- **THEN** the members hold `a` and `b`, and the bytes are `cd`
+
 #### Scenario: Closing marker inside a record
 - **GIVEN** an implicit list of three-byte records in brackets
 - **WHEN** the content is `[a]bcde]`
@@ -220,7 +238,7 @@ Inside an enclosure, a complete `Escape + Escape` or `Escape + Close` of the act
 ## REMOVED Requirements
 
 ### Requirement: Quote declarations
-**Reason**: Only the element that starts at a position is compared with the sequences tested there, not a first member further in. "Declaration of quotes" replaces it.
+**Reason**: Only the element that starts at a position is compared with the sequences tested there, not a first member further in. "Opening markers and sequences around them" states this comparison. "Declaration of quotes" replaces it.
 **Migration**: None.
 
 ### Requirement: Opening marker

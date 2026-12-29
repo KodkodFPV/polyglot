@@ -18,7 +18,7 @@ namespace split = polyglot::split;
 
 namespace
 {
-  using rest = polyglot::bytes<size::to_region_end>;
+  using rest = polyglot::bytes<size::implicit>;
   using row_type = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, rest>, polyglot::field<2, rest>, polyglot::field<3, rest>>;
   using row_frame = polyglot::frame<polyglot::field<10, row_type>>;
 }
@@ -166,7 +166,7 @@ TEST_CASE("parser delimited consumes a complete multi-byte separator")
 
 TEST_CASE("parser delimited clears an omitted nested container")
 {
-  using inner_type = polyglot::list<rest, 1, 4, size::to_region_end, split::delimited<';'>>;
+  using inner_type = polyglot::list<rest, 1, 4, size::implicit, split::delimited<';'>>;
   using outer = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, rest>, polyglot::field<2, inner_type>>;
   using frame = polyglot::frame<polyglot::field<10, outer>>;
 

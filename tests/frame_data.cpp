@@ -19,7 +19,7 @@ namespace
   namespace size = polyglot::size;
   using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
   using number = polyglot::value<std::uint8_t, size::fixed<1>, u8>;
-  using bytes = polyglot::bytes<size::to_region_end>;
+  using bytes = polyglot::bytes<size::implicit>;
   using state = polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>;
   using split = polyglot::split::implicit;
 
@@ -76,8 +76,8 @@ TEST_CASE("frame data returns optional leaf references by local ID")
 
 TEST_CASE("frame data traverses lists of tuples without copying or flattening IDs")
 {
-  using record_type = polyglot::tuple<size::to_region_end, split, polyglot::field<1, number>, polyglot::field<2, state>>;
-  using records_type = polyglot::list<record_type, 0, 3, size::to_region_end, split>;
+  using record_type = polyglot::tuple<size::implicit, split, polyglot::field<1, number>, polyglot::field<2, state>>;
+  using records_type = polyglot::list<record_type, 0, 3, size::implicit, split>;
   using frame_type = polyglot::frame<polyglot::field<1, records_type>>;
   polyglot::detail::storage<frame_type> storage{};
   const polyglot::frame_data data{storage};
@@ -115,8 +115,8 @@ TEST_CASE("frame data traverses lists of tuples without copying or flattening ID
 
 TEST_CASE("frame data reads the header and the message through one scope")
 {
-  using record_type = polyglot::tuple<size::to_region_end, split, polyglot::field<10, number>>;
-  using reading_type = polyglot::content<polyglot::match::equals<10, 1>, polyglot::field<1, number>, polyglot::field<2, polyglot::list<record_type, 0, 2, size::to_region_end, split>>>;
+  using record_type = polyglot::tuple<size::implicit, split, polyglot::field<10, number>>;
+  using reading_type = polyglot::content<polyglot::match::equals<10, 1>, polyglot::field<1, number>, polyglot::field<2, polyglot::list<record_type, 0, 2, size::implicit, split>>>;
   using report = polyglot::content<polyglot::match::always, polyglot::field<1, state>, polyglot::field<3, bytes>>;
   using frame_type = polyglot::frame<polyglot::field<10, number>, polyglot::contents<reading_type, report>, polyglot::stop<'!'>>;
 
@@ -160,10 +160,10 @@ TEST_CASE("frame data reads the header and the message through one scope")
 
 TEST_CASE("frame data supports tuple and list nesting in either order")
 {
-  using byte_list = polyglot::list<bytes, 0, 2, size::to_region_end, split>;
-  using matrix_type = polyglot::list<byte_list, 0, 2, size::to_region_end, split>;
-  using inner_type = polyglot::tuple<size::to_region_end, split, polyglot::field<1, matrix_type>>;
-  using outer_type = polyglot::tuple<size::to_region_end, split, polyglot::field<1, inner_type>>;
+  using byte_list = polyglot::list<bytes, 0, 2, size::implicit, split>;
+  using matrix_type = polyglot::list<byte_list, 0, 2, size::implicit, split>;
+  using inner_type = polyglot::tuple<size::implicit, split, polyglot::field<1, matrix_type>>;
+  using outer_type = polyglot::tuple<size::implicit, split, polyglot::field<1, inner_type>>;
   using frame_type = polyglot::frame<polyglot::field<1, outer_type>>;
   polyglot::detail::storage<frame_type> storage{};
   const polyglot::frame_data data{storage};

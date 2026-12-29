@@ -22,7 +22,7 @@ using byte_vector = std::vector<std::uint8_t>;
 
 namespace
 {
-  using rest = polyglot::field<1, polyglot::bytes<size::to_region_end>>;
+  using rest = polyglot::field<1, polyglot::bytes<size::implicit>>;
   using two_bytes = polyglot::field<1, polyglot::bytes<size::fixed<2>>>;
 
   constexpr std::array<std::uint8_t, 2> letters{0x41, 0x42};

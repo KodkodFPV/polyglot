@@ -25,7 +25,7 @@ using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
 using u16_be = polyglot::codec::bin::integer_be<std::uint16_t>;
 using decimal = polyglot::codec::ascii::decimal<std::uint8_t>;
 
-using rest = polyglot::bytes<size::to_region_end>;
+using rest = polyglot::bytes<size::implicit>;
 
 template<typename SizePolicy>
 using state = polyglot::enumeration<int, SizePolicy, polyglot::case_str<1, "A">, polyglot::case_str<2, "OK">>;
@@ -63,9 +63,9 @@ TEST_CASE("bytes convert in both directions")
 TEST_CASE("an enumeration converts in both directions")
 {
   std::array<std::uint8_t, 2> output{};
-  CHECK(state<size::to_region_end>::encode(2, output) == 2);
+  CHECK(state<size::implicit>::encode(2, output) == 2);
   CHECK(output == std::array<std::uint8_t, 2>{'O', 'K'});
-  CHECK(state<size::to_region_end>::decode(output) == 2);
+  CHECK(state<size::implicit>::decode(output) == 2);
 }
 
 TEST_CASE("length and checksum convert in both directions")
@@ -83,7 +83,7 @@ TEST_CASE("length and checksum convert in both directions")
 
 TEST_CASE("a field converts like its element")
 {
-  using name = polyglot::field<1, polyglot::value<std::string_view, size::to_region_end, polyglot::codec::ascii::text>>;
+  using name = polyglot::field<1, polyglot::value<std::string_view, size::implicit, polyglot::codec::ascii::text>>;
 
   std::array<std::uint8_t, 2> output{};
   CHECK(name::encode("OK", output) == 2);
@@ -178,7 +178,7 @@ TEST_CASE("a field reports the value bytes that it rejects")
   CHECK(polyglot::start<'a'>::decode(input) == std::unexpected(err::id::field_invalid_start));
   CHECK(polyglot::stop<'a'>::decode(input) == std::unexpected(err::id::field_invalid_stop));
   CHECK(polyglot::delimiter<'a'>::decode(input) == std::unexpected(err::id::field_invalid_delimiter));
-  CHECK(state<size::to_region_end>::decode(input) == std::unexpected(err::id::field_invalid_enum));
+  CHECK(state<size::implicit>::decode(input) == std::unexpected(err::id::field_invalid_enum));
   CHECK(length<1, decimal>::decode(input) == std::unexpected(err::id::field_invalid_length));
   CHECK(checksum<1, decimal>::decode(input) == std::unexpected(err::id::checksum_invalid));
 }
@@ -186,7 +186,7 @@ TEST_CASE("a field reports the value bytes that it rejects")
 TEST_CASE("an enumeration does not write a value without a case")
 {
   std::array<std::uint8_t, 4> output{};
-  CHECK(state<size::to_region_end>::encode(3, output) == std::unexpected(err::id::field_invalid_enum));
+  CHECK(state<size::implicit>::encode(3, output) == std::unexpected(err::id::field_invalid_enum));
 }
 
 TEST_CASE("a length does not write a size that it cannot state")
@@ -224,7 +224,7 @@ TEST_CASE("a field needs room for its bytes")
   CHECK(polyglot::start<0xAA, 0x55>::encode(output) == std::unexpected(err::id::codec_value_out_of_range));
   CHECK(polyglot::stop<0xAA, 0x55>::encode(output) == std::unexpected(err::id::codec_value_out_of_range));
   CHECK(polyglot::delimiter<0xAA, 0x55>::encode(output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(state<size::to_region_end>::encode(2, output) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(state<size::implicit>::encode(2, output) == std::unexpected(err::id::codec_value_out_of_range));
   CHECK(rest::encode(input, output) == std::unexpected(err::id::codec_value_out_of_range));
 }
 
@@ -292,11 +292,11 @@ void check_open_value()
 
 TEST_CASE("a binary value takes its encoded size under every open size")
 {
-  check_open_value<size::to_region_end>();
+  check_open_value<size::implicit>();
   check_open_value<size::terminated<'!'>>();
   check_open_value<size::dynamic<1, u8>>();
 
-  using real = polyglot::value<float, size::to_region_end, polyglot::codec::bin::float_be<float>>;
+  using real = polyglot::value<float, size::implicit, polyglot::codec::bin::float_be<float>>;
 
   std::array<std::uint8_t, 6> output{'?', '?', '?', '?', '?', '?'};
   CHECK(real::encode(1.0f, output) == 4);

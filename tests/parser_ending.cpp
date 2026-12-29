@@ -24,7 +24,7 @@ namespace
 {
   using double_quote = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'\\'>>;
 
-  using rest = polyglot::bytes<size::to_region_end>;
+  using rest = polyglot::bytes<size::implicit>;
   using record = polyglot::bytes<size::fixed<3>>;
   using prefixed = polyglot::bytes<size::dynamic<1, u8>>;
   using quoted = polyglot::bytes<size::quoted<double_quote>>;
@@ -113,8 +113,8 @@ TEST_CASE("parser ending ignores a terminator inside an element")
   using counted = single<items<prefixed, size::terminated<0>>>;
   CHECK(parse<counted>("\x02""a\0\x01""b\0"sv) == "a\0|b|"s);
 
-  using slots = single<polyglot::list<fixed<4>, 0, 4, size::terminated<'\r', '\n'>, split::fixed<4>>>;
-  CHECK(parse<slots>("a\r\nbcdef\r\n") == "a\r\nb|cdef|");
+  using words = single<items<fixed<4>, size::terminated<'\r', '\n'>>>;
+  CHECK(parse<words>("a\r\nbcdef\r\n") == "a\r\nb|cdef|");
 
   using enclosed = single<items<quoted, size::terminated<'\n'>>>;
   CHECK(parse<enclosed>("\"a\nb\"\"\\\"\n\"\n") == "a\nb|\\\"\n|");
@@ -149,10 +149,10 @@ TEST_CASE("parser ending tests a tuple only after its last member")
 
   using bytes = single<pair<size::terminated<'\n'>, fixed<1>, fixed<1>>>;
   CHECK(parse<bytes>("\n\n\n") == "\n|\n|");
-  CHECK(reject<bytes>("abc\n") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<bytes>("abc\n") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 
   // One byte is enough to tell that the terminator does not stand there.
-  CHECK(reject<bytes>("abc") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<bytes>("abc") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 }
 
 TEST_CASE("parser ending reserves the members before a terminator")
@@ -173,14 +173,15 @@ TEST_CASE("parser ending reserves the members before a terminator")
 TEST_CASE("parser ending passes the sequences of outer containers")
 {
   // The reserved bytes of both levels stand before the terminator.
-  using inner = pair<size::to_region_end, rest, fixed<1>>;
+  using inner = pair<size::implicit, rest, fixed<1>>;
   using outer = single<pair<size::terminated<'\n'>, inner, fixed<2>>>;
   CHECK(parse<outer>("abcde\n") == "ab|c||de|");
   CHECK(parse<outer>("abc\n") == "|a||bc|");
   CHECK(reject<outer>("ab\n") == std::unexpected(polyglot::err::id::field_invalid_size));
 
-  using records = pair<size::to_region_end, fixed<1>, items<fixed<2>, size::to_region_end>>;
-  CHECK(parse<single<pair<size::terminated<0>, records, fixed<1>>>>("a\0bcde\0"sv) == "a|\0b|cd|||e|"s);
+  using records = pair<size::implicit, fixed<1>, items<fixed<2>, size::implicit>>;
+  CHECK(parse<single<pair<size::terminated<0>, records, fixed<1>>>>("abcdef\0"sv) == "a|bc|de|||f|");
+  CHECK(reject<single<pair<size::terminated<0>, records, fixed<1>>>>("a\0bcde\0"sv) == std::unexpected(polyglot::err::id::field_invalid_size));
 
   // A container with a known end passes nothing on.
   using known = pair<size::terminated<'\n'>, pair<size::fixed<3>, fixed<1>, fixed<2>>, rest>;
@@ -189,13 +190,14 @@ TEST_CASE("parser ending passes the sequences of outer containers")
 
 TEST_CASE("parser ending stops a field at a marker")
 {
-  using records = polyglot::frame<polyglot::field<1, items<record, size::to_region_end>>, polyglot::stop<0>>;
+  using records = polyglot::frame<polyglot::field<1, items<record, size::implicit>>, polyglot::stop<0>>;
   CHECK(parse<records>("a\0b\0"sv) == "a\0b|"s);
   CHECK(parse<records>("a\0bcde\0"sv) == "a\0b|cde|"s);
 
   // The fields before the marker are reserved.
-  using reserved = polyglot::frame<polyglot::field<1, items<record, size::to_region_end>>, polyglot::field<2, fixed<2>>, polyglot::stop<'\n'>, polyglot::delimiter<'!'>>;
-  CHECK(parse<reserved>("abc\nefgh\n!") == "abc|\nef|");
+  using reserved = polyglot::frame<polyglot::field<1, items<record, size::implicit>>, polyglot::field<2, fixed<2>>, polyglot::stop<'\n'>, polyglot::delimiter<'!'>>;
+  CHECK(parse<reserved>("abcdefgh\n!") == "abc|def|");
+  CHECK(reject<reserved>("abc\nefgh\n!") == std::unexpected(polyglot::err::id::field_invalid_size));
   CHECK(parse<reserved>("gh\n!").empty());
 
   using line = polyglot::frame<polyglot::field<1, quotable>, polyglot::stop<'\n'>>;
@@ -215,19 +217,19 @@ TEST_CASE("parser ending stops a field at a marker")
 
 TEST_CASE("parser ending stops a field of a message at a marker")
 {
-  using message = polyglot::content<match::always, polyglot::field<1, items<record, size::to_region_end>>, polyglot::field<2, fixed<1>>>;
+  using message = polyglot::content<match::always, polyglot::field<1, items<record, size::implicit>>, polyglot::field<2, fixed<1>>>;
   using frame = polyglot::frame<polyglot::contents<message>, polyglot::field<3, fixed<1>>, polyglot::stop<0>>;
 
-  CHECK(parse<frame>("a\0bcdefg\0"sv) == "a\0b|cde|"s);
+  CHECK(parse<frame>("abcdefgh\0"sv) == "abc|def|");
 }
 
 TEST_CASE("parser ending reports bytes where a container must end")
 {
-  using frame = polyglot::frame<polyglot::field<1, pair<size::to_region_end, fixed<1>, fixed<1>>>, polyglot::stop<'\r', '\n'>>;
+  using frame = polyglot::frame<polyglot::field<1, pair<size::implicit, fixed<1>, fixed<1>>>, polyglot::stop<'\r', '\n'>>;
 
   CHECK(parse<frame>("ab\r\n") == "a|b|");
-  CHECK(reject<frame>("abc\r\n") == std::unexpected(polyglot::err::id::field_invalid_size));
-  CHECK(reject<frame>("ab\rc\r\n") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<frame>("abc\r\n") == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(reject<frame>("ab\rc\r\n") == std::unexpected(polyglot::err::id::field_invalid_stop));
 }
 
 TEST_CASE("parser ending requires a terminator inside a known region")
@@ -247,14 +249,14 @@ TEST_CASE("parser ending requires a terminator inside a known region")
   CHECK(parse<wide>("\x04""ab\r\n") == "a|b|");
   CHECK(reject<wide>("\x03""ab\r\n") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 
-  // A slot is complete, so the same holds inside it.
-  using slot = pair<size::terminated<';'>, fixed<2>, fixed<1>>;
-  using slots = single<polyglot::tuple<size::fixed<8>, split::fixed<4>, polyglot::field<1, slot>, polyglot::field<2, slot>>>;
-  CHECK(parse<slots>("abc;a;c;") == "ab|c||a;|c||");
-  CHECK(reject<slots>("abc;abcd") == std::unexpected(polyglot::err::id::field_invalid_size));
+  // The size of the outer tuple is known, so the same holds inside it.
+  using part = pair<size::terminated<';'>, fixed<2>, fixed<1>>;
+  using parts = single<polyglot::tuple<size::fixed<8>, split::implicit, polyglot::field<1, part>, polyglot::field<2, part>>>;
+  CHECK(parse<parts>("abc;a;c;") == "ab|c||a;|c||");
+  CHECK(reject<parts>("abc;abcd") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 
-  // Several delimited positions have no known width, so their elements may take the whole slot.
-  using listed = single<polyglot::tuple<size::fixed<4>, split::fixed<4>, polyglot::field<1, polyglot::list<rest, 0, 4, size::terminated<';'>, split::delimited<','>>>>>;
+  // Several delimited positions have no known width, so their elements may take the whole content.
+  using listed = single<polyglot::tuple<size::fixed<4>, split::implicit, polyglot::field<1, polyglot::list<rest, 0, 4, size::terminated<';'>, split::delimited<','>>>>>;
   CHECK(reject<listed>("a,bc") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 }
 
@@ -282,7 +284,7 @@ TEST_CASE("parser ending reports an error before the end has arrived")
 
   // A container with a known end waits for its whole content.
   CHECK(reject<single<items<state, size::dynamic<1, u8>>>>("\x02X") == std::unexpected(polyglot::err::id::frame_not_ready));
-  using bounded = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, items<state, size::to_region_end>>>;
+  using bounded = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, items<state, size::implicit>>>;
   CHECK(reject<bounded>("\x02X") == std::unexpected(polyglot::err::id::frame_not_ready));
   CHECK(reject<bounded>("\x02XA") == std::unexpected(polyglot::err::id::field_invalid_enum));
 }
@@ -302,7 +304,7 @@ TEST_CASE("parser ending waits for the bytes that decide")
 
 TEST_CASE("parser ending separates pairs around an enclosure")
 {
-  using entry = pair<size::to_region_end, rest, quotable, split::delimited<'='>>;
+  using entry = pair<size::implicit, rest, quotable, split::delimited<'='>>;
   using entries = single<separated<entry, size::terminated<'\n'>, ';'>>;
 
   CHECK(parse<entries>("a=\"x;y\";b=1\n") == "a|x;y||b|1||");
@@ -328,10 +330,10 @@ TEST_CASE("parser ending keeps outer sequences inside a known end")
 TEST_CASE("parser ending requires the terminator of a delimited container")
 {
   using inner = separated<rest, size::terminated<';'>, ','>;
-  using slot = single<polyglot::list<inner, 0, 4, size::fixed<5>, split::fixed<5>>>;
+  using line = single<items<inner, size::fixed<5>>>;
 
-  CHECK(parse<slot>("ab,c;") == "ab|c||");
-  CHECK(reject<slot>("ab,cd") == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(parse<line>("ab,c;") == "ab|c||");
+  CHECK(reject<line>("ab,cd") == std::unexpected(polyglot::err::id::field_invalid_terminator));
 }
 
 TEST_CASE("parser ending prefers the longer end over a separator")
@@ -344,53 +346,44 @@ TEST_CASE("parser ending prefers the longer end over a separator")
 
 TEST_CASE("parser ending separates the elements before reserved bytes")
 {
-  // The byte before the stop looks like a separator, but the end of the list wins.
-  using frame = polyglot::frame<polyglot::field<1, separated<rest, size::to_region_end, ','>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
+  using frame = polyglot::frame<polyglot::field<1, separated<rest, size::implicit, ','>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
   CHECK(parse<frame>("a,bx\n") == "a|b|");
-  CHECK(parse<frame>("a,b,\n") == "a|b|");
-  CHECK(parse<frame>("a,,,\n") == "a|-|-|");
-  CHECK(parse<frame>(",\n").empty());
+  CHECK(parse<frame>("a,,x\n") == "a|-|-|");
+  CHECK(parse<frame>("x\n").empty());
+
+  // A reserved byte that looks like a separator announces another element.
+  CHECK(reject<frame>("a,b,\n") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<frame>(",\n") == std::unexpected(polyglot::err::id::field_invalid_size));
 
   // The separator stands before the reserved member of its own element, the terminator behind the one of the row.
-  using entry = pair<size::to_region_end, rest, fixed<1>>;
-  using line = single<pair<size::terminated<'\n'>, separated<entry, size::to_region_end, ','>, fixed<2>>>;
+  using entry = pair<size::implicit, rest, fixed<1>>;
+  using line = single<pair<size::terminated<'\n'>, separated<entry, size::implicit, ','>, fixed<2>>>;
   CHECK(parse<line>("abc,dexy\n") == "ab|c||d|e|||xy|");
-  CHECK(parse<line>("abc,,de,y\n") == "ab|c||-|-||d|e|||,y|");
+  CHECK(parse<line>("abc,,dexy\n") == "ab|c||-|-||d|e|||xy|");
+  CHECK(reject<line>("abc,,de,y\n") == std::unexpected(polyglot::err::id::field_invalid_size));
 
   // A separator that reaches into the reserved bytes is none.
-  using arrows = single<pair<size::dynamic<1, u8>, separated<rest, size::to_region_end, '-', '>'>, fixed<1>>>;
+  using arrows = single<pair<size::dynamic<1, u8>, separated<rest, size::implicit, '-', '>'>, fixed<1>>>;
   CHECK(parse<arrows>("\x04""ab->") == "ab-||>|");
   CHECK(parse<arrows>("\x05""a->b>") == "a|b||>|");
 }
 
-TEST_CASE("parser ending opens an enclosure before it looks for an end")
-{
-  // The marker starts with the separator and with the terminator, and still opens the enclosure.
-  using hashes = size::quote<size::sequence<'#', '#'>, size::sequence<'!'>>;
-  using hashed = polyglot::bytes<size::quotable<hashes>>;
-  CHECK(parse<single<separated<hashed, size::terminated<'\n'>, '#'>>>("##a#b!#c\n") == "a#b|c|");
-  CHECK(parse<single<items<polyglot::bytes<size::quoted<hashes>>, size::terminated<'#', '\n'>>>>("##a!##b!#\n") == "a|b|");
-}
-
 TEST_CASE("parser ending opens an enclosure before reserved bytes")
 {
-  // The end of the content is looked for behind the two reserved bytes, which is inside these enclosures.
-  using line = checked<items<quoted, size::to_region_end>>;
-  CHECK(parse<line>("\"a\nb\"XY\n") == "a\nb|");
-  CHECK(parse<line>("\"a\"\"b\nc\"XY\n") == "a|b\nc|");
+  // Without separators, the elements get everything before the first marker, so it must not stand in them.
+  using line = checked<items<quoted, size::implicit>>;
+  CHECK(parse<line>("\"a\"\"bc\"XY\n") == "a|bc|");
   CHECK(parse<line>("XY\n").empty());
 
-  using slots = checked<polyglot::list<quotable, 0, 4, size::to_region_end, split::fixed<4>>>;
-  CHECK(parse<slots>("\"a\n\"\"b\n\"XY\n") == "a\n|b\n|");
-
-  using row = checked<separated<quoted, size::to_region_end, ','>>;
+  using row = checked<separated<quoted, size::implicit, ','>>;
   CHECK(parse<row>("\"a\nb\"XY\n") == "a\nb|");
   CHECK(parse<row>("\"q\",\"\nb\"XY\n") == "q|\nb|");
   CHECK(parse<row>(",\"\nb\"XY\n") == "-|\nb|");
   CHECK(parse<row>("\"q\",,\"\nb\"XY\n") == "q|-|\nb|");
-  CHECK(parse<row>("\"q\",X\n") == "q|");
+  CHECK(reject<row>("\"q\",XY\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<row>("XY\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
 
-  using columns = checked<pair<size::to_region_end, quoted, quotable, split::delimited<','>>>;
+  using columns = checked<pair<size::implicit, quoted, quotable, split::delimited<','>>>;
   CHECK(parse<columns>("\"a\nb\",cXY\n") == "a\nb|c|");
   CHECK(parse<columns>("\"a\",\"\nb\"XY\n") == "a|\nb|");
   CHECK(parse<columns>(",\"\nb\"XY\n") == "-|\nb|");
@@ -399,21 +392,21 @@ TEST_CASE("parser ending opens an enclosure before reserved bytes")
 TEST_CASE("parser ending opens the enclosure of a first member")
 {
   // A container without a prefix or marker of its own starts with the enclosure of its first member.
-  using setting = pair<size::to_region_end, quoted, rest, split::delimited<'='>>;
-  using settings = checked<separated<setting, size::to_region_end, ';'>>;
+  using setting = pair<size::implicit, quoted, rest, split::delimited<'='>>;
+  using settings = checked<separated<setting, size::implicit, ';'>>;
   CHECK(parse<settings>("\"a\nb\"=1;\"\nd\"=2XY\n") == "a\nb|1||\nd|2||");
 
-  using names = checked<separated<items<quoted, size::to_region_end>, size::to_region_end, ';'>>;
-  CHECK(parse<names>("\"a\nb\"\"c\";\"\nd\"XY\n") == "a\nb|c||\nd||");
+  using names = checked<separated<items<quoted, size::implicit>, size::implicit, ';'>>;
+  CHECK(parse<names>("\"ab\"\"c\";\"d\"XY\n") == "ab|c||d||");
 
   // A quotable container without its own enclosure starts like its first member as well.
   using brackets = size::quote<size::sequence<'['>, size::sequence<']'>>;
   using group = pair<size::quotable<brackets>, quoted, rest, split::delimited<'='>>;
-  using groups = checked<separated<group, size::to_region_end, ';'>>;
+  using groups = checked<separated<group, size::implicit, ';'>>;
   CHECK(parse<groups>("\"a\nb\"=1;[\"\nd\"=2;]XY\n") == "a\nb|1||\nd|2;||");
 }
 
-TEST_CASE("parser ending finds an end behind reserved bytes whatever they mean")
+TEST_CASE("parser ending finds the start of the reserved bytes")
 {
   std::string result;
   const auto process = [&]<typename Frame>(std::type_identity<Frame>, std::string_view input)
@@ -423,15 +416,15 @@ TEST_CASE("parser ending finds an end behind reserved bytes whatever they mean")
     return parser.process(ascii_bytes(input));
   };
 
-  using records = polyglot::frame<polyglot::field<1, items<record, size::to_region_end>>, polyglot::field<2, fixed<1>>, polyglot::stop<0>>;
+  using records = polyglot::frame<polyglot::field<1, items<record, size::implicit>>, polyglot::field<2, fixed<1>>, polyglot::stop<0>>;
   CHECK(process(std::type_identity<records>{}, "\x01\0\x02\x55\0"sv) == 2);
   CHECK(result == "/\x01");
 
-  // The enclosure opens neither at the start nor behind a separator there, so it does not hide its bytes from the search.
-  using row = polyglot::field<1, separated<quotable, size::to_region_end, ','>>;
+  // An enclosure hides its bytes in every position.
+  using row = polyglot::field<1, separated<quotable, size::implicit, ','>>;
   using searched = polyglot::frame<row, polyglot::field<2, fixed<4>>, polyglot::stop<'\n'>>;
-  CHECK(process(std::type_identity<searched>{}, "a,\"x\ny\"1234\n") == 5);
-  CHECK(result == "/a,\"x");
+  CHECK(process(std::type_identity<searched>{}, "a,\"x\ny\"1234\n") == 12);
+  CHECK(result == "a|x\ny|/1234");
 
   using counted = polyglot::frame<polyglot::length<1, 2, 1, u8>, row, polyglot::field<2, fixed<4>>, polyglot::stop<'\n'>>;
   CHECK(process(std::type_identity<counted>{}, "\x0B""a,\"x\ny\"1234\n") == 13);
@@ -441,44 +434,21 @@ TEST_CASE("parser ending finds an end behind reserved bytes whatever they mean")
 TEST_CASE("parser ending keeps neighbouring doubled markers in one enclosure")
 {
   using doubled = size::quote<size::sequence<'"'>, size::sequence<'"'>, size::sequence<'"'>>;
-  using elements = polyglot::frame<polyglot::field<1, items<polyglot::bytes<size::quoted<doubled>>, size::to_region_end>>, polyglot::stop<'\n'>>;
+  using elements = polyglot::frame<polyglot::field<1, items<polyglot::bytes<size::quoted<doubled>>, size::implicit>>, polyglot::stop<'\n'>>;
   CHECK(parse<elements>("\"ab\"\"cd\"\n") == "ab\"\"cd|");
-}
-
-TEST_CASE("parser ending waits when its terminator starts an opening marker")
-{
-  // The byte behind the terminator tells whether it opens another enclosure.
-  using marker = size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>;
-  using tags = single<items<polyglot::bytes<size::quoted<marker>>, size::terminated<'<'>>>;
-  using rows = single<separated<polyglot::bytes<size::quoted<marker>>, size::terminated<'<'>, ','>>;
-
-  std::string result;
-  const auto process = [&]<typename Frame>(std::type_identity<Frame>, std::string_view input)
-  {
-    polyglot::parser parser{Frame{}, [&](const auto& data) { result = describe(data.template get<1>()); }};
-
-    return parser.process(ascii_bytes(input));
-  };
-
-  CHECK(process(std::type_identity<tags>{}, "<<a><<b><") == std::unexpected(polyglot::err::id::frame_not_ready));
-  CHECK(process(std::type_identity<tags>{}, "<<a><<b><X") == 9);
-  CHECK(result == "a|b|");
-
-  CHECK(process(std::type_identity<rows>{}, "<<a>,<<b><X") == 10);
-  CHECK(result == "a|b|");
 }
 
 TEST_CASE("parser ending opens no enclosure behind the last element of a full list")
 {
   // No element can follow, so the reserved bytes may look like the start of one.
-  using line = polyglot::frame<polyglot::field<1, polyglot::list<quoted, 0, 2, size::to_region_end, split::implicit>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
+  using line = polyglot::frame<polyglot::field<1, polyglot::list<quoted, 0, 2, size::implicit, split::implicit>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
   CHECK(parse<line>("\"a\"\"b\"\"\n") == "a|b|");
   CHECK(parse<line>("\"a\"\"b\"x\n") == "a|b|");
   CHECK(reject<line>("\"a\"\"b\"\"c\"x\n") == std::unexpected(polyglot::err::id::container_invalid_count));
 
-  using row = checked<polyglot::list<quoted, 0, 2, size::to_region_end, split::delimited<','>>>;
-  CHECK(parse<row>("\"a\",\"b\",\"\n") == "a|b|");
-  CHECK(parse<row>("\"a\",,\"\n") == "a|-|");
+  using row = checked<polyglot::list<quoted, 0, 2, size::implicit, split::delimited<','>>>;
+  CHECK(parse<row>("\"a\",\"b\"x\"\n") == "a|b|");
+  CHECK(reject<row>("\"a\",\"b\",\"\n") == std::unexpected(polyglot::err::id::container_invalid_count));
   CHECK(reject<row>("\"a\",\"b\",\"c\"xy\n") == std::unexpected(polyglot::err::id::container_invalid_count));
 
   // A list of one element never has a separator, so its terminator may be the same or start with it.
@@ -489,9 +459,6 @@ TEST_CASE("parser ending opens no enclosure behind the last element of a full li
   using marked = single<polyglot::list<quoted, 0, 1, size::terminated<',', '"'>, split::delimited<','>>>;
   CHECK(parse<marked>("\"a\",\"") == "a|");
   CHECK(parse<marked>(",\"").empty());
-
-  using tag = polyglot::bytes<size::quoted<size::quote<size::sequence<'<', '<'>, size::sequence<'>'>>>>;
-  CHECK(parse<single<polyglot::list<tag, 0, 1, size::terminated<'<'>, split::implicit>>>("<<a><") == "a|");
 }
 
 TEST_CASE("parser ending hides separators and terminators inside an enclosure")
@@ -525,9 +492,9 @@ TEST_CASE("parser ending accepts the same terminator at two levels")
   // The terminator of an element may also contain the one of its container, or a marker of the frame.
   using wide = polyglot::bytes<size::terminated<'-', '\n'>>;
   CHECK(parse<single<items<wide, size::terminated<'\n'>>>>("a-\nb\nc-\n\n") == "a|b\nc|");
-  CHECK(parse<polyglot::frame<polyglot::field<1, items<wide, size::to_region_end>>, polyglot::stop<'\n'>>>("a-\nb-\n\n") == "a|b|");
+  CHECK(parse<polyglot::frame<polyglot::field<1, items<wide, size::implicit>>, polyglot::stop<'\n'>>>("a-\nb-\n\n") == "a|b|");
 
-  using message = polyglot::content<match::always, polyglot::field<1, items<polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>, size::to_region_end>>>;
+  using message = polyglot::content<match::always, polyglot::field<1, items<polyglot::bytes<size::terminated<0xBB, 0xAA, 0x00>>, size::implicit>>>;
   CHECK(parse<polyglot::frame<polyglot::contents<message>, polyglot::stop<0xAA, 0x00>>>("A\xBB\xAA\0\xAA\0"sv) == "A|");
 }
 
@@ -538,7 +505,7 @@ TEST_CASE("parser ending accepts a separator that contains the terminator")
   CHECK(reject<line>("a\nb\n") == std::unexpected(polyglot::err::id::container_invalid_count));
 
   // The stop behind the reserved byte does not stand in the first two bytes of the separator.
-  using frame = polyglot::frame<polyglot::field<1, separated<rest, size::to_region_end, '-', '\r', '\n'>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
+  using frame = polyglot::frame<polyglot::field<1, separated<rest, size::implicit, '-', '\r', '\n'>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\n'>>;
   CHECK(parse<frame>("a-\r\nbx\n") == "a|b|");
 }
 

@@ -38,7 +38,7 @@ namespace
   using text = polyglot::value<std::string_view, Policy, polyglot::codec::ascii::text>;
 
   using name = text<size::quoted<double_quote>>;
-  using rest = polyglot::bytes<size::to_region_end>;
+  using rest = polyglot::bytes<size::implicit>;
 
   template<typename Element>
   using line_of = polyglot::frame<polyglot::field<1, Element>, polyglot::stop<'\n'>>;
@@ -220,10 +220,10 @@ TEST_CASE("parser enclosure separates the elements of an implicit list")
   CHECK(result == "a;;bc;");
 }
 
-TEST_CASE("parser enclosure fills a fixed slot")
+TEST_CASE("parser enclosure fills a known content")
 {
-  using slot = polyglot::tuple<size::to_region_end, split::fixed<5>, polyglot::field<2, text<size::quotable<double_quote>>>>;
-  using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, slot>>;
+  using content = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<2, text<size::quotable<double_quote>>>>;
+  using frame = polyglot::frame<polyglot::field<1, content>>;
 
   std::string result;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data)
@@ -244,10 +244,10 @@ TEST_CASE("parser enclosure fills a fixed slot")
   CHECK(reject<frame>("\x05\"ab\"c") == std::unexpected(polyglot::err::id::field_invalid_size));
 }
 
-TEST_CASE("parser enclosure counts markers of different widths in a slot")
+TEST_CASE("parser enclosure counts markers of different widths in a known content")
 {
   using angles = size::quote<sequence<'<', '<'>, sequence<'>'>>;
-  using frame = polyglot::frame<polyglot::field<1, polyglot::tuple<size::fixed<6>, split::fixed<6>, polyglot::field<2, polyglot::bytes<size::quoted<angles>>>>>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::tuple<size::fixed<6>, split::implicit, polyglot::field<2, polyglot::bytes<size::quoted<angles>>>>>>;
 
   std::string result;
   polyglot::parser parser{frame{}, [&](const polyglot::frame_data<frame>& data) { result = to_string(data.get<1>().get<2>()); }};
@@ -256,16 +256,17 @@ TEST_CASE("parser enclosure counts markers of different widths in a slot")
   CHECK(result == "abc");
 }
 
-TEST_CASE("parser enclosure cannot leave its slot")
+TEST_CASE("parser enclosure cannot leave a known content")
 {
-  using frame = polyglot::frame<polyglot::field<1, polyglot::tuple<size::fixed<8>, split::fixed<4>, polyglot::field<2, name>, polyglot::field<3, name>>>>;
+  using part = polyglot::tuple<size::fixed<4>, split::implicit, polyglot::field<1, name>>;
+  using frame = polyglot::frame<polyglot::field<1, polyglot::tuple<size::fixed<8>, split::implicit, polyglot::field<2, part>, polyglot::field<3, part>>>>;
 
   CHECK(reject<frame>("\"abcdef\"") == std::unexpected(polyglot::err::id::field_invalid_quote));
 }
 
 TEST_CASE("parser enclosure surrounds the whole content of a container")
 {
-  using items = polyglot::list<text<size::to_region_end>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
+  using items = polyglot::list<text<size::implicit>, 0, 4, size::quoted<double_quote>, split::delimited<','>>;
   using frame = line_of<items>;
 
   std::string result;
@@ -295,7 +296,7 @@ TEST_CASE("parser enclosure surrounds the whole content of a container")
 
 TEST_CASE("parser enclosure prefers the inner quote of a text")
 {
-  using pair = polyglot::tuple<size::quoted<double_quote>, split::implicit, polyglot::field<2, text<size::quoted<single_quote>>>, polyglot::field<3, text<size::to_region_end>>>;
+  using pair = polyglot::tuple<size::quoted<double_quote>, split::implicit, polyglot::field<2, text<size::quoted<single_quote>>>, polyglot::field<3, text<size::implicit>>>;
   using frame = line_of<pair>;
 
   std::string first;
@@ -444,7 +445,7 @@ TEST_CASE("parser enclosure waits for the whole region of a plain quotable field
 TEST_CASE("parser enclosure reads a row with quoted and quotable members")
 {
   using code = polyglot::value<std::uint16_t, size::quotable<double_quote>, polyglot::codec::ascii::decimal<std::uint16_t>>;
-  using plain_code = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using plain_code = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
 
   std::string title;
   int number = 0;
@@ -490,7 +491,7 @@ TEST_CASE("parser enclosure reads a row with quoted and quotable members")
 
 TEST_CASE("parser enclosure reads a list of pairs with quotable values")
 {
-  using pair = polyglot::tuple<size::to_region_end, split::delimited<'='>, polyglot::field<2, text<size::to_region_end>>, polyglot::field<3, text<size::quotable<double_quote>>>>;
+  using pair = polyglot::tuple<size::implicit, split::delimited<'='>, polyglot::field<2, text<size::implicit>>, polyglot::field<3, text<size::quotable<double_quote>>>>;
   using frame = polyglot::frame<polyglot::field<1, polyglot::list<pair, 0, 8, size::terminated<'\n'>, split::delimited<';'>>>>;
 
   constexpr std::string_view input = "a=\"x;y\";b=1\n";

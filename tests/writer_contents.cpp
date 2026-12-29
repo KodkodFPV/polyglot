@@ -29,7 +29,7 @@ namespace
   template<id Id>
   using byte_field = polyglot::field<Id, polyglot::value<std::uint8_t, size::fixed<1>, u8>>;
   using speed_field = polyglot::field<id::speed, polyglot::value<std::uint16_t, size::fixed<2>, u16>>;
-  using raw_field = polyglot::field<id::raw, polyglot::bytes<size::to_region_end>>;
+  using raw_field = polyglot::field<id::raw, polyglot::bytes<size::implicit>>;
 
   using speed = polyglot::content<match::equals<id::command, 1>, speed_field>;
   using raw = polyglot::content<match::equals<id::command, 2>, raw_field>;
@@ -102,15 +102,15 @@ TEST_CASE("writer writes a key in the type of its field")
 
   enum class line_key { ok, quality };
   using key_field = polyglot::field<1, polyglot::enumeration<line_key, size::matched, polyglot::case_str<line_key::ok, "OK">, polyglot::case_str<line_key::quality, "+CSQ: ">>>;
-  using quality = polyglot::content<match::equals<1, line_key::quality>, polyglot::field<2, polyglot::value<std::uint8_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint8_t>>>>;
+  using quality = polyglot::content<match::equals<1, line_key::quality>, polyglot::field<2, polyglot::value<std::uint8_t, size::implicit, polyglot::codec::ascii::decimal<std::uint8_t>>>>;
   using line_frame = polyglot::frame<key_field, polyglot::contents<quality>, polyglot::stop<'\r', '\n'>>;
   CHECK(write_text<line_frame, quality>([](auto& data) { return data.fill(set<2>(21)); }) == "+CSQ: 21\r\n");
 }
 
 TEST_CASE("writer writes containers in a message")
 {
-  using number = polyglot::value<std::uint16_t, size::to_region_end, polyglot::codec::ascii::decimal<std::uint16_t>>;
-  using numbers = polyglot::content<match::equals<id::command, '#'>, polyglot::field<id::raw, polyglot::list<number, 0, 4, size::to_region_end, split::delimited<','>>>>;
+  using number = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
+  using numbers = polyglot::content<match::equals<id::command, '#'>, polyglot::field<id::raw, polyglot::list<number, 0, 4, size::implicit, split::delimited<','>>>>;
   using frame = polyglot::frame<byte_field<id::command>, polyglot::contents<numbers>, polyglot::stop<'\n'>>;
 
   CHECK(write_text<frame, numbers>([](auto& data) { return data.fill(set<id::raw>(std::array{1, 2, 3})); }) == "#1,2,3\n");

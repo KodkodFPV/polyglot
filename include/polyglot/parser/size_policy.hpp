@@ -2,17 +2,20 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <utility>
 #include <span>
 #include <optional>
 #include <expected>
 
 #include <polyglot/error.hpp>
 
+#include <polyglot/schema/fields/containers.hpp>
+
 #include <polyglot/schema/policy/size.hpp>
 
 #include <polyglot/schema/traits/size_policy.hpp>
+#include <polyglot/schema/traits/suffix_width.hpp>
 
-#include "quote.hpp"
 #include "reader.hpp"
 #include "storage.hpp"
 
@@ -23,22 +26,76 @@ namespace polyglot::detail
   // Each parse_element() overload finds the content of an element, parses it, and moves the input behind the whole element.
   // The parse_content() overloads for a reader are declared later and found through it when the templates are instantiated.
 
+  // An element without members interprets its bytes at once, after their end is found.
+  template<typename Element>
+  std::optional<err::id> decode_value(const reader& input, std::span<const std::uint8_t> bytes, storage<Element>& result)
+  {
+    auto decoded = Element::decode(bytes);
+    if (!decoded)
+      return decoded.error();
+
+    if constexpr (requires { result.value; })
+      result.value = std::move(*decoded);
+
+    if constexpr (is_text<storage<Element>>)
+      result.quote = input.quote();
+
+    return std::nullopt;
+  }
+
   // The content is known and has arrived.
   template<typename Element>
-  std::optional<err::id> parse_complete(std::expected<std::span<const std::uint8_t>, err::id> bytes, storage<Element>& result)
+  std::optional<err::id> parse_complete(const reader& input, std::expected<std::span<const std::uint8_t>, err::id> bytes, storage<Element>& result)
   {
     if (!bytes)
       return bytes.error();
 
-    reader content{*bytes, bytes->size()};
+    auto content = input.over(*bytes);
+    if (const auto failed = parse_content(content, result))
+      return failed;
 
-    return parse_content(content, result);
+    return content.is_finished() ? std::nullopt : std::optional{err::id::field_invalid_size};
+  }
+
+  // The sequence must stand behind the content. Missing is the error if something else does. Moves the input behind the sequence.
+  template<typename Element>
+  std::optional<err::id> parse_ended(reader& input, reader content, std::span<const std::uint8_t> sequence, err::id missing, storage<Element>& result)
+  {
+    if constexpr (concepts::is_divided<Element>)
+    {
+      if (const auto failed = parse_content(content, result))
+        return failed;
+    }
+    else
+    {
+      const auto bytes = content.take_rest();
+      if (!bytes)
+        return bytes.error();
+
+      // A missing sequence is reported before the errors of the value.
+      if (content.is_finished())
+        return missing;
+
+      if (const auto failed = decode_value(content, *bytes, result))
+        return failed;
+    }
+
+    const auto found = content.stands(sequence);
+    if (!found)
+      return found.error();
+
+    if (!*found)
+      return missing;
+
+    input.advance(content.position() + sequence.size());
+
+    return std::nullopt;
   }
 
   template<std::size_t N, typename Element>
   std::optional<err::id> parse_element(reader& input, const size::fixed<N>&, storage<Element>& result)
   {
-    return parse_complete(input.take(N), result);
+    return parse_complete(input, input.take(N), result);
   }
 
   template<std::size_t N, typename Codec, typename Element>
@@ -48,7 +105,7 @@ namespace polyglot::detail
     if (!count)
       return count.error();
 
-    return parse_complete(input.take(*count), result);
+    return parse_complete(input, input.take(*count), result);
   }
 
   template<auto... Bytes, typename Element>
@@ -56,28 +113,20 @@ namespace polyglot::detail
   {
     static constexpr ending terminator{size::terminated<Bytes...>::terminator_sequence};
 
-    auto content = input.until(terminator);
+    const auto content = input.until(terminator);
     if (!content)
       return content.error();
 
-    if (const auto failed = parse_content(*content, result))
-      return failed;
-
-    // The elements of a container may also have ended with the input, where the terminator is due.
-    if (content->is_finished())
-      return err::id::field_invalid_terminator;
-
-    input.advance(content->position() + policy.terminator_size);
-
-    return std::nullopt;
+    return parse_ended(input, *content, policy.terminator_sequence, err::id::field_invalid_terminator, result);
   }
 
   template<typename Element>
-  std::optional<err::id> parse_element(reader& input, const size::to_region_end&, storage<Element>& result)
+  std::optional<err::id> parse_element(reader& input, const size::implicit&, storage<Element>& result)
   {
-    // Without a sequence that may end it, the end is known, and the whole content must arrive first.
-    if (!input.has_endings())
-      return parse_complete(input.take_rest(), result);
+    // Without a sequence that may end an open element, the end is known, and the whole content must arrive first.
+    if constexpr (traits::is_open<Element>)
+      if (!input.has_endings())
+        return parse_complete(input, input.take_rest(), result);
 
     auto content = input.rest();
     if (const auto failed = parse_content(content, result))
@@ -100,17 +149,20 @@ namespace polyglot::detail
     if (!*quote)
     {
       if constexpr (traits::is_size_policy_quotable<Policy>)
-        return parse_element(input, size::to_region_end{}, result);
+        return parse_element(input, size::implicit{}, result);
       else
         return err::id::field_invalid_quote;
     }
 
-    if (const auto failed = parse_complete(take_enclosure(input, **quote), result))
-      return failed;
+    // Behind the opening marker, the closing one ends the content like a terminator.
+    input.advance((*quote)->open.size());
+    const ending close{(*quote)->close};
 
-    set_quote(result, **quote);
+    const auto content = input.within(**quote, close);
+    if (!content)
+      return content.error();
 
-    return std::nullopt;
+    return parse_ended(input, *content, close.sequence, err::id::field_invalid_quote, result);
   }
 
   // Only an enumeration has this policy.
@@ -124,7 +176,7 @@ namespace polyglot::detail
     if (!*entry)
       return err::id::field_invalid_enum;
 
-    return parse_complete(input.take((*entry)->sequence.size()), result);
+    return parse_complete(input, input.take((*entry)->sequence.size()), result);
   }
   // =============
 }
