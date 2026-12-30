@@ -21,7 +21,7 @@ namespace polyglot::err
     field_invalid_separator,  //!< Other bytes stand in place of a separator.
     field_invalid_quote,      //!< An opening or closing marker is missing.
     field_invalid_enum,       //!< An enumeration has no case for the bytes or the value.
-    field_omitted,            //!< The text stands at an omitted position.
+    field_omitted,            //!< The text stands at an omitted position, or its optional field is absent.
     container_invalid_count,  //!< A container has too few or too many positions.
     codec_invalid_size,       //!< The codec does not accept this number of bytes.
     codec_invalid_character,  //!< The codec does not accept one of the bytes.

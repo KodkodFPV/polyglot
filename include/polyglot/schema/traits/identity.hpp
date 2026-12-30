@@ -18,6 +18,10 @@ namespace polyglot::traits
   template<auto Id, typename Element>
   inline constexpr bool is_field<field<Id, Element>> = true;
 
+  //! The number of fields that a tuple must have, which are those without the marker optional.
+  template<typename... Fields>
+  inline constexpr std::size_t required_count = (std::size_t{0} + ... + static_cast<std::size_t>(!concepts::is_optional<Fields>));
+
   //! Is the type a list?
   template<typename T>
   inline constexpr bool is_list = false;

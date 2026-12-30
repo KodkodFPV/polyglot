@@ -61,13 +61,7 @@ namespace polyglot::traits
 
   //! Searches the members of a tuple.
   template<auto Id, typename SizePolicy, typename SplitPolicy, typename... Fields>
-  inline constexpr std::size_t position_id<Id, tuple<SizePolicy, SplitPolicy, Fields...>> = find_position(std::array<bool, sizeof...(Fields)>{[]
-  {
-    if constexpr (is_field<Fields>)
-      return detail::is_same_id<Fields::id, Id>();
-    else
-      return false;
-  }()...});
+  inline constexpr std::size_t position_id<Id, tuple<SizePolicy, SplitPolicy, Fields...>> = find_position(std::array<bool, sizeof...(Fields)>{detail::is_same_id<Fields::id, Id>()...});
 
   //! Searches the fields of a message.
   template<auto Id, typename MatchPolicy, typename... Fields>

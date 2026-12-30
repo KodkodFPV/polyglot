@@ -25,6 +25,7 @@
 
 #include <polyglot/schema/policy/split.hpp>
 
+#include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/size_policy.hpp>
 #include <polyglot/schema/traits/split_policy.hpp>
 #include <polyglot/schema/traits/suffix_width.hpp>
@@ -100,25 +101,23 @@ namespace polyglot::detail
   // Contents
   // Each parse_content() overload parses the content and moves it to its end.
 
-  //! Turns an answer other than the expected one into an error.
-  inline std::optional<err::id> require(const std::expected<bool, err::id>& answer, bool expected, err::id error)
-  {
-    if (!answer)
-      return answer.error();
-
-    return *answer == expected ? std::nullopt : std::optional{error};
-  }
-
-  //! Parses members that stand in a fixed order, until one fails.
-  template<typename SplitPolicy, typename... Fields>
+  //! Parses members that stand in a fixed order, until one fails. Those behind the required ones may be absent.
+  template<std::size_t RequiredCount, typename SplitPolicy, typename... Fields>
   std::optional<err::id> parse_members(reader& content, const SplitPolicy& split_policy, std::tuple<storage<Fields>...>& members)
   {
     auto parse = [&]<std::size_t Index>() -> std::optional<err::id>
     {
       // Only a separator shows that a member is missing.
       if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
-        if (const auto failed = require(Index == 0 ? content.ends() : follows(content, split_policy), Index > 0, err::id::container_invalid_count))
-          return failed;
+      {
+        const auto more = Index == 0 ? follows(content, split::implicit{}) : follows(content, split_policy);
+        if (!more)
+          return more.error();
+
+        // The content does not move, so the members behind an absent one get the same answer.
+        if (!*more)
+          return Index < RequiredCount ? std::optional{err::id::container_invalid_count} : std::nullopt;
+      }
 
       constexpr auto suffix = *traits::member_suffix_width<SplitPolicy, Index, Fields...>();
 
@@ -162,14 +161,31 @@ namespace polyglot::detail
   {
     content.set_overflow(err::id::field_invalid_size);
 
-    if (const auto failed = parse_members(content, SplitPolicy{}, result.members))
+    constexpr auto required = traits::required_count<Fields...>;
+
+    if (const auto failed = parse_members<required>(content, SplitPolicy{}, result.members))
       return failed;
 
-    // Empty content has no positions, and behind a separator, there are further ones.
     if constexpr (traits::is_split_policy_delimited<SplitPolicy>)
-      return content.position() == 0 ? std::optional{err::id::container_invalid_count} : require(follows(content, SplitPolicy{}), false, err::id::container_invalid_count);
-    else
-      return std::nullopt;
+    {
+      // Empty content has no positions.
+      if (required > 0 && content.position() == 0)
+        return err::id::container_invalid_count;
+
+      const auto more = follows(content, SplitPolicy{});
+      if (!more)
+        return more.error();
+
+      // Behind a separator, there are further positions.
+      if (*more)
+        return err::id::container_invalid_count;
+
+      // The reserved bytes hid the end from the first element, which may have accepted no bytes.
+      if (content.position() == 0)
+        clear(result);
+    }
+
+    return std::nullopt;
   }
 
   //! The count ends a closed list without a size of its own.
@@ -232,7 +248,7 @@ namespace polyglot::detail
   template<typename MatchPolicy, typename... Fields>
   std::optional<err::id> parse_content(reader& input, storage<content<MatchPolicy, Fields...>>& result)
   {
-    return parse_members(input, split::implicit{}, result.members);
+    return parse_members<sizeof...(Fields)>(input, split::implicit{}, result.members);
   }
   // ========
 }

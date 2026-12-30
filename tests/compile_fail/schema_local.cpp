@@ -75,6 +75,14 @@ using invalid = size::quote<size::sequence<'['>, size::sequence<>>;
 using invalid = size::quote<size::sequence<'#', '#'>, size::sequence<'#', '#'>, size::sequence<'#'>>;
 #elif defined(POLYGLOT_CASE_QUOTE_DOUBLED_ESCAPE_PREFIX)
 using invalid = size::quote<size::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, size::sequence<0x7D, 0x7E, 0x7D, 0x7E, 0xAA>, size::sequence<0x7D, 0x7E>>;
+
+// Optional fields
+#elif defined(POLYGLOT_CASE_OPTIONAL_IN_CONTENT)
+using invalid = polyglot::content<match::always, polyglot::optional<polyglot::field<1, byte>>>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_ELEMENT)
+using invalid = polyglot::optional<byte>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_OPTIONAL)
+using invalid = polyglot::optional<polyglot::optional<polyglot::field<1, byte>>>;
 #else
 #error Unknown local schema test
 #endif

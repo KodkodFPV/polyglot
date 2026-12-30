@@ -54,7 +54,7 @@ namespace polyglot
      *
      * @tparam Id  The ID of the field. One that the frame or tuple does not have does not compile.
      *
-     * @return For a single value a `const std::optional<T>&`, which is empty at an omitted position. For a container its frame_data.
+     * @return For a single value a `const std::optional<T>&`, which is empty at an omitted position or for an absent optional field. For a container its frame_data.
      */
     template<auto Id>
     constexpr decltype(auto) get() const
@@ -71,7 +71,7 @@ namespace polyglot
      * @param output  The memory for the text.
      *
      * @return The text, as a view of the output.
-     * @retval err::id::field_omitted             The position is omitted.
+     * @retval err::id::field_omitted             The position is omitted, or the optional field is absent.
      * @retval err::id::codec_value_out_of_range  The output is too small.
      */
     template<auto Id>
@@ -193,7 +193,7 @@ namespace polyglot
      *
      * @tparam Id  The ID of the field. One that neither of them has does not compile.
      *
-     * @return For a single value a `const std::optional<T>&`, which is empty at an omitted position. For a container its frame_data.
+     * @return For a single value a `const std::optional<T>&`, which is empty at an omitted position or for an absent optional field. For a container its frame_data.
      */
     template<auto Id>
     constexpr decltype(auto) get() const
@@ -210,7 +210,7 @@ namespace polyglot
      * @param output  The memory for the text.
      *
      * @return The text, as a view of the output.
-     * @retval err::id::field_omitted             The position is omitted.
+     * @retval err::id::field_omitted             The position is omitted, or the optional field is absent.
      * @retval err::id::codec_value_out_of_range  The output is too small.
      */
     template<auto Id>

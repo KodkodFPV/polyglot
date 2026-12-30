@@ -138,7 +138,7 @@ foreach(case IN ITEMS marker_separator marker_separator_prefix marker_list_termi
 endforeach()
 foreach(case IN ITEMS fixed_child quoted_markers quoted_codec prefix_too_large terminator_too_large implicit_tuple_size implicit_tuple_minimum
                       implicit_list_count implicit_list_minimum tuple_separator_size list_separator_size delimited_tuple_maximum
-                      delimited_list_maximum nested_content_size nested_terminated_content_size)
+                      delimited_list_maximum nested_content_size nested_terminated_content_size optional_minimum)
   polyglot_compile_failure(schema_recursive ${case} "size::fixed: elements must be able to fill the container")
 endforeach()
 foreach(case IN ITEMS quotable_member open_list_member open_value_member open_enum_member open_member_of_element open_nested_member
@@ -160,7 +160,20 @@ endforeach()
 foreach(case IN ITEMS case_starts_matched case_starts_fixed case_starts_terminated case_starts_list case_starts_fixed_list case_starts_marker)
   polyglot_compile_failure(schema_recursive ${case} "enumeration: case must not look like an omitted position or the end of a container")
 endforeach()
-polyglot_compile_failure(schema_recursive nested_field_ids "tuple: field IDs must be unique")
+foreach(case IN ITEMS nested_field_ids optional_field_ids)
+  polyglot_compile_failure(schema_recursive ${case} "tuple: field IDs must be unique")
+endforeach()
+
+# Place of optional fields. The compilers word a violated constraint differently.
+foreach(case IN ITEMS optional_before_required optional_before_required_in_list)
+  polyglot_compile_failure(schema_recursive ${case} "optional: a required field must not follow an optional one")
+endforeach()
+polyglot_compile_failure(schema optional_before_required_in_message "optional: a required field must not follow an optional one")
+polyglot_compile_failure(schema_recursive optional_without_separators "optional: only a tuple with split::delimited may have optional fields")
+polyglot_compile_failure(schema optional_in_frame "frame: members must be field, contents, or framing fields")
+foreach(case IN ITEMS optional_in_content optional_element optional_optional)
+  polyglot_compile_failure(schema_local ${case} "constraint")
+endforeach()
 
 # Decoder and codec API.
 polyglot_compile_failure(api invalid_callback "decoder: expected callback signature")
@@ -174,7 +187,7 @@ endforeach()
 polyglot_compile_failure(api zero_width_float "Codec ascii::floating_point: width must be positive")
 
 # Encoder API
-foreach(case IN ITEMS missing_field repeated_field missing_member incomplete_element key_with_repeated_quotes value_and_quotes)
+foreach(case IN ITEMS missing_field repeated_field missing_member missing_optional_field incomplete_element key_with_repeated_quotes value_and_quotes)
   polyglot_compile_failure(encoder ${case} "encoder: every field must be set exactly once")
 endforeach()
 foreach(case IN ITEMS unknown_field unknown_member unknown_message_field)

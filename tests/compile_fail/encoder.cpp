@@ -147,6 +147,8 @@ void instantiate()
   write<polyglot::frame<polyglot::field<1, polyglot::list<byte, 0, 8, size::dynamic<1, u8>, split::implicit>>>>([](auto& data) { return data.fill(set<1>("abc")); });
 #elif defined(POLYGLOT_CASE_EMPTY_SET)
   write<quoted_frame>([](auto& data) { return data.fill(set<1>(), set<2>(1)); });
+#elif defined(POLYGLOT_CASE_MISSING_OPTIONAL_FIELD)
+  write<row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, byte>, polyglot::optional<polyglot::field<2, byte>>>>([](auto& data) { return data.fill(set<0>(set<1>(1))); });
 #else
 #error Unknown negative encoder test
 #endif

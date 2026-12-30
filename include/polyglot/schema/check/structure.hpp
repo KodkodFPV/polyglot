@@ -21,6 +21,7 @@
 #include <concepts>
 #include <algorithm>
 #include <ranges>
+#include <array>
 #include <span>
 #include <tuple>
 
@@ -171,6 +172,10 @@ namespace polyglot::check
     consteval void check_children(std::type_identity<tuple<Policy, Split, Fields...>>, Endings)
     {
       using position_type = decltype(position_endings<Split>(Endings{}));
+
+      // Without separators, nothing shows which fields are absent.
+      static_assert(traits::is_split_policy_delimited<Split> || traits::required_count<Fields...> == sizeof...(Fields), "optional: only a tuple with split::delimited may have optional fields");
+      static_assert(std::ranges::is_sorted(std::array{concepts::is_optional<Fields>...}), "optional: a required field must not follow an optional one");
 
       if constexpr (traits::is_size_policy_fixed<Policy> && traits::is_split_policy_implicit<Split>)
         static_assert(!(traits::is_open<Fields> || ...), "size::fixed: without separators, every member must find its own end");
