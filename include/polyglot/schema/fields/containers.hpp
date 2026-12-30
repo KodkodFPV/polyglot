@@ -83,6 +83,38 @@ namespace polyglot
     concept is_divided = requires { typename T::split_policy_type; };
   }
 
+  // Optional field
+  /**
+   * Marks a field that a tuple may end before. The field then reads like an omitted one.
+   *
+   * `tuple<size::terminated<'\n'>, split::delimited<','>, channel, optional<name>>` reads `5,abc` and `5`.
+   *
+   * The marker is about the position and not about the value: between separators, every field can be omitted, also one without it.
+   *
+   * @tparam Field  A polyglot::field. It stands directly in a tuple with split::delimited, and only optional fields may follow it.
+   */
+  template<concepts::is_field Field>
+  struct optional : Field
+  {
+    using field_type = Field;
+  };
+  // ==============
+
+  namespace concepts
+  {
+    //! Is the type a polyglot::optional?
+    template<typename T>
+    concept is_optional = requires
+    {
+      typename T::field_type;
+      requires std::same_as<T, optional<typename T::field_type>>;
+    };
+
+    //! A field of a tuple, with or without the marker optional.
+    template<typename T>
+    concept is_member = is_field<T> || is_optional<T>;
+  }
+
   // List container
   /**
    * Repeats one element.
@@ -133,7 +165,7 @@ namespace polyglot
     template<typename First, typename Second>
     consteval bool is_same_field_id()
     {
-      if constexpr (concepts::is_field<First> && concepts::is_field<Second>)
+      if constexpr (concepts::is_member<First> && concepts::is_member<Second>)
         return is_same_id<First::id, Second::id>();
       else
         return false;
@@ -157,9 +189,9 @@ namespace polyglot
    *
    * @tparam SizePolicy   Where the tuple ends, see polyglot::size.
    * @tparam SplitPolicy  What stands between the fields, see polyglot::split.
-   * @tparam Fields       polyglot::field, at least one.
+   * @tparam Fields       polyglot::field, at least one. With separators, the last ones may be polyglot::optional.
    */
-  template<concepts::size_policy SizePolicy, concepts::split_policy SplitPolicy, concepts::is_field... Fields>
+  template<concepts::size_policy SizePolicy, concepts::split_policy SplitPolicy, concepts::is_member... Fields>
   struct tuple : size_policy<SizePolicy>
   {
     using split_policy_type = SplitPolicy;

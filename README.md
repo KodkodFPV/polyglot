@@ -268,6 +268,32 @@ using entry_frame = polyglot::frame<entries, polyglot::stop<'\n'>>;
 
 If a closing marker gets lost, the decoder takes the following lines as content and returns `frame_not_ready` until another marker arrives. The application limits this wait, for example by the size of its buffer.
 
+### Optional fields
+
+Some formats leave out the last fields of a row together with their separators. `polyglot::optional` marks a field that a `tuple` may end before:
+
+```cpp
+enum class network_id { row, channel, name, width };
+
+using network_channel = polyglot::field<network_id::channel, polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+using network_name = polyglot::field<network_id::name, polyglot::value<std::string_view, size::implicit, polyglot::codec::ascii::text>>;
+using network_width = polyglot::field<network_id::width, polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+using network_row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, network_channel, polyglot::optional<network_name>, polyglot::optional<network_width>>;
+using network_frame = polyglot::frame<polyglot::field<network_id::row, network_row>>;
+```
+
+| Line            | Channel | Name   | Width                            |
+| :-------------- | :------ | :----- | :------------------------------- |
+| `5,home,20\n`   | 5       | `home` | 20                               |
+| `5,,20\n`       | 5       |        | 20                               |
+| `5,home\n`      | 5       | `home` |                                  |
+| `5\n`           | 5       |        |                                  |
+| `5,home,20,1\n` |         |        | Error: `container_invalid_count` |
+
+The marker is about the position, not about the value. Between separators, any field can be left empty, as the name in the second line, also one without the marker. Without it, only the separator must be there.
+
+Optional fields stand at the end of a `tuple` with separators. If all its fields are optional, the tuple may also be empty.
+
 ### Fields before a marker
 
 Often a checksum or another field of a known width stands between the data and the marker, and nothing states the length of the data. This frame has a row, four characters, and a `;`:
@@ -283,10 +309,11 @@ Use a `length`, or a terminator in front of these fields, in the following cases
 - The checksum is binary, or another field before the marker can hold any byte. It may then contain the marker or a separator.
 - The marker can stand in the elements of a list without separators, even in quotes.
 - A list of containers, or of elements that need their quotes, may be empty or end with an omitted element.
+- A tuple with optional fields may hold no values at all, and its first or second field needs bytes, such as its quotes.
 
 ## Read the data
 
-`get<Id>()` reads a field. For `bytes`, `value`, and `enumeration` it returns a `const std::optional<T>&`, which is empty when a delimited position was omitted. For a container it returns a view that is read the same way:
+`get<Id>()` reads a field. For `bytes`, `value`, and `enumeration` it returns a `const std::optional<T>&`, which is empty when a delimited position was omitted or an optional field is missing. For a container it returns a view that is read the same way:
 
 ```cpp
 auto on_packet = [](const polyglot::frame_data<packet>& data)
@@ -311,7 +338,7 @@ auto on_place = [](const polyglot::frame_data<place_frame>& data)
 };
 ```
 
-The result is a `std::expected<std::string_view, polyglot::err::id>`. Its error is `field_omitted` for an omitted position, and `codec_value_out_of_range` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
+The result is a `std::expected<std::string_view, polyglot::err::id>`. Its error is `field_omitted` for an omitted position or a missing optional field, and `codec_value_out_of_range` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
 
 `frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback. A text in your own buffer stays valid.
 
@@ -336,6 +363,17 @@ polyglot::encoder sample_encoder{sample_frame{}, [](auto& data)
 ```
 
 This writes `7,1/2\n`. Under `split::delimited`, `std::nullopt` or an empty `std::optional` omits a position: with `set<sample_id::point>(std::nullopt)`, the line is `7,\n`.
+
+`set` also gives every [optional field](#optional-fields), with `std::nullopt` or an empty `std::optional` for a missing one. Those at the end get no separators:
+
+```cpp
+polyglot::encoder network_encoder{network_frame{}, [](auto& data)
+{
+  return data.fill(set<network_id::row>(set<network_id::channel>(5), set<network_id::name>("home"), set<network_id::width>(std::nullopt)));
+}};
+```
+
+This writes `5,home\n`. If the name is missing as well, the line is `5\n`, and with only the width it is `5,,20\n`. Without any value, the line is `,\n`, because a tuple that needs a field must not be empty.
 
 `set<Id, Quote>` names the quotes around an element, one of those in its size policy. Here is an encoder for the row with a name and a code from [Quotes](#quotes):
 

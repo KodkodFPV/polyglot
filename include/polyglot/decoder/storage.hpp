@@ -90,11 +90,11 @@ namespace polyglot::detail
   template<auto Id, typename Element>
   struct storage<field<Id, Element>> : storage<Element> {};
 
-  //! The members of a tuple, in the order of the schema.
+  //! The members of a tuple, in the order of the schema. An absent field is stored like an omitted one, so the marker optional makes no difference here.
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
   struct storage<tuple<SizePolicy, SplitPolicy, Fields...>>
   {
-    std::tuple<storage<Fields>...> members{};
+    std::tuple<storage<typename Fields::element_type>...> members{};
   };
 
   //! The parsed elements of a list, and their number.

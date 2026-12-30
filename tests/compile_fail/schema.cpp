@@ -164,6 +164,13 @@ using invalid = frame<message<match::always, byte, polyglot::field<2, items>>, p
 
 #elif defined(POLYGLOT_CASE_LENGTH_LIMIT)
 using invalid = frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, polyglot::bytes<size::fixed<255>>>, prefixed>;
+
+// Optional fields
+#elif defined(POLYGLOT_CASE_OPTIONAL_IN_FRAME)
+using invalid = frame<byte, polyglot::optional<pair>>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_BEFORE_REQUIRED_IN_MESSAGE)
+using row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, polyglot::optional<byte>, pair>;
+using invalid = frame<message<match::always, polyglot::field<3, row>>>;
 #else
 #error Unknown negative schema test
 #endif

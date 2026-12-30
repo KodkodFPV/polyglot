@@ -57,7 +57,7 @@ namespace local_schema_contract
   static_assert(sizeof(size::quoted<short_type, long_type, other>) > 0 && sizeof(size::quotable<same_escape>) > 0);
 }
 
-// An application with its own function for a conversion, which its types find first.
+// An application with its own functions for a conversion and a test, which its types find first.
 namespace application
 {
   enum class mode { off, on };
@@ -65,11 +65,21 @@ namespace application
   template<typename To>
   To convert(mode value);
 
+  bool is_omitted(mode value) = delete;
+
   using mode_field = polyglot::field<1, polyglot::enumeration<mode, size::fixed<1>, polyglot::case_byte<mode::off, 'F'>, polyglot::case_byte<mode::on, 'N'>>>;
 
   void write_mode(std::span<std::uint8_t> output)
   {
     polyglot::encoder encoder{polyglot::frame<mode_field>{}, [](auto& data) { return data.fill(polyglot::set<1>(mode::on)); }};
+    static_cast<void>(encoder.process(output));
+  }
+
+  using mode_row = polyglot::tuple<size::terminated<'\n'>, polyglot::split::delimited<','>, polyglot::optional<mode_field>>;
+
+  void write_optional_mode(std::span<std::uint8_t> output)
+  {
+    polyglot::encoder encoder{polyglot::frame<polyglot::field<1, mode_row>>{}, [](auto& data) { return data.fill(polyglot::set<1>(polyglot::set<1>(mode::on))); }};
     static_cast<void>(encoder.process(output));
   }
 }
@@ -177,6 +187,64 @@ namespace empty_schema
   static_assert(all_empty<raw, number, text, state, pair, numbers, message, messages>);
   static_assert(all_empty<start, length, checksum, stop, delimiter>);
   static_assert(all_empty<polyglot::frame<start, length, number, text, state, pair, numbers, messages, checksum, stop, delimiter>>);
+}
+
+namespace optional_fields
+{
+  namespace split = polyglot::split;
+
+  template<auto Id>
+  using number = polyglot::field<Id, polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>>;
+
+  template<typename... Fields>
+  using row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, Fields...>;
+
+  using mixed = row<number<1>, polyglot::optional<number<2>>, polyglot::optional<number<3>>>;
+  using open = row<polyglot::optional<number<1>>, polyglot::optional<number<2>>>;
+
+  using mixed_frame = polyglot::frame<polyglot::field<1, mixed>>;
+  using open_frame = polyglot::frame<polyglot::field<1, open>>;
+
+  static_assert((polyglot::check::validate_structure(std::type_identity<mixed_frame>{}), true));
+  static_assert((polyglot::check::validate_structure(std::type_identity<open_frame>{}), true));
+  static_assert(empty_schema::all_empty<mixed, open, polyglot::optional<number<1>>>);
+
+  static_assert(polyglot::traits::position_id<3, mixed> == 2 && polyglot::traits::position_id<4, mixed> == polyglot::traits::npos);
+  static_assert(polyglot::traits::required_count<number<1>, polyglot::optional<number<2>>, polyglot::optional<number<3>>> == 1);
+
+  template<auto Id, std::size_t N>
+  using fixed = polyglot::field<Id, polyglot::bytes<size::fixed<N>>>;
+
+  template<typename... Fields>
+  using arrows = polyglot::tuple<size::implicit, split::delimited<'-', '>'>, Fields...>;
+
+  template<typename Element, std::size_t Minimum, std::size_t Maximum>
+  inline constexpr bool has_sizes = polyglot::check::content_size<Element>.minimum == Minimum && polyglot::check::content_size<Element>.maximum == Maximum;
+
+  static_assert(has_sizes<arrows<polyglot::optional<fixed<1, 3>>>, 0, 3>);
+  static_assert(has_sizes<arrows<polyglot::optional<fixed<1, 3>>, polyglot::optional<fixed<2, 4>>>, 0, 9>);
+  static_assert(has_sizes<arrows<fixed<1, 3>>, 3, 3>);
+  static_assert(has_sizes<arrows<fixed<1, 1>, polyglot::optional<fixed<2, 4>>, polyglot::optional<fixed<3, 4>>>, 1, 13>);
+  static_assert(has_sizes<arrows<fixed<1, 3>, polyglot::optional<fixed<2, 4>>>, 2, 9>);
+  static_assert(has_sizes<arrows<fixed<1, 3>, fixed<2, 4>, polyglot::optional<fixed<3, 1>>>, 2, 12>);
+  static_assert(has_sizes<arrows<fixed<1, 3>, fixed<2, 4>, fixed<3, 1>>, 4, 12>);
+
+  // The first field alone fills the tuple.
+  using narrow = polyglot::tuple<size::fixed<1>, split::delimited<'-', '>'>, fixed<1, 1>, polyglot::optional<fixed<2, 4>>, polyglot::optional<fixed<3, 4>>>;
+  static_assert((polyglot::check::validate_structure(std::type_identity<polyglot::frame<polyglot::field<1, narrow>>>{}), true));
+
+  // The marker does not change how a field is read.
+  using mixed_data = decltype(std::declval<const polyglot::frame_data<mixed_frame>&>().get<1>());
+  static_assert(std::is_same_v<decltype(std::declval<const mixed_data&>().get<2>()), const std::optional<std::uint16_t>&>);
+
+  void write_and_read(std::span<std::uint8_t> output)
+  {
+    using polyglot::set;
+
+    polyglot::encoder encoder{mixed_frame{}, [](auto& data) { return data.fill(set<1>(set<1>(5), set<2>(std::optional{7}), set<3>(std::nullopt))); }};
+    polyglot::decoder decoder{mixed_frame{}, [](const auto& data) { static_cast<void>(data.template get<1>().template get<2>()); }};
+    static_cast<void>(encoder.process(output).and_then([&](std::span<const std::uint8_t> frame) { return decoder.process(frame); }));
+  }
 }
 
 namespace storage_layout

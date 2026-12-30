@@ -102,7 +102,7 @@ namespace polyglot
    * - `set<1>(42)` gives a single value.
    * - `set<2>(set<3>(1), set<4>(2))` gives the members of a tuple, in any order.
    * - `set<5>(std::array{1, 2})` gives the elements of a list. A function that takes its list_builder can append them as well.
-   * - `set<6>(std::nullopt)` omits a position between separators, and so does an empty `std::optional`.
+   * - `set<6>(std::nullopt)` omits a position between separators or a polyglot::optional field, and so does an empty `std::optional`.
    * - `set<7, double_quote>()` only names the quotes of a field that the message sets.
    *
    * @tparam Id     The ID of the field.

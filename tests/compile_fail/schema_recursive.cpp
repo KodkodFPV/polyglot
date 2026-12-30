@@ -170,6 +170,19 @@ using element = list<enumeration<int, size::fixed<2>, case_str<1, "\nA">>, 0, 4,
 // Nested field IDs
 #elif defined(POLYGLOT_CASE_NESTED_FIELD_IDS)
 using element = tuple<size::fixed<2>, split::implicit, field<1, byte>, field<1, rest>>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_FIELD_IDS)
+using element = tuple<size::terminated<'\n'>, split::delimited<','>, field<1, rest>, optional<field<1, rest>>>;
+
+// Place of optional fields
+#elif defined(POLYGLOT_CASE_OPTIONAL_BEFORE_REQUIRED)
+using element = tuple<size::terminated<'\n'>, split::delimited<','>, field<1, rest>, optional<field<2, rest>>, field<3, rest>>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_BEFORE_REQUIRED_IN_LIST)
+using inner = tuple<size::implicit, split::delimited<','>, optional<field<1, rest>>, field<2, rest>>;
+using element = list<inner, 0, 4, size::terminated<'\n'>, split::delimited<';'>>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_WITHOUT_SEPARATORS)
+using element = tuple<size::fixed<2>, split::implicit, field<1, byte>, optional<field<2, byte>>>;
+#elif defined(POLYGLOT_CASE_OPTIONAL_MINIMUM)
+using element = tuple<size::fixed<1>, split::delimited<'-', '>'>, field<1, bytes<size::fixed<2>>>, optional<field<2, rest>>>;
 #else
 #error Unknown recursive schema test
 #endif

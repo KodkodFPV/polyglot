@@ -105,10 +105,12 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/decoder_callback.cpp
     tests/decoder_contents.cpp
     tests/decoder_partial.cpp
+    tests/decoder_optional.cpp
     tests/encoder_frame.cpp
     tests/encoder_value.cpp
     tests/encoder_length.cpp
     tests/encoder_tuple.cpp
+    tests/encoder_optional.cpp
     tests/encoder_quoted.cpp
     tests/encoder_list.cpp
     tests/encoder_width.cpp

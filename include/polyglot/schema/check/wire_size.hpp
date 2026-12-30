@@ -6,6 +6,7 @@
 #include <utility>
 #include <algorithm>
 #include <array>
+#include <tuple>
 
 #include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/elements.hpp>
@@ -133,15 +134,25 @@ namespace polyglot::check
     constexpr auto count = sizeof...(Fields);
 
     wire_size total{0, 0};
-    ((total = detail::join(total, measure_element<Fields>())), ...);
+    ((total = detail::join(total, measure_element<typename Fields::element_type>())), ...);
 
     if constexpr (traits::is_split_policy_delimited<Split>)
     {
-      constexpr auto separators = detail::multiply(count - 1, Split::sequence.size());
+      constexpr auto required = traits::required_count<Fields...>;
+      constexpr auto separator = Split::sequence.size();
 
       // Any position can be omitted except a single one, because empty content has no positions.
-      total.minimum = count == 1 ? std::max<std::size_t>(1, total.minimum) : separators;
-      total.maximum = detail::add(total.maximum, separators);
+      if constexpr (required == 1)
+      {
+        const auto single = std::max<std::size_t>(1, measure_element<typename std::tuple_element_t<0, std::tuple<Fields...>>::element_type>().minimum);
+
+        // With another position behind it, the first one can be omitted as well.
+        total.minimum = count == 1 ? single : std::min(single, separator);
+      }
+      else
+        total.minimum = required == 0 ? 0 : detail::multiply(required - 1, separator);
+
+      total.maximum = detail::add(total.maximum, detail::multiply(count - 1, separator));
     }
 
     return total;
