@@ -86,34 +86,34 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     tests/schema_structure.cpp
     tests/schema_constraints.cpp
     tests/schema_conversion.cpp
-    tests/parser_markers.cpp
-    tests/parser_bytes.cpp
-    tests/parser_size.cpp
-    tests/parser_value.cpp
-    tests/parser_enum.cpp
-    tests/parser_tuple.cpp
-    tests/parser_list.cpp
-    tests/parser_delimited.cpp
-    tests/parser_quoted.cpp
-    tests/parser_enclosure.cpp
-    tests/parser_closed.cpp
-    tests/parser_nested.cpp
-    tests/parser_reserved.cpp
-    tests/parser_ending.cpp
-    tests/parser_length.cpp
-    tests/parser_checksum.cpp
-    tests/parser_callback.cpp
-    tests/parser_contents.cpp
-    tests/parser_partial.cpp
-    tests/writer_frame.cpp
-    tests/writer_value.cpp
-    tests/writer_length.cpp
-    tests/writer_tuple.cpp
-    tests/writer_quoted.cpp
-    tests/writer_list.cpp
-    tests/writer_width.cpp
-    tests/writer_contents.cpp
-    tests/writer_round_trip.cpp)
+    tests/decoder_markers.cpp
+    tests/decoder_bytes.cpp
+    tests/decoder_size.cpp
+    tests/decoder_value.cpp
+    tests/decoder_enum.cpp
+    tests/decoder_tuple.cpp
+    tests/decoder_list.cpp
+    tests/decoder_delimited.cpp
+    tests/decoder_quoted.cpp
+    tests/decoder_enclosure.cpp
+    tests/decoder_closed.cpp
+    tests/decoder_nested.cpp
+    tests/decoder_reserved.cpp
+    tests/decoder_ending.cpp
+    tests/decoder_length.cpp
+    tests/decoder_checksum.cpp
+    tests/decoder_callback.cpp
+    tests/decoder_contents.cpp
+    tests/decoder_partial.cpp
+    tests/encoder_frame.cpp
+    tests/encoder_value.cpp
+    tests/encoder_length.cpp
+    tests/encoder_tuple.cpp
+    tests/encoder_quoted.cpp
+    tests/encoder_list.cpp
+    tests/encoder_width.cpp
+    tests/encoder_contents.cpp
+    tests/encoder_round_trip.cpp)
   target_link_libraries(polyglot_tests PRIVATE polyglot Catch2::Catch2WithMain)
   target_compile_options(polyglot_tests PRIVATE ${polyglot_warnings})
   target_compile_definitions(polyglot_tests PRIVATE

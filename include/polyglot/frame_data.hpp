@@ -17,8 +17,8 @@
 #include <polyglot/schema/traits/identity.hpp>
 #include <polyglot/schema/traits/position.hpp>
 
-#include "parser/quote.hpp"
-#include "parser/storage.hpp"
+#include "decoder/quote.hpp"
+#include "decoder/storage.hpp"
 
 
 namespace polyglot
@@ -29,7 +29,7 @@ namespace polyglot
   /**
    * Reads a parsed frame, or a container in it.
    *
-   * It is a view. The next parser::process() overwrites its values, and spans refer to the data that the application passed to the parser.
+   * It is a view. The next decoder::process() overwrites its values, and spans refer to the data that the application passed to the decoder.
    * Copy what must live longer than the callback.
    *
    * @tparam Container  What is read: a frame, a tuple, or a list.
@@ -42,7 +42,7 @@ namespace polyglot
     using field_type = std::remove_cvref_t<decltype(detail::get_field<Id>(std::declval<const detail::storage<Container>&>()))>;
 
   public:
-    //! The parser creates the view of its storage.
+    //! The decoder creates the view of its storage.
     explicit constexpr frame_data(const detail::storage<Container>& storage)
       : m_storage{storage}
     {
@@ -163,7 +163,7 @@ namespace polyglot
   /**
    * Reads a parsed frame together with the message that it carries.
    *
-   * The fields of both are read by their IDs. Do not use this view after the next parser::process(), which may store another message.
+   * The fields of both are read by their IDs. Do not use this view after the next decoder::process(), which may store another message.
    *
    * @tparam Fields       The fields of the frame.
    * @tparam MatchPolicy  The policy that selected the message.
@@ -180,7 +180,7 @@ namespace polyglot
     template<auto Id>
     using scope_type = std::conditional_t<traits::position_id<Id, message_type> != traits::npos, frame_data<message_type>, frame_data<frame_type>>;
 
-    //! The parser creates the view of its storage.
+    //! The decoder creates the view of its storage.
     explicit constexpr frame_data(const detail::storage<frame_type>& frame, const detail::storage<message_type>& message)
       : m_frame{frame}
       , m_message{message}

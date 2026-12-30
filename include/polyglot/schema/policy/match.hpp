@@ -12,7 +12,7 @@ namespace polyglot::match
 
   // Equals match policy
   /**
-   * Holds if a field before the contents has this value. The writer writes the value itself.
+   * Holds if a field before the contents has this value. The encoder writes the value itself.
    *
    * `match::equals<id::command, 1>`
    *

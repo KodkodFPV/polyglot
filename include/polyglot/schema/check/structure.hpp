@@ -6,7 +6,7 @@
  * Everything here runs at compile time. validate_structure() is the entry, and checks the order, the ranges, and the IDs of the fields itself. The sections before it check:
  *
  * - Endings: a sequence that ends one thing must not look like the start of another.
- * - Traversal: the end of every element can be found, and its size fits. The check passes on the same endings as the parser.
+ * - Traversal: the end of every element can be found, and its size fits. The check passes on the same endings as the decoder.
  * - Messages: every condition can hold, and every message fits into the frame.
  *
  * A rule about a single policy or element stands in its own declaration.
@@ -63,7 +63,7 @@ namespace polyglot::check
       static constexpr bool is_tested = IsTested;
     };
 
-    //! The same endings that the parser passes to an element.
+    //! The same endings that the decoder passes to an element.
     template<typename... Endings>
     struct endings {};
 
@@ -166,7 +166,7 @@ namespace polyglot::check
     template<bool IndependentEnd, typename Element, typename Endings>
     consteval void check_element(std::type_identity<Element>, Endings);
 
-    //! Checks the members of a tuple with the endings that the parser passes to them.
+    //! Checks the members of a tuple with the endings that the decoder passes to them.
     template<typename Policy, typename Split, typename... Fields, typename Endings>
     consteval void check_children(std::type_identity<tuple<Policy, Split, Fields...>>, Endings)
     {
@@ -185,7 +185,7 @@ namespace polyglot::check
       }(std::index_sequence_for<Fields...>{});
     }
 
-    //! Checks the element of a list with the endings that the parser passes to it.
+    //! Checks the element of a list with the endings that the decoder passes to it.
     template<typename Element, std::size_t Min, std::size_t Max, typename Policy, typename Split, typename Endings>
     consteval void check_children(std::type_identity<list<Element, Min, Max, Policy, Split>>, Endings)
     {
@@ -245,7 +245,7 @@ namespace polyglot::check
       }
     }
 
-    //! The marker ends a root field only if the parser searches for it there.
+    //! The marker ends a root field only if the decoder searches for it there.
     template<std::size_t Index, typename Frame>
     consteval auto root_endings()
     {
@@ -336,7 +336,7 @@ namespace polyglot::check
 
     }
 
-    //! The parser reads a message like an implicit tuple in the region of contents.
+    //! The decoder reads a message like an implicit tuple in the region of contents.
     template<typename... Fields, typename Policy, typename... Members>
     consteval void check_message_elements(std::type_identity<frame<Fields...>>, std::type_identity<content<Policy, Members...>>)
     {
@@ -390,7 +390,7 @@ namespace polyglot::check
     // ================
   }
 
-  //! Rejects an invalid schema at compile time. The parser and the writer rely on it, and do not repeat its checks.
+  //! Rejects an invalid schema at compile time. The decoder and the encoder rely on it, and do not repeat its checks.
   template<typename... Fields>
   consteval void validate_structure(std::type_identity<frame<Fields...>>)
   {

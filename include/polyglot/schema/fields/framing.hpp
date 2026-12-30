@@ -113,7 +113,7 @@ namespace polyglot
 
   // Length field
   /**
-   * Holds the number of bytes in a range of the frame. The writer calculates it.
+   * Holds the number of bytes in a range of the frame. The encoder calculates it.
    *
    * `length<2, 2, 1, u8>` states the size of the member at position 2 in one byte.
    *
@@ -170,7 +170,7 @@ namespace polyglot
   }
 
   /**
-   * Holds a checksum of a range of the frame. The parser compares it, and the writer calculates it.
+   * Holds a checksum of a range of the frame. The decoder compares it, and the encoder calculates it.
    *
    * `checksum<std::uint8_t, 1, 0, 2, u8, sum>` holds the result of `sum` for the first three members.
    *

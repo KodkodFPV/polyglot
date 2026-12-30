@@ -1,8 +1,8 @@
 #include <polyglot/schema/fields/containers.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include <polyglot/parser.hpp>
-#include <polyglot/writer.hpp>
+#include <polyglot/decoder.hpp>
+#include <polyglot/encoder.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/codec/binary_integer_be.hpp>
 #include <polyglot/codec/binary_float_le.hpp>
@@ -69,8 +69,8 @@ namespace application
 
   void write_mode(std::span<std::uint8_t> output)
   {
-    polyglot::writer writer{polyglot::frame<mode_field>{}, [](auto& data) { return data.fill(polyglot::set<1>(mode::on)); }};
-    static_cast<void>(writer.process(output));
+    polyglot::encoder encoder{polyglot::frame<mode_field>{}, [](auto& data) { return data.fill(polyglot::set<1>(mode::on)); }};
+    static_cast<void>(encoder.process(output));
   }
 }
 
@@ -131,9 +131,9 @@ namespace composition_examples
   {
     auto write = [&]<typename Frame, typename Callback>(Frame frame, Callback callback)
     {
-      polyglot::writer writer{frame, callback};
-      static_assert(std::is_same_v<decltype(writer.process(output)), std::expected<std::span<const std::uint8_t>, polyglot::err::id>>);
-      static_cast<void>(writer.process(output));
+      polyglot::encoder encoder{frame, callback};
+      static_assert(std::is_same_v<decltype(encoder.process(output)), std::expected<std::span<const std::uint8_t>, polyglot::err::id>>);
+      static_cast<void>(encoder.process(output));
     };
 
     const std::array<std::uint8_t, 2> letters{'a', 'b'};
@@ -271,26 +271,26 @@ static_assert(!fits_field<narrow_binary, 2> && fits_field<narrow_binary, 3>);
 static_assert(!fits_field<polyglot::codec::ascii::binary<std::uint8_t>, 7> && fits_field<polyglot::codec::ascii::binary<std::uint8_t>, 8>);
 static_assert(!fits_field<wide_float, 5> && fits_field<wide_float, 6>);
 
-TEST_CASE("parser deduction and frame_data contracts instantiate together")
+TEST_CASE("decoder deduction and frame_data contracts instantiate together")
 {
   using status = polyglot::field<9, polyglot::enumeration<int, size::fixed<2>, polyglot::case_byte<1, 'A'>, polyglot::case_byte<2, 'A', 'B'>>>;
   using frame = polyglot::frame<polyglot::field<7, polyglot::bytes<size::fixed<1>>>, polyglot::field<8, polyglot::value<std::uint8_t, size::fixed<1>, u8>>, status>;
   using data_type = polyglot::frame_data<frame>;
 
   std::size_t calls = 0;
-  polyglot::parser parser{frame{}, [&](const data_type& data) {
+  polyglot::decoder decoder{frame{}, [&](const data_type& data) {
     ++calls;
     CHECK(data.get<7>()->size() == 1);
     CHECK(data.get<8>().value() == 9);
     CHECK(data.get<9>().value() == 2);
   }};
-  static_assert(!std::is_copy_constructible_v<decltype(parser)>);
-  static_assert(!std::is_copy_assignable_v<decltype(parser)>);
-  static_assert(!std::is_move_constructible_v<decltype(parser)>);
-  static_assert(!std::is_move_assignable_v<decltype(parser)>);
-  static_assert(std::is_same_v<decltype(parser.process({})), std::expected<std::size_t, polyglot::err::id>>);
+  static_assert(!std::is_copy_constructible_v<decltype(decoder)>);
+  static_assert(!std::is_copy_assignable_v<decltype(decoder)>);
+  static_assert(!std::is_move_constructible_v<decltype(decoder)>);
+  static_assert(!std::is_move_assignable_v<decltype(decoder)>);
+  static_assert(std::is_same_v<decltype(decoder.process({})), std::expected<std::size_t, polyglot::err::id>>);
   const std::array<std::uint8_t, 4> input{0xFF, 9, 'A', 'B'};
-  CHECK(parser.process(input) == input.size());
+  CHECK(decoder.process(input) == input.size());
   CHECK(calls == 1);
 }
 
@@ -302,9 +302,9 @@ TEST_CASE("matched key and contents instantiate together")
   using frame = polyglot::frame<key_type, polyglot::contents<ok, other>, polyglot::stop<'!'>>;
 
   int key = -1;
-  polyglot::parser parser{frame{}, [&](const auto& data) { key = data.template get<1>().value(); }};
-  CHECK(parser.process(std::array<std::uint8_t, 3>{'O', 'K', '!'}) == 3);
+  polyglot::decoder decoder{frame{}, [&](const auto& data) { key = data.template get<1>().value(); }};
+  CHECK(decoder.process(std::array<std::uint8_t, 3>{'O', 'K', '!'}) == 3);
   CHECK(key == 1);
-  CHECK(parser.process(std::array<std::uint8_t, 2>{'A', '!'}) == 2);
+  CHECK(decoder.process(std::array<std::uint8_t, 2>{'A', '!'}) == 2);
   CHECK(key == 0);
 }

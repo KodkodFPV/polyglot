@@ -91,7 +91,7 @@ namespace polyglot
    *
    * @tparam Element      The repeated element. It has no ID.
    * @tparam MinNum       The smallest number of elements.
-   * @tparam MaxNum       The largest number of elements. The parser has storage for all of them.
+   * @tparam MaxNum       The largest number of elements. The decoder has storage for all of them.
    * @tparam SizePolicy   Where the list ends, see polyglot::size.
    * @tparam SplitPolicy  What stands between the elements, see polyglot::split.
    */

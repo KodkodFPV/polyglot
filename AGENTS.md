@@ -50,12 +50,12 @@
 ## Architecture
 
 - Keep the implementation, tests, and `openspec/specs/` consistent. Behavior changes start as a spec delta in an OpenSpec change; the archive step merges it into `openspec/specs/`. Update `README.md` if the change affects its examples or descriptions.
-- Structural rules live in `include/polyglot/schema/check/structure.hpp` as `check::validate_structure`; constraints local to one policy or element live in its declaration. The parser receives a valid model and must not repeat those checks. Only facts that arrive on the wire are checked at runtime.
+- Structural rules live in `include/polyglot/schema/check/structure.hpp` as `check::validate_structure`; constraints local to one policy or element live in its declaration. The decoder receives a valid model and must not repeat those checks. Only facts that arrive on the wire are checked at runtime.
 - Do not add checks for states that the schema or control flow already excludes.
-- `parser` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
+- `decoder` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
 - Keep byte slicing and field placement in the framing layer; codecs see only value bytes.
 - The framing core does not interpret `bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
-- The writer uses the same `frame` schema as the parser and writes in one pass into caller-owned storage. Do not add a storage for given values or a second pass.
+- The encoder uses the same `frame` schema as the decoder and writes in one pass into caller-owned storage. Do not add a storage for given values or a second pass.
 
 ## Comments of declarations
 
