@@ -59,7 +59,7 @@ namespace polyglot
 
   // Raw bytes field
   /**
-   * Raw bytes. The callback of the parser gets them as a span into the received data.
+   * Raw bytes. The callback of the decoder gets them as a span into the received data.
    *
    * `bytes<size::fixed<2>>`
    *

@@ -11,7 +11,7 @@ Defines how a frame is described at compile time: its fields, elements, local na
 
 #### Scenario: Fields follow the wire
 - **GIVEN** a frame with `start<2>`, two bytes of `bytes`, a one-byte `value`, and `stop<3>`
-- **WHEN** the parser receives `02 41 42 09 03`
+- **WHEN** the decoder receives `02 41 42 09 03`
 - **THEN** `bytes` holds `41 42` and the value is 9
 
 #### Scenario: [compile-check] Framing fields alone
@@ -42,7 +42,7 @@ A schema SHALL be described by its type alone. An object of a frame, a field, an
 
 #### Scenario: Named element has the wire size of the element
 - **GIVEN** a frame whose only member is `field<1, bytes<size::fixed<1>>>`
-- **WHEN** the parser receives one byte
+- **WHEN** the decoder receives one byte
 - **THEN** it consumes that byte and delivers the frame
 
 ### Requirement: Element kinds
@@ -61,7 +61,7 @@ Containers SHALL nest to any depth. A `tuple` MUST have at least one member, and
 
 #### Scenario: Nested tuples
 - **GIVEN** a tuple that holds a two-byte tuple followed by a one-byte value
-- **WHEN** the parser receives `41 42 09`
+- **WHEN** the decoder receives `41 42 09`
 - **THEN** the inner tuple holds `41 42` and the outer value is 9
 
 #### Scenario: Tuple without members
@@ -117,11 +117,11 @@ IDs SHALL be unique among the immediate `field` members of one `frame`, `tuple`,
 
 #### Scenario: Empty list
 - **GIVEN** a list with `MinNum` 0 and a one-byte size prefix
-- **WHEN** the parser receives a prefix of zero
+- **WHEN** the decoder receives a prefix of zero
 - **THEN** the list has no elements
 
 ### Requirement: Caller-owned storage
-Parsing SHALL NOT use the heap or copy payload bytes. The parser MUST own fixed storage for the values of all fields and their descendants, with room for `MaxNum` elements in every list.
+Parsing SHALL NOT use the heap or copy payload bytes. The decoder MUST own fixed storage for the values of all fields and their descendants, with room for `MaxNum` elements in every list.
 
 #### Scenario: Bytes refer to the input
 - **WHEN** a frame with `bytes` fields of every size policy is parsed
@@ -132,7 +132,7 @@ Parsing SHALL NOT use the heap or copy payload bytes. The parser MUST own fixed 
 - **THEN** its storage is an array of four results
 
 ### Requirement: Compile-time structure validation
-An invalid schema SHALL be rejected at compile time, by its declarations or by `check::validate_structure`. The parser relies on that and MUST check only facts that arrive on the wire.
+An invalid schema SHALL be rejected at compile time, by its declarations or by `check::validate_structure`. The decoder relies on that and MUST check only facts that arrive on the wire.
 
 #### Scenario: Invalid nested element
 - **GIVEN** a frame field that holds a three-byte tuple of two one-byte members
@@ -148,7 +148,7 @@ An invalid schema SHALL be rejected at compile time, by its declarations or by `
 
 #### Scenario: Header and trailer around the message
 - **GIVEN** a frame with `start<2>`, a one-byte command, `contents`, and `stop<3>`, where command 1 selects two bytes of `bytes`
-- **WHEN** the parser receives `02 01 41 42 03`
+- **WHEN** the decoder receives `02 01 41 42 03`
 - **THEN** the message holds `41 42`, and the frame occupies five bytes
 
 #### Scenario: Two lists of messages
@@ -168,7 +168,7 @@ An invalid schema SHALL be rejected at compile time, by its declarations or by `
 
 #### Scenario: Message without fields
 - **GIVEN** a one-byte command, `contents` with an empty message for command 1, and `stop<3>`
-- **WHEN** the parser receives `01 03`
+- **WHEN** the decoder receives `01 03`
 - **THEN** it consumes both bytes and delivers the empty message
 
 #### Scenario: Frame that could be empty
@@ -180,7 +180,7 @@ An invalid schema SHALL be rejected at compile time, by its declarations or by `
 - **THEN** the declaration is rejected
 
 ### Requirement: Message storage
-The parser SHALL own storage for one message of `contents` at a time, large enough for any listed message, and MUST NOT use the heap.
+The decoder SHALL own storage for one message of `contents` at a time, large enough for any listed message, and MUST NOT use the heap.
 
 #### Scenario: [compile-check] Shared storage
 - **WHEN** `contents` lists two messages, each with a list of 64 elements

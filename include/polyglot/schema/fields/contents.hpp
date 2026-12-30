@@ -67,7 +67,7 @@ namespace polyglot
   /**
    * Lists the messages that a frame can carry at this position. A frame carries one of them.
    *
-   * @tparam Messages  polyglot::content, at least one. The parser takes the first one whose match policy holds.
+   * @tparam Messages  polyglot::content, at least one. The decoder takes the first one whose match policy holds.
    */
   template<concepts::is_content... Messages>
     requires (sizeof...(Messages) > 0)

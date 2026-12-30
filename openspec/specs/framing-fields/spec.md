@@ -30,7 +30,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 
 #### Scenario: Markers match
 - **GIVEN** `start<0xAA, 0x55>`, a one-byte field, `stop<0x03>`, and `delimiter<0x0D, 0x0A>`
-- **WHEN** the parser receives `AA 55 41 03 0D 0A`
+- **WHEN** the decoder receives `AA 55 41 03 0D 0A`
 - **THEN** it consumes six bytes
 
 #### Scenario: Wrong marker
@@ -55,7 +55,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 
 #### Scenario: Physical bytes in a range
 - **GIVEN** a `length` over a prefixed field and a comma-terminated field
-- **WHEN** the parser receives `05 02 41 42 43 2C`
+- **WHEN** the decoder receives `05 02 41 42 43 2C`
 - **THEN** the length is valid, because it counts the prefix and the terminator
 
 #### Scenario: Value bytes only
@@ -65,7 +65,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 
 #### Scenario: Messages with different field counts
 - **GIVEN** a one-byte `length` over `contents`, a one-byte command outside that range, `contents`, and an 8-bit sum over all three, where command 1 selects one one-byte field and command 2 selects three
-- **WHEN** the parser receives `01 01 05 07` and then `03 02 05 06 07 17`
+- **WHEN** the decoder receives `01 01 05 07` and then `03 02 05 06 07 17`
 - **THEN** both frames are valid
 
 ### Requirement: Length field
@@ -73,7 +73,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 
 #### Scenario: Whole frame
 - **GIVEN** a `length` whose range is the complete five-byte frame
-- **WHEN** the parser receives `02 05 41 41 03`
+- **WHEN** the decoder receives `02 05 41 41 03`
 - **THEN** the length is valid
 
 #### Scenario: Undecodable length
@@ -90,12 +90,12 @@ Once a `length` is decoded, the end of its range SHALL be a hard bound for every
 
 #### Scenario: Prefix that crosses the bound
 - **GIVEN** a `length` over one field with a one-byte prefix
-- **WHEN** the parser receives `02 05`
+- **WHEN** the decoder receives `02 05`
 - **THEN** parsing returns `field_invalid_length` at once
 
 #### Scenario: Terminator beyond the bound
 - **GIVEN** a `length` over one zero-terminated field
-- **WHEN** the parser receives `01 41`
+- **WHEN** the decoder receives `01 41`
 - **THEN** parsing returns `field_invalid_terminator` at once, because another byte cannot extend the field
 
 #### Scenario: Range shorter than stated
@@ -108,12 +108,12 @@ Once a `length` is decoded, the end of its range SHALL be a hard bound for every
 
 #### Scenario: Checksum after its range
 - **GIVEN** a two-byte field followed by an 8-bit sum over it
-- **WHEN** the parser receives `41 42 83`
+- **WHEN** the decoder receives `41 42 83`
 - **THEN** the frame is valid
 
 #### Scenario: Checksum before its range
 - **GIVEN** an 8-bit sum followed by the two-byte field that it covers
-- **WHEN** the parser receives `83 41 42`
+- **WHEN** the decoder receives `83 41 42`
 - **THEN** the frame is valid
 
 #### Scenario: Wrong checksum

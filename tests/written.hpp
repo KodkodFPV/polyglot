@@ -1,6 +1,6 @@
 #pragma once
 
-#include <polyglot/writer.hpp>
+#include <polyglot/encoder.hpp>
 
 #include <cstdint>
 #include <cstddef>
@@ -14,9 +14,9 @@ template<typename Frame, typename Message = void, typename Callback>
 std::expected<std::vector<std::uint8_t>, polyglot::err::id> write_bytes(Callback callback, std::size_t size = 512)
 {
   std::vector<std::uint8_t> output(size);
-  polyglot::writer writer{Frame{}, callback};
+  polyglot::encoder encoder{Frame{}, callback};
 
-  return writer.template process<Message>(output).transform([](std::span<const std::uint8_t> frame) { return std::vector<std::uint8_t>(frame.begin(), frame.end()); });
+  return encoder.template process<Message>(output).transform([](std::span<const std::uint8_t> frame) { return std::vector<std::uint8_t>(frame.begin(), frame.end()); });
 }
 
 // The same for a frame of characters.

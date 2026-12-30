@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the callback of a writer gives the values of a frame: fields by their ID, nested containers, lists, omitted positions, and the quotes around an element.
+Defines how the callback of an encoder gives the values of a frame: fields by their ID, nested containers, lists, omitted positions, and the quotes around an element.
 
 ## Requirements
 
@@ -69,7 +69,7 @@ A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its 
 - **THEN** compilation fails
 
 ### Requirement: Lifetime of given values
-A value SHALL only have to live until the `fill` or `append` that takes it returns. The result of `set` refers to its value, so it MUST be passed on directly. A stored result that is given by its name does not compile. A value MUST NOT stand in the output, which the writer overwrites.
+A value SHALL only have to live until the `fill` or `append` that takes it returns. The result of `set` refers to its value, so it MUST be passed on directly. A stored result that is given by its name does not compile. A value MUST NOT stand in the output, which the encoder overwrites.
 
 #### Scenario: Buffer inside the callback
 - **GIVEN** a callback that builds a text in a local array
@@ -197,7 +197,7 @@ Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit 
 - **THEN** compilation fails
 
 ### Requirement: Quotes named by the application
-`set<Id, Quote>` and `append<Quote>` SHALL name the quotes around an element, which MUST be among those of its size policy. A `quoted` element that is not omitted MUST name them. A `quotable` element without named quotes is written without an enclosure. For a field that the message sets, `set<Id, Quote>()` names them without a value. The writer never chooses quotes itself. A violation MUST NOT compile.
+`set<Id, Quote>` and `append<Quote>` SHALL name the quotes around an element, which MUST be among those of its size policy. A `quoted` element that is not omitted MUST name them. A `quotable` element without named quotes is written without an enclosure. For a field that the message sets, `set<Id, Quote>()` names them without a value. The encoder never chooses quotes itself. A violation MUST NOT compile.
 
 #### Scenario: Choice between two quotes
 - **GIVEN** a quotable text with double quotes and brackets

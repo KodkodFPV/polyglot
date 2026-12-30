@@ -11,7 +11,7 @@ Every field SHALL parse only inside the region that its parent assigns. The end 
 
 #### Scenario: Input beyond the frame
 - **GIVEN** a frame with one four-byte field
-- **WHEN** the parser receives five bytes
+- **WHEN** the decoder receives five bytes
 - **THEN** it consumes four bytes
 
 #### Scenario: Root field without a boundary
@@ -23,7 +23,7 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 
 #### Scenario: Prefix outside the content
 - **GIVEN** a list with a one-byte size prefix and double-quote enclosures
-- **WHEN** the parser receives `05 22 61 62 63 22`
+- **WHEN** the decoder receives `05 22 61 62 63 22`
 - **THEN** the content is the five bytes after the prefix, and the wire extent is six bytes
 
 ### Requirement: Fixed size
@@ -31,7 +31,7 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 
 #### Scenario: Fixed content
 - **GIVEN** `bytes<size::fixed<2>>`
-- **WHEN** the parser reaches `41 42 43`
+- **WHEN** the decoder reaches `41 42 43`
 - **THEN** the field holds `41 42`
 
 #### Scenario: [compile-check] Zero width
@@ -43,7 +43,7 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 
 #### Scenario: Prefix and content
 - **GIVEN** `bytes<size::dynamic<1, u8>>`
-- **WHEN** the parser reaches `02 41 42`
+- **WHEN** the decoder reaches `02 41 42`
 - **THEN** the field holds `41 42` and occupies three wire bytes
 
 #### Scenario: Prefix that cannot be decoded
@@ -65,12 +65,12 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 
 #### Scenario: First occurrence
 - **GIVEN** `bytes<size::terminated<','>>` followed by a `delimiter<','>`
-- **WHEN** the parser receives `A,,B,`
+- **WHEN** the decoder receives `A,,B,`
 - **THEN** the field holds `A`, the second comma is the delimiter, and the frame occupies three bytes
 
 #### Scenario: Occurrence inside an element
 - **GIVEN** a tuple of a two-byte member and a `size::implicit` member, terminated by a newline
-- **WHEN** the parser receives `a\nbc\n`
+- **WHEN** the decoder receives `a\nbc\n`
 - **THEN** the members hold `a\n` and `bc`
 
 #### Scenario: [compile-check] Empty terminator
@@ -82,12 +82,12 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 
 #### Scenario: End from a marker
 - **GIVEN** `bytes<size::implicit>` followed by `stop<'!'>`
-- **WHEN** the parser reaches `00 81 21`
+- **WHEN** the decoder reaches `00 81 21`
 - **THEN** the field holds `00 81`
 
 #### Scenario: Tuple behind its last member
 - **GIVEN** a frame of an implicit tuple with `size::implicit`, which holds a one-byte and a two-byte member, and a one-byte field
-- **WHEN** the parser receives `41 42 43 44`
+- **WHEN** the decoder receives `41 42 43 44`
 - **THEN** the members hold `41` and `42 43`, and the field holds `44`
 
 ### Requirement: Empty content
@@ -95,7 +95,7 @@ Every size policy except `size::fixed` SHALL permit empty content. `bytes` then 
 
 #### Scenario: Empty bytes
 - **GIVEN** `bytes` fields with a dynamic, a terminated, and a `size::implicit` size, followed by `stop<'!'>`
-- **WHEN** the parser receives `00 2C 21`
+- **WHEN** the decoder receives `00 2C 21`
 - **THEN** all three fields hold an empty span
 
 #### Scenario: Codec that rejects empty input
@@ -108,7 +108,7 @@ Under `split::delimited`, any number of siblings SHALL be allowed to be open, be
 
 #### Scenario: Several open-ended members
 - **GIVEN** a comma-delimited tuple with three `size::implicit` members and a newline terminator
-- **WHEN** the parser receives `12,34,56\n`
+- **WHEN** the decoder receives `12,34,56\n`
 - **THEN** the members hold `12`, `34`, and `56`
 
 ### Requirement: Fields behind an open member
@@ -142,7 +142,7 @@ A top-level `size::implicit` field SHALL take its end from a preceding `length` 
 
 #### Scenario: Suffix inside the range
 - **GIVEN** a `length` over a `size::implicit` field and a one-byte field
-- **WHEN** the parser receives `03 41 42 55`
+- **WHEN** the decoder receives `03 41 42 55`
 - **THEN** the first field holds `41 42` and the second holds `55`
 
 #### Scenario: Later Length
@@ -158,12 +158,12 @@ Without a usable `length`, a top-level `size::implicit` field SHALL take its end
 
 #### Scenario: Suffix before the marker
 - **GIVEN** a `size::implicit` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
-- **WHEN** the parser receives `41 42 55 03 0A`
+- **WHEN** the decoder receives `41 42 55 03 0A`
 - **THEN** the first field holds `41 42` and the second holds `55`
 
 #### Scenario: Marker too early for the suffix
 - **GIVEN** the same frame
-- **WHEN** the parser receives `03 0A`
+- **WHEN** the decoder receives `03 0A`
 - **THEN** parsing returns `field_invalid_length`
 
 #### Scenario: Two fields that need one marker
@@ -179,17 +179,17 @@ A marker that supplies an end SHALL end a `bytes`, `value`, or `enumeration` at 
 
 #### Scenario: Marker byte inside the payload
 - **GIVEN** a `size::implicit` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
-- **WHEN** the parser receives `41 03 42 55 03 0A`
+- **WHEN** the decoder receives `41 03 42 55 03 0A`
 - **THEN** the first `03` ends the region, and parsing returns `field_invalid_delimiter`
 
 #### Scenario: Marker bytes inside a bounded list
 - **GIVEN** `length<1, 1, 1, u8>`, a list of zero-terminated elements, and `stop<0>`
-- **WHEN** the parser receives `04 41 00 42 00 00`
+- **WHEN** the decoder receives `04 41 00 42 00 00`
 - **THEN** the list occupies four bytes, and the last byte is the stop
 
 #### Scenario: Marker byte inside a record
 - **GIVEN** a `size::implicit` list of three-byte records and `stop<0>`
-- **WHEN** the parser receives `01 00 02 00`
+- **WHEN** the decoder receives `01 00 02 00`
 - **THEN** the list has one record, and the last byte is the stop
 
 ### Requirement: Sequences in payload data
@@ -202,12 +202,12 @@ Apart from `enumeration` cases, payload bytes SHALL NOT be checked at compile ti
 
 #### Scenario: Marker in a reserved field
 - **GIVEN** a frame of `bytes<size::implicit>`, a four-byte field, and `stop<';'>`
-- **WHEN** the parser receives `ab12;4;`
+- **WHEN** the decoder receives `ab12;4;`
 - **THEN** the first field is empty, the second holds `ab12`, and five bytes are consumed, because the first `;` is the marker
 
 #### Scenario: Separator at the start of a reserved field
 - **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
-- **WHEN** the parser receives `"a",123;`
+- **WHEN** the decoder receives `"a",123;`
 - **THEN** parsing returns `field_invalid_size`, because the comma announces another element
 
 ### Requirement: Separator conflicts
@@ -219,12 +219,12 @@ The separator of a container with more than one position SHALL NOT start with a 
 
 #### Scenario: Separator contains the own terminator
 - **GIVEN** a tuple terminated by `\n` that separates two members with `\r\n`
-- **WHEN** the parser receives `a\r\nb\n`
+- **WHEN** the decoder receives `a\r\nb\n`
 - **THEN** the members hold `a` and `b`
 
 #### Scenario: Reserved field before the marker
 - **GIVEN** a `size::implicit` list separated by `\r\n`, a one-byte field, and `stop<'\n'>`
-- **WHEN** the parser receives `a\r\nbx\n`
+- **WHEN** the decoder receives `a\r\nbx\n`
 - **THEN** the elements are `a` and `b`, and the field holds `x`
 
 #### Scenario: Separator equal to the closing marker
@@ -288,12 +288,12 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 
 #### Scenario: Message that ends itself
 - **GIVEN** a frame with `contents` and `stop<0x03>`, and a message that is `bytes` with a one-byte size prefix
-- **WHEN** the parser receives the message `02 03 41` followed by `03`
+- **WHEN** the decoder receives the message `02 03 41` followed by `03`
 - **THEN** the message holds `03 41`, because the stop is checked after it and not searched for
 
 #### Scenario: Message that ends at the marker
 - **GIVEN** the same frame with a message that is `bytes<size::implicit>`
-- **WHEN** the parser receives the message `41 42` followed by `03`
+- **WHEN** the decoder receives the message `41 42` followed by `03`
 - **THEN** the message holds `41 42`
 
 #### Scenario: Suffix inside a message
@@ -316,7 +316,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 
 #### Scenario: Terminator in a message contains a scanned marker
 - **GIVEN** a message before `stop<0xAA, 0x00>` that is a `size::implicit` tuple with one element terminated by `BB AA 00`, and no `length` covers it
-- **WHEN** the parser receives the message `41 BB AA 00` followed by `AA 00`
+- **WHEN** the decoder receives the message `41 BB AA 00` followed by `AA 00`
 - **THEN** the element holds `41`
 
 ### Requirement: Header fields before contents
@@ -328,7 +328,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 
 #### Scenario: Header field with its own length
 - **GIVEN** a `length` over a `size::implicit` field, a one-byte command, and `contents`, where command 1 selects a one-byte field
-- **WHEN** the parser receives `02 41 42 01 09`
+- **WHEN** the decoder receives `02 41 42 01 09`
 - **THEN** the header field holds `41 42`, and the message value is 9
 
 ### Requirement: Matched size
@@ -336,12 +336,12 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 
 #### Scenario: Matched field inside a length
 - **GIVEN** a `length` over an `enumeration` with the cases `A` and `BCD` under `size::matched` and a `size::implicit` field
-- **WHEN** the parser receives `05 42 43 44 31 32`
+- **WHEN** the decoder receives `05 42 43 44 31 32`
 - **THEN** the `enumeration` holds the case `BCD`, and the second field holds `31 32`
 
 #### Scenario: Matched field that leaves slot bytes
 - **GIVEN** a comma-delimited tuple with a newline terminator that holds an `enumeration` with the case `OK` under `size::matched` and a second member
-- **WHEN** the parser receives `OK1,2\n`
+- **WHEN** the decoder receives `OK1,2\n`
 - **THEN** parsing returns `field_invalid_separator`
 
 #### Scenario: Matched field after an open-ended one
@@ -357,12 +357,12 @@ An element SHALL be either closed, so that it finds its own end, or open. A `quo
 
 #### Scenario: Records of different lengths
 - **GIVEN** a list with a one-byte size prefix, whose elements are implicit tuples with `size::implicit` of a one-byte type and `bytes` with a one-byte prefix
-- **WHEN** the parser receives `07 01 02 61 62 02 01 63`
+- **WHEN** the decoder receives `07 01 02 61 62 02 01 63`
 - **THEN** the records are type 1 with `61 62` and type 2 with `63`
 
 #### Scenario: Field behind a closed container
 - **GIVEN** a frame of such a record and a prefixed field
-- **WHEN** the parser receives `01 01 61 02 62 63`
+- **WHEN** the decoder receives `01 01 61 02 62 63`
 - **THEN** the record holds type 1 with `61`, and the field holds `62 63`
 
 #### Scenario: Container with an open member
@@ -390,7 +390,7 @@ Under `split::implicit`, the elements of a list SHALL be closed, whatever its `M
 
 #### Scenario: At most one open element
 - **GIVEN** a comma-delimited list with `MaxNum` 1, a one-byte size prefix, and a `size::implicit` element
-- **WHEN** the parser receives `02 41 42`, and then a prefix of zero
+- **WHEN** the decoder receives `02 41 42`, and then a prefix of zero
 - **THEN** the list has one element that holds `41 42`, and then none
 
 ### Requirement: Content of a fixed size
@@ -410,5 +410,5 @@ A container with `size::fixed<N>` SHALL be able to hold `N` bytes: `N` MUST NOT 
 
 #### Scenario: Open members with separators
 - **GIVEN** a frame of a tuple with the size `fixed<8>`, which holds three `size::implicit` decimal numbers separated by `:`, of a `size::implicit` text, and of `stop<'\n'>`
-- **WHEN** the parser receives `12:34:56 ok` and a newline
+- **WHEN** the decoder receives `12:34:56 ok` and a newline
 - **THEN** the numbers are 12, 34, and 56, and the text is ` ok`

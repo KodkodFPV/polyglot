@@ -2,7 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <polyglot/parser.hpp>
+#include <polyglot/decoder.hpp>
 
 #include "ascii.hpp"
 
@@ -45,7 +45,7 @@ std::string parse_all(std::string_view input)
 {
   std::string result;
   std::size_t calls = 0;
-  polyglot::parser parser{Frame{}, [&](const auto& data)
+  polyglot::decoder decoder{Frame{}, [&](const auto& data)
   {
     ++calls;
     result = describe(data.template get<1>());
@@ -56,11 +56,11 @@ std::string parse_all(std::string_view input)
   for (std::size_t arrived = 0; arrived < input.size(); ++arrived)
   {
     INFO("arrived " << arrived);
-    CHECK(parser.process(ascii_bytes(input.substr(0, arrived))) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(ascii_bytes(input.substr(0, arrived))) == std::unexpected(polyglot::err::id::frame_not_ready));
   }
 
   CHECK(calls == 0);
-  CHECK(parser.process(ascii_bytes(input)) == input.size());
+  CHECK(decoder.process(ascii_bytes(input)) == input.size());
   CHECK(calls == 1);
 
   return result;
@@ -70,7 +70,7 @@ std::string parse_all(std::string_view input)
 template<typename Frame>
 std::expected<std::size_t, polyglot::err::id> reject(std::string_view input)
 {
-  polyglot::parser parser{Frame{}, [](const auto&) { FAIL("an invalid frame was delivered"); }};
+  polyglot::decoder decoder{Frame{}, [](const auto&) { FAIL("an invalid frame was delivered"); }};
 
-  return parser.process(ascii_bytes(input));
+  return decoder.process(ascii_bytes(input));
 }

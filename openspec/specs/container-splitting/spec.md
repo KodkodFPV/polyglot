@@ -11,12 +11,12 @@ The size policy SHALL decide where a container ends, and the split policy how it
 
 #### Scenario: Prefix counts bytes
 - **GIVEN** a list of three-byte records with a one-byte size prefix
-- **WHEN** the parser receives a prefix of 6 and six bytes
+- **WHEN** the decoder receives a prefix of 6 and six bytes
 - **THEN** the list has two records
 
 #### Scenario: Fixed count
 - **GIVEN** a frame of an implicit list of exactly two 16-bit little-endian values with `size::implicit`, and a one-byte field
-- **WHEN** the parser receives `01 00 02 00 09`
+- **WHEN** the decoder receives `01 00 02 00 09`
 - **THEN** the list holds 1 and 2, and the field holds `09`
 
 #### Scenario: Count without a boundary
@@ -28,7 +28,7 @@ The size policy SHALL decide where a container ends, and the split policy how it
 
 #### Scenario: Members in wire order
 - **GIVEN** a three-byte tuple of an 8-bit and a little-endian 16-bit value
-- **WHEN** the parser receives `07 01 02`
+- **WHEN** the decoder receives `07 01 02`
 - **THEN** the values are 7 and 513
 
 #### Scenario: Content left after the last member
@@ -43,7 +43,7 @@ The size policy SHALL decide where a container ends, and the split policy how it
 
 #### Scenario: Marker byte in a list of a fixed count
 - **GIVEN** a frame of an implicit list of exactly two one-byte elements with `size::implicit`, and `stop<0>`
-- **WHEN** the parser receives `00 01 00`
+- **WHEN** the decoder receives `00 01 00`
 - **THEN** the elements hold `00` and `01`
 
 ### Requirement: Delimited split
@@ -51,7 +51,7 @@ The size policy SHALL decide where a container ends, and the split policy how it
 
 #### Scenario: Separated members
 - **GIVEN** a comma-delimited tuple with three members and a newline terminator
-- **WHEN** the parser receives `12,34,56\n`
+- **WHEN** the decoder receives `12,34,56\n`
 - **THEN** the members hold `12`, `34`, and `56`
 
 #### Scenario: Multi-byte separator
@@ -151,12 +151,12 @@ A container SHALL tell its elements which sequences may end them. A `terminated`
 
 #### Scenario: Separator of an outer container inside an enclosure
 - **GIVEN** a list separated by `;` and terminated by a newline, whose elements are `size::implicit` tuples of a name and a quotable value, separated by `=`
-- **WHEN** the parser receives `a="x;y";b=1` and a newline
+- **WHEN** the decoder receives `a="x;y";b=1` and a newline
 - **THEN** the pairs are `a` with `x;y`, and `b` with `1`
 
 #### Scenario: Terminator inside a prefixed element
 - **GIVEN** a list terminated by `00` whose elements have a one-byte prefix
-- **WHEN** the parser receives `02 41 00 01 42 00`
+- **WHEN** the decoder receives `02 41 00 01 42 00`
 - **THEN** the elements hold `41 00` and `42`
 
 #### Scenario: Outer sequence inside a known end
@@ -169,17 +169,17 @@ A container SHALL test for its own end before its separator, so of two equal seq
 
 #### Scenario: Terminator inside a record
 - **GIVEN** a list of three-byte records terminated by `00`
-- **WHEN** the parser receives `01 00 02 03 04 05 00`
+- **WHEN** the decoder receives `01 00 02 03 04 05 00`
 - **THEN** the records are `01 00 02` and `03 04 05`
 
 #### Scenario: Record that starts with the terminator
 - **GIVEN** the same list
-- **WHEN** the parser receives `00 01 02 00`
+- **WHEN** the decoder receives `00 01 02 00`
 - **THEN** the first byte ends the list, which is empty
 
 #### Scenario: Same terminator at two levels
 - **GIVEN** a list terminated by `00` whose elements are terminated by `00`
-- **WHEN** the parser receives `41 00 42 43 00 00`
+- **WHEN** the decoder receives `41 00 42 43 00 00`
 - **THEN** the elements hold `41` and `42 43`
 
 #### Scenario: Missing inner separator
@@ -189,12 +189,12 @@ A container SHALL test for its own end before its separator, so of two equal seq
 
 #### Scenario: Bytes after the last member
 - **GIVEN** an implicit tuple of two one-byte members, terminated by a newline
-- **WHEN** the parser receives `abc` and a newline
+- **WHEN** the decoder receives `abc` and a newline
 - **THEN** parsing returns `field_invalid_terminator`
 
 #### Scenario: Bytes behind a closed tuple
 - **GIVEN** a frame of an implicit tuple of two one-byte members with `size::implicit`, and `stop<'\n'>`
-- **WHEN** the parser receives `abc` and a newline
+- **WHEN** the decoder receives `abc` and a newline
 - **THEN** parsing returns `field_invalid_stop`
 
 #### Scenario: Terminator missing in a known region
@@ -207,27 +207,27 @@ If fields are reserved behind a `size::implicit` container and a sequence ends i
 
 #### Scenario: Marker in an enclosure
 - **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
-- **WHEN** the parser receives `a,"x;y"1234;` or `"x;y",a1234;`
+- **WHEN** the decoder receives `a,"x;y"1234;` or `"x;y",a1234;`
 - **THEN** the elements are `a` and `x;y`, or `x;y` and `a`, and the field holds `1234`
 
 #### Scenario: Unquoted text before the field
 - **GIVEN** the same frame
-- **WHEN** the parser receives `a,b1234;`
+- **WHEN** the decoder receives `a,b1234;`
 - **THEN** the elements are `a` and `b`, and the field holds `1234`
 
 #### Scenario: Records before the field
 - **GIVEN** a `size::implicit` implicit list of two-byte records, a two-byte field, and `stop<'\r', '\n'>`
-- **WHEN** the parser receives `0A1B7F\r\n`
+- **WHEN** the decoder receives `0A1B7F\r\n`
 - **THEN** the records are `0A` and `1B`, and the field holds `7F`
 
 #### Scenario: Marker byte inside a record
 - **GIVEN** a `size::implicit` implicit list of three-byte records, a one-byte field, and `stop<0>`
-- **WHEN** the parser receives `01 00 02 55 00`
+- **WHEN** the decoder receives `01 00 02 55 00`
 - **THEN** the list is empty, the field holds `01`, and two bytes are consumed
 
 #### Scenario: Length instead of a search
 - **GIVEN** the same frame behind a `length` over the list and the field
-- **WHEN** the parser receives `04 01 00 02 55 00`
+- **WHEN** the decoder receives `04 01 00 02 55 00`
 - **THEN** the list has the record `01 00 02`, and the field holds `55`
 
 ### Requirement: Empty positions before reserved fields
@@ -235,20 +235,20 @@ Where fields are reserved and a sequence ends the region, a position SHALL be om
 
 #### Scenario: Omitted last element
 - **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
-- **WHEN** the parser receives `a,1234;` and then `1234;`
+- **WHEN** the decoder receives `a,1234;` and then `1234;`
 - **THEN** the list has the element `a` and an omitted one, and then no elements
 
 #### Scenario: Element that requires quotes
 - **GIVEN** the same frame with quoted elements
-- **WHEN** the parser receives `"a",1234;`
+- **WHEN** the decoder receives `"a",1234;`
 - **THEN** parsing returns `field_invalid_quote`
 
 #### Scenario: Empty member of an implicit tuple
 - **GIVEN** the same frame, whose elements are implicit tuples of a one-byte field and `bytes`, both without a prefix or terminator
-- **WHEN** the parser receives `A,B1234;`
+- **WHEN** the decoder receives `A,B1234;`
 - **THEN** the tuples hold `A` and `B`, each with an empty span behind it
 
 #### Scenario: Element that needs no bytes
 - **GIVEN** the same frame, whose elements are an `enumeration` with the cases `A` and empty under `size::matched`
-- **WHEN** the parser receives `1234;` and then `A,1234;`
+- **WHEN** the decoder receives `1234;` and then `A,1234;`
 - **THEN** the list has no elements, and then the case `A` and the empty one

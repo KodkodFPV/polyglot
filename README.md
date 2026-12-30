@@ -1,8 +1,8 @@
 # polyglot
 
-Polyglot is a C++23, header-only library for describing, parsing, and writing text and binary frames. A schema lists the fields of a frame in wire order. The parser finds their boundaries, decodes their values, and passes each valid frame to a callback. The writer takes the values from a callback and builds the frame around them.
+Polyglot is a C++23, header-only library for describing, parsing, and writing text and binary frames. A schema lists the fields of a frame in wire order. The decoder finds their boundaries, decodes their values, and passes each valid frame to a callback. The encoder takes the values from a callback and builds the frame around them.
 
-It never allocates. The parser copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
+It never allocates. The decoder copies nothing from the input except a text, which goes into a buffer of the application. The application owns the transport and the buffers, and decides what the payload means.
 
 ## Add it to a project
 
@@ -23,7 +23,7 @@ Suppose a frame has a start byte, a one-byte payload length, the payload, and a 
 └──────────────── Start
 ```
 
-The schema lists the same four fields, and the parser takes the schema and a callback:
+The schema lists the same four fields, and the decoder takes the schema and a callback:
 
 ```cpp
 #include <cstdint>
@@ -32,7 +32,7 @@ The schema lists the same four fields, and the parser takes the schema and a cal
 #include <array>
 #include <span>
 
-#include <polyglot/parser.hpp>
+#include <polyglot/decoder.hpp>
 #include <polyglot/codec/binary_integer_le.hpp>
 #include <polyglot/schema/frame.hpp>
 #include <polyglot/schema/fields/containers.hpp>
@@ -58,14 +58,14 @@ int main()
     assert(payload && payload->size() == 2);
   };
 
-  polyglot::parser parser{frame{}, on_frame};
+  polyglot::decoder decoder{frame{}, on_frame};
 
   // The frame is not complete yet.
-  auto partial = parser.process(std::span{input}.first(3));
+  auto partial = decoder.process(std::span{input}.first(3));
   assert(!partial && partial.error() == polyglot::err::id::frame_not_ready);
 
   // The whole frame has arrived: the callback runs once.
-  auto consumed = parser.process(input);
+  auto consumed = decoder.process(input);
   assert(consumed && *consumed == 5);
 }
 ```
@@ -78,14 +78,14 @@ Each call to `process()` parses one frame from the start of its input:
 | `frame_not_ready` | Receive more bytes and call `process()` again with the frame from its first byte. The buffer may move. |
 | Another error     | The frame is invalid and the callback has not run. The application decides how to resynchronize.       |
 
-An invalid schema does not compile. The parser cannot be copied or moved, and its callback must not call `process()` on the same parser.
+An invalid schema does not compile. The decoder cannot be copied or moved, and its callback must not call `process()` on the same decoder.
 
 ## Write a frame
 
-The writer takes the same schema. Its callback gives the values, and the writer adds everything else, here the start byte, the length, and the stop byte:
+The encoder takes the same schema. Its callback gives the values, and the encoder adds everything else, here the start byte, the length, and the stop byte:
 
 ```cpp
-#include <polyglot/writer.hpp>
+#include <polyglot/encoder.hpp>
 
 using polyglot::set;
 
@@ -93,10 +93,10 @@ int main()
 {
   const std::array<std::uint8_t, 2> letters{0x41, 0x42};
 
-  polyglot::writer writer{frame{}, [&](auto& data) { return data.fill(set<1>(letters)); }};
+  polyglot::encoder encoder{frame{}, [&](auto& data) { return data.fill(set<1>(letters)); }};
 
   std::array<std::uint8_t, 64> output;
-  auto written = writer.process(output); // 02 02 41 42 03
+  auto written = encoder.process(output); // 02 02 41 42 03
   assert(written && written->size() == 5);
 }
 ```
@@ -114,7 +114,7 @@ An output without enough room gives `codec_value_out_of_range`, and so does a nu
 
 If the application cannot give the values, the callback returns an error itself, for example `std::unexpected(polyglot::err::id::field_omitted)`. It then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::err::id>`.
 
-The writer keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the writer overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
+The encoder keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the encoder overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
 
 ## Describe the fields
 
@@ -266,7 +266,7 @@ using entries = polyglot::field<entry_id::entries, polyglot::list<entry, 0, 8, s
 using entry_frame = polyglot::frame<entries, polyglot::stop<'\n'>>;
 ```
 
-If a closing marker gets lost, the parser takes the following lines as content and returns `frame_not_ready` until another marker arrives. The application limits this wait, for example by the size of its buffer.
+If a closing marker gets lost, the decoder takes the following lines as content and returns `frame_not_ready` until another marker arrives. The application limits this wait, for example by the size of its buffer.
 
 ### Fields before a marker
 
@@ -278,7 +278,7 @@ a,"x;y"1234;
 
 Each field starts where the one before it ends. A value in quotes, with a prefix, or of a fixed size shows its end, and a container with separators ends behind the first element that no separator follows. Only a single value under `size::implicit` and a list without separators show no end. They get everything before the nearest separator or marker, and leave the fields in front of it their bytes.
 
-Use a `length`, or a terminator in front of these fields, in the following cases. Otherwise the parser returns an error or, less often, a wrong frame:
+Use a `length`, or a terminator in front of these fields, in the following cases. Otherwise the decoder returns an error or, less often, a wrong frame:
 
 - The checksum is binary, or another field before the marker can hold any byte. It may then contain the marker or a separator.
 - The marker can stand in the elements of a list without separators, even in quotes.
@@ -329,7 +329,7 @@ using point = polyglot::field<sample_id::point, polyglot::tuple<size::implicit, 
 using sample_line = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>, decimal_field<sample_id::time>, point>;
 using sample_frame = polyglot::frame<polyglot::field<sample_id::line, sample_line>>;
 
-polyglot::writer sample_writer{sample_frame{}, [](auto& data)
+polyglot::encoder sample_encoder{sample_frame{}, [](auto& data)
 {
   return data.fill(set<sample_id::line>(set<sample_id::time>(7), set<sample_id::point>(set<sample_id::x>(1), set<sample_id::y>(2))));
 }};
@@ -337,10 +337,10 @@ polyglot::writer sample_writer{sample_frame{}, [](auto& data)
 
 This writes `7,1/2\n`. Under `split::delimited`, `std::nullopt` or an empty `std::optional` omits a position: with `set<sample_id::point>(std::nullopt)`, the line is `7,\n`.
 
-`set<Id, Quote>` names the quotes around an element, one of those in its size policy. Here is a writer for the row with a name and a code from [Quotes](#quotes):
+`set<Id, Quote>` names the quotes around an element, one of those in its size policy. Here is an encoder for the row with a name and a code from [Quotes](#quotes):
 
 ```cpp
-polyglot::writer place_writer{place_frame{}, [](auto& data)
+polyglot::encoder place_encoder{place_frame{}, [](auto& data)
 {
   return data.fill(set<place_id::row>(set<place_id::name, double_quote>("say \"hi\""), set<place_id::code>(42)));
 }};
@@ -352,7 +352,7 @@ This writes the following line:
 "say \"hi\"",42\n
 ```
 
-In a text, the writer puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The writer never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
+In a text, the encoder puts the escape before every closing marker and every escape. An element under `size::quoted` must name its quotes, and one under `size::quotable` stands without them if you name none. The encoder never chooses quotes itself. It writes `bytes` as given, so they must already hold their escapes.
 
 A `list` takes a range of values, such as a `std::array` or a `std::vector`, or a function that appends the elements:
 
@@ -367,20 +367,20 @@ void append_names(polyglot::list_builder<name_list>& list)
     list.append<double_quote>(name);
 }
 
-polyglot::writer name_writer{name_frame{}, [](auto& data) { return data.fill(set<1>(append_names)); }};
+polyglot::encoder name_encoder{name_frame{}, [](auto& data) { return data.fill(set<1>(append_names)); }};
 ```
 
 This writes `"home","my car"\n`. `append` takes what `set` takes: a value, the `set` of every member of a tuple, or the source of an inner list. The function is called once, while the frame is written, and may also be a lambda. In a lambda with `auto& list`, C++ needs the word `template` before a name with quotes: `list.template append<double_quote>(name)`. A range works only for elements that need neither `set` nor quotes, and a string literal is no range here, because it ends with a zero.
 
 The function must not call `fill`.
 
-The writer does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the parser reads differently. Use values that fit the schema, or put them in quotes.
+The encoder does not search your values. A text with a separator or a terminator, and without quotes, gives a frame that the decoder reads differently. Use values that fit the schema, or put them in quotes.
 
-The writer does not report these conflicts either:
+The encoder does not report these conflicts either:
 
 - Quotes protect every text only if they have an escape, and if their closing marker has one byte. With `>>`, a text that ends with `>` closes them one byte too early.
 - A calculated prefix can equal a terminator or marker of the container around it. The prefix of a ten-byte text is `0A`, which ends a list that is terminated by `\n`.
-- A calculated checksum can equal the marker behind it. Then the parser ends a `size::implicit` field one byte too early. A `length` that covers the field avoids this, because the parser does not search for a marker then.
+- A calculated checksum can equal the marker behind it. Then the decoder ends a `size::implicit` field one byte too early. A `length` that covers the field avoids this, because the decoder does not search for a marker then.
 
 ## Handle different messages
 
@@ -423,7 +423,7 @@ struct on_message
   void operator()(const polyglot::frame_data<message_frame, unknown>& data) const { log_unknown(*data.get<message_id::command>()); }
 };
 
-polyglot::parser message_parser{message_frame{}, on_message{}};
+polyglot::decoder message_decoder{message_frame{}, on_message{}};
 ```
 
 Do not use this `frame_data` after the next `process()` call, which may replace the message that it refers to.
@@ -438,16 +438,16 @@ The first `content` that matches is parsed. If none does, `process()` returns `c
 
 In `length` and `checksum`, `contents` counts as one position, whichever message it carries. `size::implicit` works in a message as it does directly in the frame.
 
-To write a message, name it in the call. The writer sets the fields that its match policy requires, here the command, so `fill` gives only the others:
+To write a message, name it in the call. The encoder sets the fields that its match policy requires, here the command, so `fill` gives only the others:
 
 ```cpp
-polyglot::writer speed_writer{message_frame{}, [](auto& data) { return data.fill(set<message_id::speed>(100)); }};
+polyglot::encoder speed_encoder{message_frame{}, [](auto& data) { return data.fill(set<message_id::speed>(100)); }};
 
 std::array<std::uint8_t, 64> output;
-auto written = speed_writer.process<speed>(output); // 02 01 64 00
+auto written = speed_encoder.process<speed>(output); // 02 01 64 00
 ```
 
-One writer can also write several messages. Its callback then has an overload for each of them, which takes a `polyglot::frame_builder<message_frame, Message>&`. A message without fields to give still needs the call `fill()`.
+One encoder can also write several messages. Its callback then has an overload for each of them, which takes a `polyglot::frame_builder<message_frame, Message>&`. A message without fields to give still needs the call `fill()`.
 
 If the command had a size with quotes, `set<message_id::command, double_quote>()` without a value would name them next to the other fields. Under `size::quoted`, this is required.
 
@@ -475,7 +475,7 @@ using line_frame = polyglot::frame<key, polyglot::contents<ok, quality, other>, 
 
 The empty case matches when no other one can. Without it, a line with an unlisted key is an error. A line that only starts with a listed key, such as `OKAY`, selects that key and is then an error too. If one key starts another, such as `+CREG` and `+CREGX`, the shorter one is complete only after the next byte arrives, so include the byte that follows a key in its case, as in `+CSQ: `.
 
-The parser does not track requests. If a message is a response, the callback decides which request it answers.
+The decoder does not track requests. If a message is a response, the callback decides which request it answers.
 
 ## Reference
 

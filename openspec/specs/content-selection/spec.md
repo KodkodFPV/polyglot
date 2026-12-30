@@ -2,16 +2,16 @@
 
 ## Purpose
 
-Defines how the parser decides which of the messages listed in a frame's `contents` a received frame carries: match policies, their order, and unknown messages.
+Defines how the decoder decides which of the messages listed in a frame's `contents` a received frame carries: match policies, their order, and unknown messages.
 
 ## Requirements
 
 ### Requirement: Selection by header
-Once the fields before `contents` are parsed, the parser SHALL select the first `content`, in the order of `contents`, whose match policy holds. Selection reads only those fields, never the bytes of `contents`.
+Once the fields before `contents` are parsed, the decoder SHALL select the first `content`, in the order of `contents`, whose match policy holds. Selection reads only those fields, never the bytes of `contents`.
 
 #### Scenario: Key selects the message
 - **GIVEN** a one-byte command, where 1 selects two one-byte values and 2 selects one two-byte little-endian value
-- **WHEN** the parser receives `01 05 06` and then `02 05 06`
+- **WHEN** the decoder receives `01 05 06` and then `02 05 06`
 - **THEN** the first frame delivers the values 5 and 6, and the second delivers 1541
 
 #### Scenario: First match wins
@@ -25,11 +25,11 @@ Once the fields before `contents` are parsed, the parser SHALL select the first 
 - **THEN** each prefix returns `frame_not_ready`, and the last call delivers the selected message once
 
 ### Requirement: No fallback
-The parser SHALL parse only the selected `content`. If its fields are invalid, the call returns their error and MUST NOT try another `content`.
+The decoder SHALL parse only the selected `content`. If its fields are invalid, the call returns their error and MUST NOT try another `content`.
 
 #### Scenario: Invalid selected message
 - **GIVEN** a `content` for command 1 that holds an enum whose only case is `A`, followed by a `match::always` content with one byte
-- **WHEN** the parser receives `01 58`
+- **WHEN** the decoder receives `01 58`
 - **THEN** parsing returns `field_invalid_enum`, and the callback does not run
 
 ### Requirement: Equals policy
@@ -37,7 +37,7 @@ The parser SHALL parse only the selected `content`. If its fields are invalid, t
 
 #### Scenario: Text key
 - **GIVEN** an `enumeration` terminated by `:` with cases for `+CSQ` and `+CREG`, and a `content` for each
-- **WHEN** the parser receives a frame with `+CREG:`
+- **WHEN** the decoder receives a frame with `+CREG:`
 - **THEN** it selects the `content` of the `+CREG` case
 
 #### Scenario: Unknown key field
