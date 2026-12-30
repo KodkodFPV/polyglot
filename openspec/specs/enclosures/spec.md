@@ -11,12 +11,12 @@ Defines how one element, a field or a whole container, is enclosed in a pair of 
 
 #### Scenario: Field of a frame
 - **GIVEN** a frame of a quoted `text` with the marker `"` and `stop<'\n'>`
-- **WHEN** the parser receives `"my home"` and a newline
+- **WHEN** the decoder receives `"my home"` and a newline
 - **THEN** the text is `my home`
 
 #### Scenario: Missing enclosure
 - **GIVEN** the same frame
-- **WHEN** the parser receives `my home` and a newline
+- **WHEN** the decoder receives `my home` and a newline
 - **THEN** parsing returns `field_invalid_quote`
 
 #### Scenario: Members of an implicit tuple
@@ -39,7 +39,7 @@ Defines how one element, a field or a whole container, is enclosed in a pair of 
 
 #### Scenario: Field before a stop
 - **GIVEN** a frame of a quotable `text` and `stop<'\n'>`
-- **WHEN** the parser receives `home` and then `"home"`, each with a newline
+- **WHEN** the decoder receives `home` and then `"home"`, each with a newline
 - **THEN** the text is `home` both times
 
 #### Scenario: No independent end
@@ -48,7 +48,7 @@ Defines how one element, a field or a whole container, is enclosed in a pair of 
 
 #### Scenario: List with a fixed count
 - **GIVEN** an implicit list of exactly two two-byte elements before `stop<';'>`, which is quotable with `[` and `]`
-- **WHEN** the parser receives `abcd;`, `[abcd];`, and `;abc;`
+- **WHEN** the decoder receives `abcd;`, `[abcd];`, and `;abc;`
 - **THEN** the first two frames hold `ab` and `cd`, and the last one returns `container_invalid_count`, because the marker is tested before each element
 
 ### Requirement: Interior of an enclosure
@@ -137,7 +137,7 @@ Inside an enclosure, a complete `Escape + Escape` or `Escape + Close` of the act
 
 #### Scenario: Doubled marker behind the last member
 - **GIVEN** a frame of an implicit tuple of two one-byte members and of `bytes`, both quoted with a quote whose marker and escape are `"`
-- **WHEN** the parser receives `"ab""cd"` and another field follows
+- **WHEN** the decoder receives `"ab""cd"` and another field follows
 - **THEN** the members hold `a` and `b`, and the bytes are `cd`
 
 #### Scenario: Closing marker inside a record
@@ -204,7 +204,7 @@ If a separator or an end is tested where an element starts, neither it nor an op
 
 #### Scenario: Quotes of a quotable container
 - **GIVEN** a comma-delimited list before `stop<';'>`, which is quotable with `"`, as its elements are
-- **WHEN** the parser receives `a,"b";`
+- **WHEN** the decoder receives `a,"b";`
 - **THEN** the elements are `a` and `b`
 
 ### Requirement: Start of an enclosure
@@ -217,22 +217,22 @@ The longest matching opening marker at the start of an element SHALL open the en
 
 #### Scenario: Enclosure before reserved bytes
 - **GIVEN** a `size::implicit` comma-delimited list of quoted elements, a two-byte field, and `stop<'\n'>`
-- **WHEN** the parser receives `"a\nb"XY\n`, `"q","\nb"XY\n`, or `,"\nb"XY\n`
+- **WHEN** the decoder receives `"a\nb"XY\n`, `"q","\nb"XY\n`, or `,"\nb"XY\n`
 - **THEN** the elements are `a\nb`, then `q` and `\nb`, then an omitted one and `\nb`
 
 #### Scenario: Enclosure of a first member
 - **GIVEN** the same frame with a list separated by `;` of pairs separated by `=`, whose first member is quoted
-- **WHEN** the parser receives `"a\nb"=1;"\nd"=2XY\n`
+- **WHEN** the decoder receives `"a\nb"=1;"\nd"=2XY\n`
 - **THEN** the pairs are `a\nb` with `1`, and `\nd` with `2`
 
 #### Scenario: Full list before reserved bytes
 - **GIVEN** a `size::implicit` implicit list of at most two quoted elements, a one-byte field, and `stop<'\n'>`
-- **WHEN** the parser receives `"a""b""` and a newline
+- **WHEN** the decoder receives `"a""b""` and a newline
 - **THEN** the elements are `a` and `b`, and the field holds `"`
 
 #### Scenario: Marker behind a list of one element
 - **GIVEN** a comma-delimited list of at most one quoted element, terminated by `,`, and a quoted field
-- **WHEN** the parser receives `"a","b"`
+- **WHEN** the decoder receives `"a","b"`
 - **THEN** the list holds `a`, and the field holds `b`
 
 #### Scenario: Marker inside an element
@@ -270,12 +270,12 @@ An enclosed element SHALL take exactly its enclosure, both markers included. Wha
 
 #### Scenario: Markers in the size prefix
 - **GIVEN** an implicit list with a one-byte prefix and quoted elements
-- **WHEN** the parser receives `05 22 61 62 63 22`
+- **WHEN** the decoder receives `05 22 61 62 63 22`
 - **THEN** the element holds `61 62 63`
 
 #### Scenario: Member of known width after a quotable one
 - **GIVEN** a tuple of a quotable member and a two-byte member, terminated by a newline
-- **WHEN** the parser receives `"ab"cd` and then `abcd`, each with a newline
+- **WHEN** the decoder receives `"ab"cd` and then `abcd`, each with a newline
 - **THEN** the members hold `ab` and `cd` both times
 
 ### Requirement: Enclosures and sequences around them
@@ -283,17 +283,17 @@ An enclosure SHALL hide its bytes from every separator, terminator, and marker a
 
 #### Scenario: Terminator of the row
 - **GIVEN** a comma-delimited row of quotable members, terminated by a newline
-- **WHEN** the parser receives `"a\nb",c\n`
+- **WHEN** the decoder receives `"a\nb",c\n`
 - **THEN** the members hold `a\nb` and `c`
 
 #### Scenario: Enclosure that is never closed
 - **GIVEN** the same row
-- **WHEN** the parser receives `"ab,c\n`
+- **WHEN** the decoder receives `"ab,c\n`
 - **THEN** parsing returns `frame_not_ready`
 
 #### Scenario: Stop inside a field
 - **GIVEN** a frame of quoted or quotable `bytes` and `stop<'\n'>`
-- **WHEN** the parser receives `"a\nb"\n`
+- **WHEN** the decoder receives `"a\nb"\n`
 - **THEN** the field holds `a\nb`
 
 #### Scenario: Closing marker outside a known content

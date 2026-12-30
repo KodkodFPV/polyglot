@@ -39,7 +39,7 @@ The framing layer SHALL pass a codec only the value bytes, without prefixes, ter
 
 #### Scenario: Prefixed and terminated values
 - **GIVEN** a one-byte codec behind a one-byte prefix and another before a comma terminator
-- **WHEN** the parser receives `01 20 30 2C`
+- **WHEN** the decoder receives `01 20 30 2C`
 - **THEN** the values are 0x20 and 0x30
 
 ### Requirement: Accepted widths
@@ -366,7 +366,7 @@ An ASCII codec SHALL return `codec_value_out_of_range` whenever its output canno
 - **THEN** the value is 42
 
 ### Requirement: Field conversion
-`bytes`, `value`, `enumeration`, and every framing field SHALL provide static functions `decode(bytes)` and `encode(value, output)`, which work without a parser. A marker has no value, so its `decode` only checks the bytes, and its `encode(output)` writes its sequence. Both functions handle the value bytes only, without prefixes, terminators, enclosures, and escapes. Under `size::fixed<N>`, the caller MUST give `decode` exactly `N` bytes.
+`bytes`, `value`, `enumeration`, and every framing field SHALL provide static functions `decode(bytes)` and `encode(value, output)`, which work without a decoder. A marker has no value, so its `decode` only checks the bytes, and its `encode(output)` writes its sequence. Both functions handle the value bytes only, without prefixes, terminators, enclosures, and escapes. Under `size::fixed<N>`, the caller MUST give `decode` exactly `N` bytes.
 
 #### Scenario: Value in both directions
 - **GIVEN** a two-byte `value` with a 16-bit `integer_be`

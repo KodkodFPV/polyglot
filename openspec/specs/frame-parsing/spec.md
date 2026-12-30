@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the parser call: what it consumes and reports, how it treats partial input, when it invokes the callback, and what the application must take care of.
+Defines the decoder call: what it consumes and reports, how it treats partial input, when it invokes the callback, and what the application must take care of.
 
 ## Requirements
 
@@ -29,11 +29,11 @@ A successful call SHALL invoke the callback exactly once, after all length and c
 - **WHEN** the length or the checksum of an otherwise valid frame is wrong
 - **THEN** the call returns `field_invalid_length` or `checksum_invalid`, and the callback does not run
 
-### Requirement: Parser construction
-`parser(frame, callback)` SHALL take the schema from the type of `frame`, which holds no data, and store the callback by value. The parser can be neither copied nor moved. The callback MUST accept `const frame_data<Frame>&`; its return value is ignored. For a frame with `contents`, the callback MUST instead accept `const frame_data<Frame, Content>&` for every listed `content`.
+### Requirement: Decoder construction
+`decoder(frame, callback)` SHALL take the schema from the type of `frame`, which holds no data, and store the callback by value. The decoder can be neither copied nor moved. The callback MUST accept `const frame_data<Frame>&`; its return value is ignored. For a frame with `contents`, the callback MUST instead accept `const frame_data<Frame, Content>&` for every listed `content`.
 
 #### Scenario: [compile-check] Copy and move
-- **WHEN** the parser type is examined
+- **WHEN** the decoder type is examined
 - **THEN** it is neither copyable nor movable
 
 #### Scenario: Unsuitable callback
@@ -131,7 +131,7 @@ An error SHALL name the rule that the input violates. Framing errors are distinc
 - **THEN** parsing returns `codec_invalid_character`
 
 ### Requirement: Callback restrictions
-The callback SHALL NOT call `process()` on the same parser: a nested call overwrites the delivered data and the consumed count. Callback exceptions propagate to the caller, so that call returns no consumed count. References captured by the callback MUST remain valid while the parser is in use.
+The callback SHALL NOT call `process()` on the same decoder: a nested call overwrites the delivered data and the consumed count. Callback exceptions propagate to the caller, so that call returns no consumed count. References captured by the callback MUST remain valid while the decoder is in use.
 
 #### Scenario: Throwing callback
 - **WHEN** the callback throws and the next call receives a valid frame

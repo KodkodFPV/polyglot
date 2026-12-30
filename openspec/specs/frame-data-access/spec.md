@@ -67,7 +67,7 @@ List positions from `size()` through the capacity SHALL be cleared, so reading t
 ### Requirement: Lifetime of frame data
 `frame_data` SHALL be a view, not a snapshot. The next `process()` call overwrites decoded values, and byte spans are valid only while the input bytes they refer to are. The application MUST copy whatever outlives the callback. For a frame with `contents`, the view itself MUST NOT be used after the next `process()` call, which may store another message.
 
-#### Scenario: Data refers to parser storage
+#### Scenario: Data refers to decoder storage
 - **WHEN** a stored value changes after the view was created
 - **THEN** the view and its copies show the new value
 
