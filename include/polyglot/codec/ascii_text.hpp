@@ -27,7 +27,7 @@ namespace polyglot::codec::ascii
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
     //! Returns a view of the bytes without the zeros behind the text.
-    constexpr std::expected<std::string_view, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::string_view, error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       std::size_t text_size = bytes.size();
       bool padding = false;
@@ -50,7 +50,7 @@ namespace polyglot::codec::ascii
     }
 
     //! Copies the text to the start of the output, and returns its size.
-    constexpr std::expected<std::size_t, err::id> encode(std::string_view value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, error> encode(std::string_view value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (value.size() > bytes.size())
         return std::unexpected(err::id::codec_value_out_of_range);

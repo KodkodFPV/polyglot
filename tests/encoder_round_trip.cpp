@@ -93,7 +93,7 @@ namespace
     std::mt19937 m_engine{1};
   };
 
-  bool equals(const std::expected<std::string_view, polyglot::err::id>& actual, std::string_view expected)
+  bool equals(const std::expected<std::string_view, polyglot::error>& actual, std::string_view expected)
   {
     return actual && *actual == expected;
   }

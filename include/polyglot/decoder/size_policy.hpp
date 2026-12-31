@@ -28,7 +28,7 @@ namespace polyglot::detail
 
   //! An element without members interprets its bytes at once, after their end is found.
   template<typename Element>
-  std::optional<err::id> decode_value(const reader& input, std::span<const std::uint8_t> bytes, storage<Element>& result)
+  std::optional<error> decode_value(const reader& input, std::span<const std::uint8_t> bytes, storage<Element>& result)
   {
     auto decoded = Element::decode(bytes);
     if (!decoded)
@@ -45,7 +45,7 @@ namespace polyglot::detail
 
   //! The content is known and has arrived.
   template<typename Element>
-  std::optional<err::id> parse_complete(const reader& input, std::expected<std::span<const std::uint8_t>, err::id> bytes, storage<Element>& result)
+  std::optional<error> parse_complete(const reader& input, std::expected<std::span<const std::uint8_t>, error> bytes, storage<Element>& result)
   {
     if (!bytes)
       return bytes.error();
@@ -59,7 +59,7 @@ namespace polyglot::detail
 
   //! The sequence must stand behind the content. Missing is the error if something else does. Moves the input behind the sequence.
   template<typename Element>
-  std::optional<err::id> parse_ended(reader& input, reader content, std::span<const std::uint8_t> sequence, err::id missing, storage<Element>& result)
+  std::optional<error> parse_ended(reader& input, reader content, std::span<const std::uint8_t> sequence, error missing, storage<Element>& result)
   {
     if constexpr (concepts::is_divided<Element>)
     {
@@ -94,14 +94,14 @@ namespace polyglot::detail
 
   //! The size of the content is known.
   template<std::size_t N, typename Element>
-  std::optional<err::id> parse_element(reader& input, const size::fixed<N>&, storage<Element>& result)
+  std::optional<error> parse_element(reader& input, const size::fixed<N>&, storage<Element>& result)
   {
     return parse_complete(input, input.take(N), result);
   }
 
   //! The prefix holds the size of the content.
   template<std::size_t N, typename Codec, typename Element>
-  std::optional<err::id> parse_element(reader& input, const size::dynamic<N, Codec>&, storage<Element>& result)
+  std::optional<error> parse_element(reader& input, const size::dynamic<N, Codec>&, storage<Element>& result)
   {
     const auto count = input.take(N).and_then(size::dynamic<N, Codec>::decode);
     if (!count)
@@ -112,7 +112,7 @@ namespace polyglot::detail
 
   //! The content ends at the terminator.
   template<auto... Bytes, typename Element>
-  std::optional<err::id> parse_element(reader& input, const size::terminated<Bytes...>& policy, storage<Element>& result)
+  std::optional<error> parse_element(reader& input, const size::terminated<Bytes...>& policy, storage<Element>& result)
   {
     static constexpr ending terminator{size::terminated<Bytes...>::terminator_sequence};
 
@@ -125,7 +125,7 @@ namespace polyglot::detail
 
   //! Only the content itself, or what stands around the element, ends it.
   template<typename Element>
-  std::optional<err::id> parse_element(reader& input, const size::implicit&, storage<Element>& result)
+  std::optional<error> parse_element(reader& input, const size::implicit&, storage<Element>& result)
   {
     // Without a sequence that may end an open element, the end is known, and the whole content must arrive first.
     if constexpr (traits::is_open<Element>)
@@ -144,7 +144,7 @@ namespace polyglot::detail
   //! An element in quotes. Only quotable accepts one without them.
   template<typename Policy, typename Element>
     requires (traits::is_size_policy_quoted<Policy> || traits::is_size_policy_quotable<Policy>)
-  std::optional<err::id> parse_element(reader& input, const Policy& policy, storage<Element>& result)
+  std::optional<error> parse_element(reader& input, const Policy& policy, storage<Element>& result)
   {
     const auto quote = input.find_longest(policy.quotes, &size::active_quote::open);
     if (!quote)
@@ -171,7 +171,7 @@ namespace polyglot::detail
 
   //! Only an enumeration has this policy.
   template<typename Element>
-  std::optional<err::id> parse_element(reader& input, const size::matched&, storage<Element>& result)
+  std::optional<error> parse_element(reader& input, const size::matched&, storage<Element>& result)
   {
     const auto entry = input.find_longest(Element::entries, &Element::entry::sequence);
     if (!entry)

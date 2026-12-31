@@ -36,7 +36,7 @@
 - Prefer small, explicit C++ constructs and readable compile-time checks. Introduce helpers only when they clarify repeated logic. Avoid extra framing mode enums, tag hierarchies, wrappers, or speculative abstractions.
 - Name every identifier in the library, tests, and examples by the rules in [NAMING.md](NAMING.md).
 - Match the existing code style. Make design changes incrementally and discuss unresolved behavior before locking it into the API.
-- In code examples and edits, do not add cosmetic line breaks inside calls, lambda signatures, template arguments, or fold expressions. Keep an expression on one line when it is readable that way. For example, write `result = result.and_then([&](std::size_t cursor) -> std::expected<std::size_t, err::id> {` without breaking after `and_then(`.
+- In code examples and edits, do not add cosmetic line breaks inside calls, lambda signatures, template arguments, or fold expressions. Keep an expression on one line when it is readable that way. For example, write `result = result.and_then([&](std::size_t cursor) -> std::expected<std::size_t, error> {` without breaking after `and_then(`.
 
 ## Boundaries
 - **Always:** Obey Domain Guardrails, run the Verification Harness before finishing, and keep changes scoped to the task.
@@ -54,7 +54,7 @@
 - Do not add checks for states that the schema or control flow already excludes.
 - `decoder` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
 - Keep byte slicing and field placement in the framing layer; codecs see only value bytes.
-- The framing core does not interpret `bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
+- The framing core does not interpret `bytes` and must not depend on a payload grammar. Its only external library is elib, and it uses only `<elib/error.h>`. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
 - The encoder uses the same `frame` schema as the decoder and writes in one pass into caller-owned storage. Do not add a storage for given values or a second pass.
 
 ## Comments of declarations

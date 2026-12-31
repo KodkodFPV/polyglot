@@ -39,7 +39,7 @@ namespace polyglot::codec::bin
     }
 
     //! Returns the value of the bytes.
-    constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
         return std::unexpected(err::id::codec_invalid_size);
@@ -52,7 +52,7 @@ namespace polyglot::codec::bin
     }
 
     //! Writes the value over the whole output, and returns its size.
-    constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
         return std::unexpected(err::id::codec_invalid_size);

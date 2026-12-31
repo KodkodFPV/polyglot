@@ -36,13 +36,13 @@ namespace
 
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
-    std::expected<std::string_view, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    std::expected<std::string_view, polyglot::error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       const std::string_view text{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
       return text.substr(0, text.find_last_not_of(' ') + 1);
     }
 
-    std::expected<std::size_t, polyglot::err::id> encode(std::string_view value, std::span<std::uint8_t> output) const noexcept
+    std::expected<std::size_t, polyglot::error> encode(std::string_view value, std::span<std::uint8_t> output) const noexcept
     {
       if (value.size() > output.size())
         return std::unexpected(polyglot::err::id::codec_value_out_of_range);

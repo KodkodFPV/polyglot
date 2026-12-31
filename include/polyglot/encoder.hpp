@@ -115,7 +115,7 @@ namespace polyglot
      * @retval err::id  The first error, for example of a value that does not fit its field.
      */
     template<typename... Given>
-    [[nodiscard]] std::expected<std::span<const std::uint8_t>, err::id> fill(Given&&... given)
+    [[nodiscard]] std::expected<std::span<const std::uint8_t>, error> fill(Given&&... given)
     {
       detail::validate_given<Given...>(std::type_identity<Frame>{}, std::type_identity<Message>{});
 
@@ -241,12 +241,12 @@ namespace polyglot
      * @retval err::id                            Another error of a value, or the one that the callback returned.
      */
     template<typename Message = void>
-    std::expected<std::span<const std::uint8_t>, err::id> process(std::span<std::uint8_t> output)
+    std::expected<std::span<const std::uint8_t>, error> process(std::span<std::uint8_t> output)
     {
       static_assert(detail::carries_message<Frame, Message>(), "encoder: process must name a message of the frame, and none without contents: process<Message>(output)");
 
       using builder_type = frame_builder<Frame, Message>;
-      static_assert(std::is_invocable_r_v<std::expected<std::span<const std::uint8_t>, err::id>, Callback&, builder_type&>, "encoder: callback must accept the frame_builder and return the result of fill: return data.fill(...)");
+      static_assert(std::is_invocable_r_v<std::expected<std::span<const std::uint8_t>, error>, Callback&, builder_type&>, "encoder: callback must accept the frame_builder and return the result of fill: return data.fill(...)");
 
       builder_type data{output};
 

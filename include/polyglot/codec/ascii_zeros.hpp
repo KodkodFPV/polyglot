@@ -13,7 +13,7 @@ namespace polyglot::codec::ascii::detail
 {
   //! `bytes` starts with a number of `size` bytes. Writes zeros after its sign and prefix until it takes Width bytes, and returns its final size.
   template<std::size_t Width, std::size_t PrefixSize = 0>
-  constexpr std::expected<std::size_t, err::id> fill_zeros(std::span<std::uint8_t> bytes, std::size_t size) noexcept
+  constexpr std::expected<std::size_t, error> fill_zeros(std::span<std::uint8_t> bytes, std::size_t size) noexcept
   {
     if (size >= Width)
       return size;

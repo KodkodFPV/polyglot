@@ -100,47 +100,47 @@ namespace polyglot
      * @retval err::id::frame_not_ready  The frame is incomplete. Call again with the same bytes and the new ones behind them.
      * @retval err::id                   Any other error: the frame is invalid, and the callback has not run.
      */
-    std::expected<std::size_t, err::id> process(byte_view data)
+    std::expected<std::size_t, error> process(byte_view data)
     {
       offsets_type offsets{}; // Where every field starts, and where the last one ends.
-      std::optional<err::id> error;
+      std::optional<error> result;
 
       auto parse = [&]<std::size_t Index>() -> bool
       {
-        auto& result = std::get<Index>(m_storage.members);
+        auto& member = std::get<Index>(m_storage.members);
 
         // The header selects one message, and only that message is parsed.
         if constexpr (Index == traits::position_contents<Frame>)
-          if (!detail::select(result, m_storage))
+          if (!detail::select(member, m_storage))
           {
-            error = err::id::content_unknown;
+            result = err::id::content_unknown;
             return false;
           }
 
         auto input = make_reader<Index>(data, offsets);
         if (!input)
-          error = input.error();
+          result = input.error();
         else if constexpr (Index == traits::position_contents<Frame>)
-          error = std::visit([&](auto& message) { return detail::parse_content(*input, message); }, result.active);
+          result = std::visit([&](auto& message) { return detail::parse_content(*input, message); }, member.active);
         else
         {
           // Clears the nested elements as well, so an omitted one does not keep an earlier result.
-          detail::clear(result);
-          error = detail::parse_element(*input, typename std::tuple_element_t<Index, fields_type>::size_policy_type{}, result);
+          detail::clear(member);
+          result = detail::parse_element(*input, typename std::tuple_element_t<Index, fields_type>::size_policy_type{}, member);
         }
 
-        if (!error)
+        if (!result)
         {
           offsets[Index + 1] = offsets[Index] + input->position();
-          error = validate<Index>(data, offsets);
+          result = validate<Index>(data, offsets);
         }
 
-        return !error;
+        return !result;
       };
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { static_cast<void>((parse.template operator()<I>() && ...)); }(std::make_index_sequence<field_count>{});
-      if (error)
-        return std::unexpected(*error);
+      if (result)
+        return std::unexpected(*result);
 
       deliver();
 
@@ -162,7 +162,7 @@ namespace polyglot
   private:
     //! Returns a reader for the bytes that the field at Index may use. The schema selects what ends them: the field itself, a length, or a marker.
     template<std::size_t Index>
-    std::expected<detail::reader, err::id> make_reader(byte_view data, const offsets_type& offsets) const
+    std::expected<detail::reader, error> make_reader(byte_view data, const offsets_type& offsets) const
     {
       constexpr auto suffix = *traits::suffix_width<Index, Frame>;
 
@@ -194,7 +194,7 @@ namespace polyglot
 
     //! Checks the length as soon as its range is complete, and the checksum after the last field.
     template<std::size_t Index>
-    std::optional<err::id> validate(byte_view data, const offsets_type& offsets) const
+    std::optional<error> validate(byte_view data, const offsets_type& offsets) const
     {
       if constexpr (constexpr auto position = traits::position_length<Frame>; position != traits::npos)
       {

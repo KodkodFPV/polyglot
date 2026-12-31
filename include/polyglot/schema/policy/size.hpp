@@ -26,7 +26,7 @@ namespace polyglot
     {
       //! Gives Write exactly N bytes of the output, and fills those that it does not write with zeros.
       template<std::size_t N, typename Write>
-      constexpr std::expected<std::size_t, err::id> write_fixed(std::span<std::uint8_t> output, Write write)
+      constexpr std::expected<std::size_t, error> write_fixed(std::span<std::uint8_t> output, Write write)
       {
         if (output.size() < N)
           return std::unexpected(err::id::codec_value_out_of_range);
@@ -43,16 +43,16 @@ namespace polyglot
 
       //! Writes the N bytes of a length or of a size prefix.
       template<std::size_t N, typename Codec>
-      constexpr std::expected<std::size_t, err::id> encode_size(std::size_t value, std::span<std::uint8_t> output)
+      constexpr std::expected<std::size_t, error> encode_size(std::size_t value, std::span<std::uint8_t> output)
       {
         using size_type = typename Codec::value_type;
 
-        return write_fixed<N>(output, [&](std::span<std::uint8_t> field) -> std::expected<std::size_t, err::id>
+        return write_fixed<N>(output, [&](std::span<std::uint8_t> field) -> std::expected<std::size_t, error>
         {
           if (!std::in_range<size_type>(value))
             return std::unexpected(err::id::field_invalid_length);
 
-          return Codec{}.encode(static_cast<size_type>(value), field).transform_error([](err::id) { return err::id::field_invalid_length; });
+          return Codec{}.encode(static_cast<size_type>(value), field).transform_error([](error) -> error { return err::id::field_invalid_length; });
         });
       }
     }
@@ -89,7 +89,7 @@ namespace polyglot
       static constexpr std::size_t payload_size_field_size = N;
 
       //! Returns the number that the prefix states.
-      static constexpr std::expected<std::size_t, err::id> decode(std::span<const std::uint8_t> prefix)
+      static constexpr std::expected<std::size_t, error> decode(std::span<const std::uint8_t> prefix)
       {
         const auto decoded = Codec{}.decode(prefix);
 
@@ -101,7 +101,7 @@ namespace polyglot
       }
 
       //! Writes the prefix, and returns N.
-      static constexpr std::expected<std::size_t, err::id> encode(std::size_t value, std::span<std::uint8_t> output)
+      static constexpr std::expected<std::size_t, error> encode(std::size_t value, std::span<std::uint8_t> output)
       {
         return detail::encode_size<N, Codec>(value, output);
       }

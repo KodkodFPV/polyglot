@@ -2,6 +2,8 @@
 
 #include <polyglot/codec/binary_integer_le.hpp>
 
+#include "error_text.hpp"
+
 #include <cstdint>
 #include <cstddef>
 #include <limits>

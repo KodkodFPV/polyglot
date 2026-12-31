@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(polyglot VERSION 1.0.0 LANGUAGES CXX)
 
 set(POLYGLOT_VERSION_TWEAK "${PROJECT_VERSION_TWEAK}")
@@ -12,7 +12,18 @@ configure_file(
   @ONLY
 )
 
+# The enclosing project may bring its own elib. polyglot uses only <elib/error.h>.
+include(FetchContent)
+if(NOT TARGET elib::elib)
+  FetchContent_Declare(elib
+    GIT_REPOSITORY https://github.com/senkivvadym/elib.git
+    GIT_TAG v2.10.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(elib)
+endif()
+
 add_library(polyglot INTERFACE)
+target_link_libraries(polyglot INTERFACE elib::elib)
 
 target_compile_features(polyglot INTERFACE cxx_std_23)
 # Other projects get the headers as system headers, so their compiler reports no warnings about them.
@@ -52,7 +63,6 @@ if(PROJECT_IS_TOP_LEVEL)
   include(CTest)
 endif()
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
-  include(FetchContent)
   FetchContent_Declare(Catch2
     GIT_REPOSITORY https://github.com/catchorg/Catch2.git
     GIT_TAG v3.16.1
@@ -71,6 +81,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
 
   add_executable(polyglot_tests
     tests/compile_check.cpp
+    tests/error.cpp
     tests/codec_contract.cpp
     tests/codec_binary_le_integer.cpp
     tests/codec_binary_le_float.cpp

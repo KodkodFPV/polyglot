@@ -43,7 +43,7 @@ namespace
   using fixed_frame = polyglot::frame<polyglot::field<0, polyglot::tuple<size::fixed<N>, split::implicit, polyglot::field<1, Element>>>>;
 
   template<typename Frame, typename Quote = void, typename Value>
-  std::expected<byte_vector, polyglot::err::id> write_only(Value&& value)
+  std::expected<byte_vector, polyglot::error> write_only(Value&& value)
   {
     return write_bytes<Frame>([&](auto& data) { return data.fill(set<0>(set<1, Quote>(value))); });
   }

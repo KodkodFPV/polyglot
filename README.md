@@ -11,6 +11,8 @@ add_subdirectory(third_party/polyglot)
 target_link_libraries(your_target PRIVATE polyglot)
 ```
 
+Polyglot needs CMake 3.25 and [elib](https://github.com/senkivvadym/elib), from which it uses only the error type. If your project already has a target `elib::elib`, from `add_subdirectory` or `find_package`, polyglot takes it: add it first, in version 2.9.0 or newer. Otherwise CMake downloads version 2.10.0.
+
 ## Parse a frame
 
 Suppose a frame has a start byte, a one-byte payload length, the payload, and a stop byte:
@@ -112,9 +114,33 @@ Each call to `process()` runs the callback once and writes one frame at the star
 
 An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`.
 
-If the application cannot give the values, the callback returns an error itself, for example `std::unexpected(polyglot::err::id::field_omitted)`. It then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::err::id>`.
+If the application cannot give the values, the callback returns an error itself, for example `std::unexpected(polyglot::err::id::field_omitted)`. It then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::error>`.
 
 The encoder keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the encoder overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
+
+## Handle errors
+
+Every call that can fail returns a `std::expected` with the error type `polyglot::error`, a short name for `elib::error<polyglot::err::id>`. It compares with an ID, `message()` gives its text, and `value()` gives the ID for a `switch`:
+
+```cpp
+void report(elib::error_code_ext error);
+
+void receive(std::span<const std::uint8_t> input)
+{
+  const auto consumed = decoder.process(input);
+  if (consumed || consumed.error() == polyglot::err::id::frame_not_ready)
+    return;
+
+  // For example: invalid checksum
+  std::cout << consumed.error().message() << '\n';
+
+  report(consumed.error());
+}
+```
+
+`elib::error_code_ext` brings errors of several libraries to one place. It holds the number of the ID, its text, and the context `polyglot::err::context`, which tells that the error comes from polyglot. The texts are constants, but their wording may change, so compare the IDs.
+
+The IDs and their meanings are in [error.hpp](include/polyglot/error.hpp).
 
 ## Describe the fields
 
@@ -150,6 +176,43 @@ using status = polyglot::field<2, polyglot::enumeration<reply, size::terminated<
 ```
 
 The codecs in [include/polyglot/codec](include/polyglot/codec/) cover little- and big-endian integers and floats, and ASCII numbers and text. A codec has no state: its settings are template parameters, as in `decimal<T, Width>`.
+
+You can write your own codec. This one reads two decimal digits from one byte, so `42` on the wire is the number 42:
+
+```cpp
+struct packed_decimal
+{
+  using value_type = std::uint8_t;
+
+  static constexpr bool accepts_size(std::size_t size) { return size == 1; }
+
+  constexpr std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t> bytes) const
+  {
+    if (bytes.size() != 1)
+      return std::unexpected(polyglot::err::id::codec_invalid_size);
+
+    const unsigned tens = bytes[0] >> 4;
+    const unsigned ones = bytes[0] & 0x0F;
+    if (tens > 9 || ones > 9)
+      return std::unexpected(polyglot::err::id::codec_invalid_format);
+
+    return static_cast<std::uint8_t>(tens * 10 + ones);
+  }
+
+  constexpr std::expected<std::size_t, polyglot::error> encode(std::uint8_t value, std::span<std::uint8_t> output) const
+  {
+    if (value > 99 || output.empty())
+      return std::unexpected(polyglot::err::id::codec_value_out_of_range);
+
+    output[0] = static_cast<std::uint8_t>((value / 10) << 4 | value % 10);
+    return 1;
+  }
+};
+
+using minute = polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, packed_decimal>>;
+```
+
+`decode` can get any number of bytes from the wire, so it checks the size itself. The result types must be exactly these. [concepts.hpp](include/polyglot/schema/concepts.hpp) lists everything that a codec provides.
 
 ### Size policies
 
@@ -338,7 +401,7 @@ auto on_place = [](const polyglot::frame_data<place_frame>& data)
 };
 ```
 
-The result is a `std::expected<std::string_view, polyglot::err::id>`. Its error is `field_omitted` for an omitted position or a missing optional field, and `codec_value_out_of_range` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
+The result is a `std::expected<std::string_view, polyglot::error>`. Its error is `field_omitted` for an omitted position or a missing optional field, and `codec_value_out_of_range` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
 
 `frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback. A text in your own buffer stays valid.
 

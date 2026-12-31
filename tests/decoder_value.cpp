@@ -32,14 +32,14 @@ struct reject_ff
 
   static constexpr bool accepts_size(std::size_t size) noexcept { return size == 1; }
 
-  std::expected<std::uint8_t, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+  std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || bytes[0] == 0xFF)
       return std::unexpected(polyglot::err::id::codec_invalid_character);
     return bytes[0];
   }
 
-  std::expected<std::size_t, polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
+  std::expected<std::size_t, polyglot::error> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || value == 0xFF)
       return std::unexpected(polyglot::err::id::codec_invalid_size);
@@ -54,14 +54,14 @@ struct empty_value
 
   static constexpr bool accepts_size(std::size_t width) noexcept { return width == 0; }
 
-  std::expected<int, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+  std::expected<int, polyglot::error> decode(std::span<const std::uint8_t> bytes) const noexcept
   {
     if (!bytes.empty())
       return std::unexpected(polyglot::err::id::codec_invalid_size);
     return 42;
   }
 
-  std::expected<std::size_t, polyglot::err::id> encode(int value, std::span<std::uint8_t> bytes) const noexcept
+  std::expected<std::size_t, polyglot::error> encode(int value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (value != 42 || !bytes.empty())
       return std::unexpected(polyglot::err::id::codec_invalid_size);

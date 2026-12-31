@@ -43,7 +43,7 @@ namespace polyglot::codec::ascii
     static constexpr bool accepts_size(std::size_t size) noexcept { return size >= Width; }
 
     //! Returns the value of the bytes.
-    std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       const auto zero = std::find(bytes.begin(), bytes.end(), std::uint8_t{0});
       const std::size_t text_size = static_cast<std::size_t>(zero - bytes.begin());
@@ -67,7 +67,7 @@ namespace polyglot::codec::ascii
     }
 
     //! Writes the value at the start of the output, and returns the number of bytes.
-    std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       char* first = reinterpret_cast<char*>(bytes.data());
       char* last = reinterpret_cast<char*>(first + bytes.size());

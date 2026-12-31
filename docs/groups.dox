@@ -3,7 +3,7 @@
  *
  * Parse and write frames.
  *
- * polyglot::decoder passes each valid frame to a callback as polyglot::frame_data. polyglot::encoder calls a callback that fills a frame through polyglot::frame_builder. A call that gives no result returns a polyglot::err::id.
+ * polyglot::decoder passes each valid frame to a callback as polyglot::frame_data. polyglot::encoder calls a callback that fills a frame through polyglot::frame_builder. A call that gives no result returns a polyglot::error with a polyglot::err::id.
  */
 
 /**

@@ -49,7 +49,7 @@ namespace
 
   // Writes three numbers, some of which may be omitted, and checks that the decoder reads them back.
   template<typename Frame>
-  std::expected<std::string, polyglot::err::id> write_numbers(maybe first, maybe second, maybe third)
+  std::expected<std::string, polyglot::error> write_numbers(maybe first, maybe second, maybe third)
   {
     const auto written = write_text<Frame>([&](auto& data) { return data.fill(set<0>(set<1>(first), set<2>(second), set<3>(third))); });
     REQUIRE(written.has_value());
@@ -206,7 +206,7 @@ TEST_CASE("encoder optional keeps the framing around a shorter tuple")
         const auto fields = data.get<0>();
         CHECK(fields.get<1>() == 5);
         CHECK(fields.get<2>() == second);
-        CHECK(fields.get<3>(buffer) == (third ? std::expected<std::string_view, polyglot::err::id>{*third} : std::unexpected(polyglot::err::id::field_omitted)));
+        CHECK(fields.get<3>(buffer) == (third ? std::expected<std::string_view, polyglot::error>{*third} : std::unexpected(polyglot::err::id::field_omitted)));
       }};
       CHECK(decoder.process(*written) == written->size());
 

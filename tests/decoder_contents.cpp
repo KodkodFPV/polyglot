@@ -54,19 +54,19 @@ namespace
 
     static constexpr bool accepts_size(std::size_t size) noexcept { return size == 1; }
 
-    std::expected<std::uint8_t, polyglot::err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       return static_cast<std::uint8_t>(bytes[0] + Offset);
     }
 
-    std::expected<std::size_t, polyglot::err::id> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
+    std::expected<std::size_t, polyglot::error> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
     {
       bytes[0] = static_cast<std::uint8_t>(value - Offset);
       return 1;
     }
   };
 
-  constexpr auto failed(polyglot::err::id error)
+  constexpr auto failed(polyglot::error error)
   {
     return std::unexpected(error);
   }

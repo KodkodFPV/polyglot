@@ -136,8 +136,8 @@ struct version_codec
 {
   using value_type = version;
   static constexpr bool accepts_size(std::size_t) { return true; }
-  static std::expected<version, polyglot::err::id> decode(std::span<const std::uint8_t>);
-  static std::expected<std::size_t, polyglot::err::id> encode(version, std::span<std::uint8_t>);
+  static std::expected<version, polyglot::error> decode(std::span<const std::uint8_t>);
+  static std::expected<std::size_t, polyglot::error> encode(version, std::span<std::uint8_t>);
 };
 using invalid = frame<polyglot::field<2, polyglot::value<version, size::fixed<1>, version_codec>>, message<match::equals<2, version{1}>, byte>>;
 #elif defined(POLYGLOT_CASE_MATCH_VALUE_RANGE)

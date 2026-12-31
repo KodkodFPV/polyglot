@@ -72,7 +72,7 @@ namespace polyglot::codec::ascii
     }
 
     //! Returns the error of bytes that are no such number, or nothing.
-    static constexpr std::optional<err::id> is_valid(std::span<const std::uint8_t> bytes) noexcept
+    static constexpr std::optional<error> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if constexpr (Prefix != bin::prefix::none)
       {
@@ -102,7 +102,7 @@ namespace polyglot::codec::ascii
     }
 
     //! Returns the value of the bytes.
-    constexpr std::expected<T, err::id> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
       if (invalid)
@@ -121,7 +121,7 @@ namespace polyglot::codec::ascii
     }
 
     //! Writes the value at the start of the output, and returns the number of bytes.
-    constexpr std::expected<std::size_t, err::id> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       const auto bits = std::bit_cast<unsigned_type>(value);
       const std::size_t digits = std::max<std::size_t>(1, static_cast<std::size_t>(std::bit_width(bits)));
