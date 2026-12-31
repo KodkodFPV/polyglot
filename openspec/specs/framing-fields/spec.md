@@ -26,7 +26,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 - **THEN** the declaration is rejected
 
 ### Requirement: Marker sequences
-`start`, `stop`, and `delimiter` SHALL each match a nonempty byte sequence. A mismatch returns `field_invalid_start`, `field_invalid_stop`, or `field_invalid_delimiter`.
+`start`, `stop`, and `delimiter` SHALL each match a nonempty byte sequence. A mismatch returns `field::invalid_start`, `field::invalid_stop`, or `field::invalid_delimiter`.
 
 #### Scenario: Markers match
 - **GIVEN** `start<0xAA, 0x55>`, a one-byte field, `stop<0x03>`, and `delimiter<0x0D, 0x0A>`
@@ -61,7 +61,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 #### Scenario: Value bytes only
 - **GIVEN** the same frame
 - **WHEN** the length states only the three value bytes
-- **THEN** parsing returns `field_invalid_length`
+- **THEN** parsing returns `field::invalid_length`
 
 #### Scenario: Messages with different field counts
 - **GIVEN** a one-byte `length` over `contents`, a one-byte command outside that range, `contents`, and an 8-bit sum over all three, where command 1 selects one one-byte field and command 2 selects three
@@ -79,7 +79,7 @@ Framing fields SHALL appear only directly in a `frame`, at most one of each kind
 #### Scenario: Undecodable length
 - **GIVEN** a one-character decimal length
 - **WHEN** its byte is `x`
-- **THEN** parsing returns `field_invalid_length`
+- **THEN** parsing returns `codec::invalid_character`, the error of the codec
 
 #### Scenario: Signed length codec
 - **WHEN** the codec decodes a signed type
@@ -91,20 +91,20 @@ Once a `length` is decoded, the end of its range SHALL be a hard bound for every
 #### Scenario: Prefix that crosses the bound
 - **GIVEN** a `length` over one field with a one-byte prefix
 - **WHEN** the decoder receives `02 05`
-- **THEN** parsing returns `field_invalid_length` at once
+- **THEN** parsing returns `field::invalid_length` at once
 
 #### Scenario: Terminator beyond the bound
 - **GIVEN** a `length` over one zero-terminated field
 - **WHEN** the decoder receives `01 41`
-- **THEN** parsing returns `field_invalid_terminator` at once, because another byte cannot extend the field
+- **THEN** parsing returns `decoder::invalid_terminator` at once, because another byte cannot extend the field
 
 #### Scenario: Range shorter than stated
 - **GIVEN** a `length` over one two-byte field
 - **WHEN** the length states three bytes
-- **THEN** parsing returns `field_invalid_length` as soon as the field ends
+- **THEN** parsing returns `field::invalid_length` as soon as the field ends
 
 ### Requirement: Checksum field
-`checksum<T, N, From, To, Codec, Calculate>` SHALL compare its `N`-byte decoded value with `Calculate` over the physical bytes of its range. The range MUST NOT include the `checksum` field, which may precede or follow it. A mismatch or an undecodable checksum returns `checksum_invalid`.
+`checksum<T, N, From, To, Codec, Calculate>` SHALL compare its `N`-byte decoded value with `Calculate` over the physical bytes of its range. The range MUST NOT include the `checksum` field, which may precede or follow it. A mismatch returns `field::invalid_checksum`, and an undecodable checksum the error of its codec.
 
 #### Scenario: Checksum after its range
 - **GIVEN** a two-byte field followed by an 8-bit sum over it
@@ -118,12 +118,12 @@ Once a `length` is decoded, the end of its range SHALL be a hard bound for every
 
 #### Scenario: Wrong checksum
 - **WHEN** the received checksum differs from the calculated one
-- **THEN** parsing returns `checksum_invalid`
+- **THEN** parsing returns `field::invalid_checksum`
 
 #### Scenario: Undecodable checksum
 - **GIVEN** a one-character decimal checksum
 - **WHEN** its byte is `x`
-- **THEN** parsing returns `checksum_invalid`
+- **THEN** parsing returns `codec::invalid_character`
 
 #### Scenario: Range with the checksum itself
 - **WHEN** the range of a `checksum` includes its own position

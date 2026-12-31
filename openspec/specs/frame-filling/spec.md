@@ -34,8 +34,8 @@ Defines how the callback of an encoder gives the values of a frame: fields by th
 - **THEN** compilation fails
 
 #### Scenario: Error of the callback
-- **WHEN** the callback returns `field_omitted` without calling `fill`
-- **THEN** `process()` returns `field_omitted`, and the output is unchanged
+- **WHEN** the callback returns an error of the application without calling `fill`
+- **THEN** `process()` returns it with its number, text, and context, and the output is unchanged
 
 #### Scenario: Message without fields to give
 - **GIVEN** a one-byte command, an empty message for command 1, and `stop<3>`
@@ -43,7 +43,7 @@ Defines how the callback of an encoder gives the values of a frame: fields by th
 - **THEN** the frame is `01 03`
 
 ### Requirement: Accepted values
-A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its value type without narrowing; for `bytes`, this type is `std::span<const std::uint8_t>`. An integer or character of another type is accepted as well, by its number, and one that the value type cannot hold returns `codec_value_out_of_range`.
+A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its value type without narrowing; for `bytes`, this type is `std::span<const std::uint8_t>`. An integer or character of another type is accepted as well, by its number, and one that the value type cannot hold returns `encoder::value_out_of_range`.
 
 #### Scenario: Integer literal
 - **GIVEN** a decimal `value` of the type `std::uint16_t`
@@ -53,7 +53,7 @@ A `bytes`, `value`, or `enumeration` SHALL accept anything that converts to its 
 #### Scenario: Integer that does not fit
 - **GIVEN** the same field
 - **WHEN** the `int` 70000 or -1 is given
-- **THEN** the call returns `codec_value_out_of_range`
+- **THEN** the call returns `encoder::value_out_of_range`
 
 #### Scenario: Character for a number
 - **GIVEN** a one-byte binary `value` of the type `std::uint8_t`
@@ -153,20 +153,20 @@ A range SHALL be accepted only if `append` accepts each of its items as it is. E
 - **THEN** compilation fails
 
 ### Requirement: Number of appended elements
-A list SHALL have at least `MinNum` and at most `MaxNum` elements, including omitted ones. Otherwise `process()` returns `container_invalid_count`. Elements beyond `MaxNum` are not written.
+A list SHALL have at least `MinNum` and at most `MaxNum` elements, including omitted ones. Otherwise `process()` returns `encoder::invalid_count`. Elements beyond `MaxNum` are not written.
 
 #### Scenario: Too few elements
 - **GIVEN** a list with `MinNum` 2
 - **WHEN** one element is appended
-- **THEN** the call returns `container_invalid_count`
+- **THEN** the call returns `encoder::invalid_count`
 
 #### Scenario: Too many elements
 - **GIVEN** a list with `MaxNum` 8
 - **WHEN** it gets nine elements, from a range or from a function
-- **THEN** the call returns `container_invalid_count`
+- **THEN** the call returns `encoder::invalid_count`
 
 ### Requirement: Omitted values
-Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit a member or an element, whatever its kind. Its position holds no bytes, also no markers, but it counts, except where "Omitted optional fields" leaves it out. A `std::optional` with a value gives that value. If the only position of a container is omitted, `process()` returns `container_invalid_count`, because empty content has no positions. Anywhere else, neither of them MUST compile.
+Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit a member or an element, whatever its kind. Its position holds no bytes, also no markers, but it counts, except where "Omitted optional fields" leaves it out. A `std::optional` with a value gives that value. If the only position of a container is omitted, `process()` returns `encoder::invalid_count`, because empty content has no positions. Anywhere else, neither of them MUST compile.
 
 #### Scenario: Omitted member
 - **GIVEN** a comma-delimited tuple of three numbers
@@ -190,7 +190,7 @@ Under `split::delimited`, `std::nullopt` or an empty `std::optional` SHALL omit 
 #### Scenario: Only position omitted
 - **GIVEN** a comma-delimited tuple with one member, and a comma-delimited list with `MinNum` 0
 - **WHEN** the member is omitted, or `std::nullopt` is the only appended element
-- **THEN** the calls return `container_invalid_count`
+- **THEN** the calls return `encoder::invalid_count`
 
 #### Scenario: Position that cannot be omitted
 - **WHEN** a member of an implicit tuple, or a field of the frame, gets `std::nullopt`

@@ -34,12 +34,12 @@ The size policy SHALL decide where a container ends, and the split policy how it
 #### Scenario: Content left after the last member
 - **GIVEN** a prefixed tuple with one two-byte member
 - **WHEN** the prefix states three bytes
-- **THEN** parsing returns `field_invalid_size`
+- **THEN** parsing returns `decoder::invalid_size`
 
 #### Scenario: Incomplete last record
 - **GIVEN** a prefixed list of three-byte records
 - **WHEN** the prefix states four bytes
-- **THEN** parsing returns `field_invalid_size`
+- **THEN** parsing returns `decoder::invalid_size`
 
 #### Scenario: Marker byte in a list of a fixed count
 - **GIVEN** a frame of an implicit list of exactly two one-byte elements with `size::implicit`, and `stop<0>`
@@ -67,12 +67,12 @@ The size policy SHALL decide where a container ends, and the split policy how it
 #### Scenario: Prefixed child in a slot
 - **GIVEN** the same list
 - **WHEN** the content is `01 41 42`
-- **THEN** parsing returns `field_invalid_separator`
+- **THEN** parsing returns `decoder::invalid_separator`
 
 #### Scenario: Content shorter than an element
 - **GIVEN** a comma-delimited list of two-byte elements with a one-byte size prefix
 - **WHEN** the content is `ab,c`
-- **THEN** parsing returns `field_invalid_size`
+- **THEN** parsing returns `decoder::invalid_size`
 
 ### Requirement: Delimited positions
 Empty `delimited` content SHALL have zero positions. Nonempty content has one more position than its unprotected separators.
@@ -95,7 +95,7 @@ Empty `delimited` content SHALL have zero positions. Nonempty content has one mo
 #### Scenario: Empty content of a one-member tuple
 - **GIVEN** a comma-delimited tuple with one member
 - **WHEN** its content is empty
-- **THEN** parsing returns `container_invalid_count`
+- **THEN** parsing returns `decoder::invalid_count`
 
 ### Requirement: Omitted positions
 A position that starts with the separator, or with the end of nonempty content, SHALL be omitted. It counts as a position, its element is cleared recursively, and none of the element's own rules apply, also if it requires an enclosure. Neighboring positions MUST NOT shift.
@@ -126,30 +126,30 @@ A position with an empty enclosure SHALL be present, and its element is parsed n
 #### Scenario: Fixed element
 - **GIVEN** a comma-delimited list of quotable values with a one-byte integer codec
 - **WHEN** the content is `a,""`
-- **THEN** parsing returns `codec_invalid_size`
+- **THEN** parsing returns `codec::invalid_size`
 
 ### Requirement: Position count
-A tuple SHALL have a position for each field without the marker `optional`, and at most one for each of its fields. Fields without the marker are not filled in when they are missing. A list SHALL satisfy `MinNum <= count <= MaxNum`, including omitted positions. A violation returns `container_invalid_count`.
+A tuple SHALL have a position for each field without the marker `optional`, and at most one for each of its fields. Fields without the marker are not filled in when they are missing. A list SHALL satisfy `MinNum <= count <= MaxNum`, including omitted positions. A violation returns `decoder::invalid_count`.
 
 #### Scenario: Missing tuple member
 - **GIVEN** a comma-delimited tuple with three members
 - **WHEN** the content is `12,34` or `12,34,56,78`
-- **THEN** parsing returns `container_invalid_count`
+- **THEN** parsing returns `decoder::invalid_count`
 
 #### Scenario: Limits of a tuple with optional fields
 - **GIVEN** a comma-delimited tuple of two numbers and an optional number
 - **WHEN** the content is empty, `1`, or `1,2,3,4`
-- **THEN** parsing returns `container_invalid_count`
+- **THEN** parsing returns `decoder::invalid_count`
 
 #### Scenario: List below its minimum
 - **GIVEN** a list with `MinNum` 2
 - **WHEN** its content holds one record
-- **THEN** parsing returns `container_invalid_count`
+- **THEN** parsing returns `decoder::invalid_count`
 
 #### Scenario: List above its maximum
 - **GIVEN** a comma-delimited list with `MaxNum` 4
 - **WHEN** the content is `a,b,c,d,e`
-- **THEN** parsing returns `container_invalid_count`
+- **THEN** parsing returns `decoder::invalid_count`
 
 ### Requirement: Ends inside a container
 A container SHALL tell its elements which sequences may end them. A `terminated` container passes its terminator, and an enclosed one its closing marker. A `size::implicit` container, or a `quotable` one without an enclosure, passes those that may end the container itself. A `fixed` or `dynamic` container passes nothing from outside. Under `delimited`, the separator is added. An open element ends at the nearest of these sequences. Where two start at the same byte, an end wins over a separator.
@@ -170,7 +170,7 @@ A container SHALL tell its elements which sequences may end them. A `terminated`
 - **THEN** the elements of the list are `a,b` and `c`
 
 ### Requirement: End of a container
-A container SHALL test for its own end before its separator, so of two equal sequences the outer one wins. A list that does not end by its count tests for its end before each position. Behind an element under `delimited`, a byte that starts neither a separator nor an end returns `field_invalid_separator`, unless reserved fields follow. Where a terminator is due, other bytes and the end of the region return `field_invalid_terminator`.
+A container SHALL test for its own end before its separator, so of two equal sequences the outer one wins. A list that does not end by its count tests for its end before each position. Behind an element under `delimited`, a byte that starts neither a separator nor an end returns `decoder::invalid_separator`, unless reserved fields follow. Where a terminator is due, other bytes and the end of the region return `decoder::invalid_terminator`.
 
 #### Scenario: Terminator inside a record
 - **GIVEN** a list of three-byte records terminated by `00`
@@ -190,22 +190,22 @@ A container SHALL test for its own end before its separator, so of two equal seq
 #### Scenario: Missing inner separator
 - **GIVEN** a list separated by `;` of `size::implicit` tuples with two members separated by `=`
 - **WHEN** the content is `a;b=1`
-- **THEN** the `;` ends the first tuple, and parsing returns `container_invalid_count`
+- **THEN** the `;` ends the first tuple, and parsing returns `decoder::invalid_count`
 
 #### Scenario: Bytes after the last member
 - **GIVEN** an implicit tuple of two one-byte members, terminated by a newline
 - **WHEN** the decoder receives `abc` and a newline
-- **THEN** parsing returns `field_invalid_terminator`
+- **THEN** parsing returns `decoder::invalid_terminator`
 
 #### Scenario: Bytes behind a closed tuple
 - **GIVEN** a frame of an implicit tuple of two one-byte members with `size::implicit`, and `stop<'\n'>`
 - **WHEN** the decoder receives `abc` and a newline
-- **THEN** parsing returns `field_invalid_stop`
+- **THEN** parsing returns `field::invalid_stop`
 
 #### Scenario: Terminator missing in a known region
 - **GIVEN** a tuple with the size `fixed<5>` that holds a comma-delimited list terminated by `;`
 - **WHEN** the content is `ab,cd`
-- **THEN** parsing returns `field_invalid_terminator`
+- **THEN** parsing returns `decoder::invalid_terminator`
 
 ### Requirement: Containers before reserved fields
 If fields are reserved behind a `size::implicit` container and a sequence ends its region, a `delimited` container SHALL end behind the first element that no separator follows. An unquoted element ends at the nearest sequence and leaves the bytes that are reserved before it. A list under `split::implicit` with a variable count shows no end, so it is cut out in the same way before its elements are parsed, even if that sequence stands inside one of them.
@@ -246,7 +246,7 @@ Where fields are reserved and a sequence ends the region, a position SHALL be om
 #### Scenario: Element that requires quotes
 - **GIVEN** the same frame with quoted elements
 - **WHEN** the decoder receives `"a",1234;`
-- **THEN** parsing returns `field_invalid_quote`
+- **THEN** parsing returns `decoder::invalid_quote`
 
 #### Scenario: Empty member of an implicit tuple
 - **GIVEN** the same frame, whose elements are implicit tuples of a one-byte field and `bytes`, both without a prefix or terminator
@@ -274,12 +274,12 @@ An `optional` field SHALL be absent if its tuple ends before the position of the
 #### Scenario: Invalid optional field
 - **GIVEN** the same tuple
 - **WHEN** the content is `5,abc,x`
-- **THEN** parsing returns `codec_invalid_character`
+- **THEN** parsing returns `codec::invalid_character`
 
 #### Scenario: Field of an earlier frame
 - **GIVEN** a comma-delimited tuple of a number, and optional fields with a text, a list, and a tuple
 - **WHEN** a frame fills all of them, and the next one has only the number
-- **THEN** the text returns `field_omitted`, the list is empty, and the members of the inner tuple have no values
+- **THEN** the text returns `data::omitted`, the list is empty, and the members of the inner tuple have no values
 
 #### Scenario: Absent quoted field
 - **GIVEN** a comma-delimited tuple of a number and an optional quoted text
@@ -299,7 +299,7 @@ An `optional` field SHALL be absent if its tuple ends before the position of the
 #### Scenario: Input that arrives byte by byte
 - **GIVEN** a comma-delimited tuple of a number and an optional number, terminated by `\r\n`
 - **WHEN** `5`, `5\r`, and `5\r\n` have arrived
-- **THEN** the first two calls return `frame_not_ready`, and the third delivers the frame
+- **THEN** the first two calls return `decoder::frame_not_ready`, and the third delivers the frame
 
 ### Requirement: Tuple of optional fields
 A tuple with only `optional` fields SHALL accept empty content, and all its fields are then absent.
@@ -335,9 +335,9 @@ Where fields are reserved behind a tuple and a sequence ends the region, an `opt
 #### Scenario: First optional field that requires quotes
 - **GIVEN** the same frame, whose texts are both optional and quoted
 - **WHEN** the decoder receives `1234;`
-- **THEN** parsing returns `field_invalid_quote`
+- **THEN** parsing returns `decoder::invalid_quote`
 
 #### Scenario: Separator before an optional field that requires quotes
 - **GIVEN** the same frame with a `size::implicit` text and an optional quoted text
 - **WHEN** the decoder receives `,1234;`
-- **THEN** parsing returns `field_invalid_quote`
+- **THEN** parsing returns `decoder::invalid_quote`

@@ -22,7 +22,7 @@ Once the fields before `contents` are parsed, the decoder SHALL select the first
 #### Scenario: Every split of a frame
 - **GIVEN** a frame with a length, a command, `contents`, and a stop
 - **WHEN** any proper prefix of a frame is parsed, and then the whole frame
-- **THEN** each prefix returns `frame_not_ready`, and the last call delivers the selected message once
+- **THEN** each prefix returns `decoder::frame_not_ready`, and the last call delivers the selected message once
 
 ### Requirement: No fallback
 The decoder SHALL parse only the selected `content`. If its fields are invalid, the call returns their error and MUST NOT try another `content`.
@@ -30,7 +30,7 @@ The decoder SHALL parse only the selected `content`. If its fields are invalid, 
 #### Scenario: Invalid selected message
 - **GIVEN** a `content` for command 1 that holds an enum whose only case is `A`, followed by a `match::always` content with one byte
 - **WHEN** the decoder receives `01 58`
-- **THEN** parsing returns `field_invalid_enum`, and the callback does not run
+- **THEN** parsing returns `field::invalid_enum`, and the callback does not run
 
 ### Requirement: Equals policy
 `match::equals<Id, Value>` SHALL hold when the frame field with that ID has that value. The field MUST be a `value` or `enumeration` directly in the frame, before `contents`, and hold an integral or enumeration type. The field MUST be able to hold the value: its type represents the value exactly, and an `enumeration` declares a case for it.
@@ -89,17 +89,17 @@ The decoder SHALL parse only the selected `content`. If its fields are invalid, 
 - **THEN** the declaration is rejected
 
 ### Requirement: Unknown message
-When no `content` matches, parsing SHALL return `content_unknown` as soon as the fields before `contents` are parsed. The callback MUST NOT run, and later fields, including a checksum, are not examined.
+When no `content` matches, parsing SHALL return `decoder::unknown_content` as soon as the fields before `contents` are parsed. The callback MUST NOT run, and later fields, including a checksum, are not examined.
 
 #### Scenario: Unlisted key
 - **GIVEN** a one-byte command, `contents` for commands 1 and 2 only, and a checksum
 - **WHEN** only the command byte `09` has arrived
-- **THEN** parsing returns `content_unknown`
+- **THEN** parsing returns `decoder::unknown_content`
 
 #### Scenario: Unlisted enum key
 - **GIVEN** an `enumeration` command and a `match::always` content
 - **WHEN** the command bytes match no case
-- **THEN** parsing returns `field_invalid_enum`, because the header is invalid before selection
+- **THEN** parsing returns `field::invalid_enum`, because the header is invalid before selection
 
 ### Requirement: Unreachable messages
 A `content` SHALL be rejected at compile time when all conditions of an earlier `content` are among its own, because the earlier one always wins. `match::always` has no conditions, so nothing may follow it. A partial overlap is allowed.
