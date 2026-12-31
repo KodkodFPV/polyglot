@@ -55,7 +55,7 @@ TEST_CASE("decoder closed reads records of different lengths")
   CHECK(parse_all<both<terminated, fixed<1>>>("A\x02\0yB\x01z\0!"sv) == "A|\0y||B|z||/!"s);
 
   // A record that crosses the end of the list is an error.
-  CHECK(reject<both<options, fixed<1>>>("\x03""A\x02x") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<both<options, fixed<1>>>("\x03""A\x02x") == std::unexpected(polyglot::err::decoder::invalid_size));
 }
 
 TEST_CASE("decoder closed ends a tuple behind its last member")
@@ -67,16 +67,16 @@ TEST_CASE("decoder closed ends a tuple behind its last member")
   // The bytes behind it belong to the next field, whatever they are.
   using line = polyglot::frame<polyglot::field<1, pair<fixed<1>, fixed<1>>>, polyglot::stop<'\r', '\n'>>;
   CHECK(parse_all<line>("ab\r\n") == "a|b|");
-  CHECK(reject<line>("abc\r\n") == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(reject<line>("abc\r\n") == std::unexpected(polyglot::err::field::invalid_stop));
 
   using terminated = polyglot::frame<polyglot::field<1, pair<fixed<1>, fixed<1>, size::terminated<'\n'>>>>;
   CHECK(parse_all<terminated>("ab\n") == "a|b|");
-  CHECK(reject<terminated>("abc\n") == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(reject<terminated>("abc\n") == std::unexpected(polyglot::err::decoder::invalid_terminator));
 
   // A length states another size than the tuple has.
   using bounded = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, option>>;
   CHECK(parse_all<bounded>("\x03""A\x01x") == "A|x|");
-  CHECK(reject<bounded>("\x04""A\x01xy") == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(reject<bounded>("\x04""A\x01xy") == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("decoder closed ends a list with a fixed count behind its last element")
@@ -92,14 +92,14 @@ TEST_CASE("decoder closed ends a list with a fixed count behind its last element
   // A list with its own size still states how many elements are missing.
   using sized = polyglot::frame<polyglot::field<1, exactly<fixed<2>, 2, size::dynamic<1, u8>>>>;
   CHECK(parse_all<sized>("\x04""abcd") == "ab|cd|");
-  CHECK(reject<sized>("\x02""ab") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<sized>("\x02""ab") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder closed counts a container as a field of a known width")
 {
   using line = polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, rest>, polyglot::field<2, pair<fixed<1>, fixed<1>>>>;
   CHECK(parse_all<polyglot::frame<polyglot::field<1, line>>>("\x04""abcd") == "ab|c|d||");
-  CHECK(reject<polyglot::frame<polyglot::field<1, line>>>("\x01""a") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<polyglot::frame<polyglot::field<1, line>>>("\x01""a") == std::unexpected(polyglot::err::decoder::invalid_size));
 
   using marked = polyglot::frame<polyglot::field<1, rest>, polyglot::field<2, exactly<fixed<1>, 2>>, polyglot::stop<'\n'>>;
   CHECK(parse_all<marked>("abcd\n") == "ab/c|d|");
@@ -122,7 +122,7 @@ TEST_CASE("decoder closed uses a known content completely")
 
   using pairs = polyglot::frame<polyglot::field<1, pair<prefixed, fixed<1>, size::fixed<3>>>>;
   CHECK(parse_all<pairs>("\x01""ab") == "a|b|");
-  CHECK(reject<pairs>("\0ab"sv) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<pairs>("\0ab"sv) == std::unexpected(polyglot::err::decoder::invalid_size));
 }
 
 TEST_CASE("decoder closed reads open members of a fixed size between separators")

@@ -115,7 +115,7 @@ namespace polyglot
       }
 
       if (!builder.is_valid())
-        result.fail(err::id::container_invalid_count);
+        result.fail(err::encoder::invalid_count);
     }
   }
 

@@ -97,8 +97,8 @@ namespace polyglot
      * @param data  The received bytes, starting with the frame. More bytes may follow. The callback gets spans into them.
      *
      * @return The number of bytes of the frame. The next frame starts behind them.
-     * @retval err::id::frame_not_ready  The frame is incomplete. Call again with the same bytes and the new ones behind them.
-     * @retval err::id                   Any other error: the frame is invalid, and the callback has not run.
+     * @retval err::decoder::frame_not_ready  The frame is incomplete. Call again with the same bytes and the new ones behind them.
+     * @retval err::decoder, err::field, err::codec  Any other error, also one of an own codec: the frame is invalid, and the callback has not run.
      */
     std::expected<std::size_t, error> process(byte_view data)
     {
@@ -113,7 +113,7 @@ namespace polyglot
         if constexpr (Index == traits::position_contents<Frame>)
           if (!detail::select(member, m_storage))
           {
-            result = err::id::content_unknown;
+            result = err::decoder::unknown_content;
             return false;
           }
 
@@ -178,15 +178,15 @@ namespace polyglot
 
         // The fields already parsed inside the declared range take a part of it, and its end must be a possible offset.
         if (used > size || size > std::numeric_limits<std::size_t>::max() - offsets[from])
-          return std::unexpected(err::id::field_invalid_length);
+          return std::unexpected(err::field::invalid_length);
 
-        return detail::reader{input, size - used, err::id::field_invalid_length}.before(suffix);
+        return detail::reader{input, size - used, err::field::invalid_length}.before(suffix);
       }
       else if constexpr (traits::is_open<std::tuple_element_t<Index, fields_type>>)
       {
         static constexpr detail::ending marker{std::tuple_element_t<traits::position_marker<Frame>, fields_type>::sequence};
 
-        return detail::reader{input, detail::reader::unbounded, err::id::field_invalid_length}.until(marker).and_then([](const detail::reader& region) { return region.before(suffix); });
+        return detail::reader{input, detail::reader::unbounded, err::field::invalid_length}.until(marker).and_then([](const detail::reader& region) { return region.before(suffix); });
       }
       else
         return detail::reader{input};
@@ -202,7 +202,7 @@ namespace polyglot
 
         if constexpr (Index == std::max(position, length_type::to))
           if (offsets[length_type::to + 1] - offsets[length_type::from] != *std::get<position>(m_storage.members).value)
-            return err::id::field_invalid_length;
+            return err::field::invalid_length;
       }
 
       if constexpr (constexpr auto position = traits::position_checksum<Frame>; position != traits::npos && Index + 1 == field_count)
@@ -210,7 +210,7 @@ namespace polyglot
         using checksum_type = std::tuple_element_t<position, fields_type>;
 
         if (checksum_type::calculate(data.subspan(offsets[checksum_type::from], offsets[checksum_type::to + 1] - offsets[checksum_type::from])) != *std::get<position>(m_storage.members).value)
-          return err::id::checksum_invalid;
+          return err::field::invalid_checksum;
       }
 
       return std::nullopt;

@@ -8,7 +8,7 @@
 #include <span>
 #include <expected>
 
-#include <polyglot/error.hpp>
+#include <polyglot/codec/error.hpp>
 
 
 namespace polyglot::codec::bin
@@ -48,10 +48,10 @@ namespace polyglot::codec::bin
     }
 
     //! Returns the value of the bytes.
-    constexpr std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, codec_error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(err::id::codec_invalid_size);
+        return std::unexpected(err::codec::invalid_size);
 
       using unsigned_type = std::make_unsigned_t<T>;
       unsigned_type bits{};
@@ -76,10 +76,10 @@ namespace polyglot::codec::bin
     }
 
     //! Writes the value over the whole output, and returns its size.
-    constexpr std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, codec_error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(err::id::codec_invalid_size);
+        return std::unexpected(err::codec::invalid_size);
 
       if (bytes.size() < sizeof(T))
       {
@@ -88,10 +88,10 @@ namespace polyglot::codec::bin
         {
           const auto limit = std::int64_t{1} << (bit_count - 1);
           if (static_cast<std::int64_t>(value) < -limit || static_cast<std::int64_t>(value) >= limit)
-            return std::unexpected(err::id::codec_value_out_of_range);
+            return std::unexpected(err::codec::value_out_of_range);
         }
         else if (static_cast<std::uint64_t>(value) >= (std::uint64_t{1} << bit_count))
-          return std::unexpected(err::id::codec_value_out_of_range);
+          return std::unexpected(err::codec::value_out_of_range);
       }
 
       using unsigned_type = std::make_unsigned_t<T>;

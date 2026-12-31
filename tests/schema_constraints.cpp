@@ -76,8 +76,8 @@ namespace codecs
 
     static constexpr bool accepts_size(std::size_t size) { return size == 1; }
 
-    std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t>) const;
-    std::expected<std::size_t, polyglot::error> encode(std::uint8_t, std::span<std::uint8_t>) const;
+    std::expected<std::uint8_t, codec_error> decode(std::span<const std::uint8_t>) const;
+    std::expected<std::size_t, codec_error> encode(std::uint8_t, std::span<std::uint8_t>) const;
   };
 
   struct stateful : stateless
@@ -90,14 +90,14 @@ namespace codecs
     explicit constructed(std::uint8_t);
   };
 
-  struct decodes_bare_id : stateless
-  {
-    std::expected<std::uint8_t, err::id> decode(std::span<const std::uint8_t>) const;
-  };
+  enum class application_error : std::uint8_t { rejected = 1 };
 
-  struct encodes_bare_id : stateless
+  // Its two calls may have different error types.
+  template<typename DecodeError, typename EncodeError>
+  struct fails_with : stateless
   {
-    std::expected<std::size_t, err::id> encode(std::uint8_t, std::span<std::uint8_t>) const;
+    std::expected<std::uint8_t, DecodeError> decode(std::span<const std::uint8_t>) const;
+    std::expected<std::size_t, EncodeError> encode(std::uint8_t, std::span<std::uint8_t>) const;
   };
 
   template<typename Codec>
@@ -117,10 +117,17 @@ namespace codecs
   static_assert(valid_checksum<stateless> && !valid_checksum<stateful> && !valid_checksum<constructed>);
   static_assert(valid_prefix<stateless> && !valid_prefix<stateful> && !valid_prefix<constructed>);
 
-  static_assert(!valid_value<decodes_bare_id> && !valid_value<encodes_bare_id>);
-  static_assert(!valid_length<decodes_bare_id> && !valid_length<encodes_bare_id>);
-  static_assert(!valid_checksum<decodes_bare_id> && !valid_checksum<encodes_bare_id>);
-  static_assert(!valid_prefix<decodes_bare_id> && !valid_prefix<encodes_bare_id>);
+  template<typename DecodeError, typename EncodeError>
+  concept valid_everywhere = valid_value<fails_with<DecodeError, EncodeError>> && valid_length<fails_with<DecodeError, EncodeError>> && valid_checksum<fails_with<DecodeError, EncodeError>> && valid_prefix<fails_with<DecodeError, EncodeError>>;
+
+  template<typename DecodeError, typename EncodeError>
+  concept valid_anywhere = valid_value<fails_with<DecodeError, EncodeError>> || valid_length<fails_with<DecodeError, EncodeError>> || valid_checksum<fails_with<DecodeError, EncodeError>> || valid_prefix<fails_with<DecodeError, EncodeError>>;
+
+  using own_error = elib::error<application_error>;
+  static_assert(valid_everywhere<own_error, own_error> && valid_everywhere<polyglot::error, polyglot::error> && valid_everywhere<codec_error, own_error>);
+  static_assert(!valid_anywhere<err::codec, codec_error> && !valid_anywhere<codec_error, err::codec>);
+  static_assert(!valid_anywhere<application_error, codec_error> && !valid_anywhere<codec_error, application_error>);
+  static_assert(!valid_anywhere<int, codec_error> && !valid_anywhere<codec_error, int>);
 }
 
 namespace checksums

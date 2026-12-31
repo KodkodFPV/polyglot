@@ -41,7 +41,7 @@ namespace polyglot::detail
 
     // The members of a container may take another size.
     if (result.position() - start != N)
-      result.fail(err::id::field_invalid_size);
+      result.fail(err::encoder::invalid_size);
   }
 
   //! The prefix is written last, when the size of the content is known.

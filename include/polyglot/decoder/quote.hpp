@@ -8,6 +8,7 @@
 #include <expected>
 
 #include <polyglot/error.hpp>
+#include <polyglot/frame_data/error.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 
@@ -36,7 +37,7 @@ namespace polyglot::detail
   }
 
   //! Copies a text without the escapes of its quote. Without a quote, it is copied as it is.
-  inline std::expected<std::string_view, error> copy_text(std::string_view text, const size::active_quote* quote, std::span<char> output)
+  inline std::expected<std::string_view, data_error> copy_text(std::string_view text, const size::active_quote* quote, std::span<char> output)
   {
     const std::span bytes{reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
     cursor input{bytes, bytes.size()};
@@ -50,7 +51,7 @@ namespace polyglot::detail
 
       const auto sequence = *input.take(std::max<std::size_t>(escaped, 1));
       if (sequence.size() > output.size() - size)
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::data::output_buffer_too_small);
 
       std::ranges::copy(sequence, output.subspan(size).begin());
       size += sequence.size();

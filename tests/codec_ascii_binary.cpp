@@ -30,7 +30,7 @@ void check_binary_value(T value, std::string_view expected)
   CHECK(std::all_of(bytes.begin() + 1 + expected.size(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
 
   bytes.fill('?');
-  CHECK(codec.encode(value, output.first(output.size() - 1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(codec.encode(value, output.first(output.size() - 1)) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
   CHECK(std::all_of(bytes.begin(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
   CHECK(codec.encode(value, std::span{bytes}.subspan(1, expected.size() + 1)) == expected.size());
   CHECK(std::string_view(reinterpret_cast<const char*>(output.data()), output.size()).compare(expected) == 0);
@@ -71,25 +71,25 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   REQUIRE(lower.encode(-42, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("0b1111111111010110") == 0);
   CHECK(lower.decode(bytes) == -42);
-  CHECK(lower.decode(ascii_bytes("0B1111111111010110")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(lower.decode(ascii_bytes("001111111111010110")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(lower.decode(ascii_bytes("-0b111111111101011")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(lower.decode(ascii_bytes("0B1111111111010110")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(lower.decode(ascii_bytes("001111111111010110")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(lower.decode(ascii_bytes("-0b111111111101011")) == std::unexpected(polyglot::err::codec::invalid_format));
 
   binary<std::int16_t, bin::prefix::upper> upper;
   REQUIRE(upper.encode(-42, bytes) == bytes.size());
   CHECK(ascii_text(bytes).compare("0B1111111111010110") == 0);
   CHECK(upper.decode(bytes) == -42);
-  CHECK(upper.decode(ascii_bytes("0b1111111111010110")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(upper.decode(ascii_bytes("0b1111111111010110")) == std::unexpected(polyglot::err::codec::invalid_format));
 
   binary<std::int8_t> plain;
   CHECK(plain.decode(ascii_bytes("01010010")) == 82);
   CHECK(plain.decode(ascii_bytes("10101101")) == -83);
   CHECK(plain.decode(ascii_bytes("10000000")) == std::numeric_limits<std::int8_t>::min());
   CHECK(plain.decode(ascii_bytes("11111111")) == -1);
-  CHECK(plain.decode(ascii_bytes("-0000001")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("0b101010")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("00000012")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("0000001x")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(plain.decode(ascii_bytes("-0000001")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("0b101010")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("00000012")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("0000001x")) == std::unexpected(polyglot::err::codec::invalid_character));
   std::array<std::uint8_t, 8> plain_bytes{};
   REQUIRE(plain.encode(-1, plain_bytes) == plain_bytes.size());
   CHECK(ascii_text(plain_bytes).compare("11111111") == 0);
@@ -97,7 +97,7 @@ TEST_CASE("ASCII binary integer codec and prefix policies")
   REQUIRE(plain.encode(1, plain_bytes) == plain_bytes.size());
   CHECK(ascii_text(plain_bytes).compare("00000001") == 0);
   std::array<std::uint8_t, 7> narrow{};
-  CHECK(plain.encode(2, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(plain.encode(2, narrow) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 
   binary<std::uint8_t> unsigned8;
   CHECK(unsigned8.decode(ascii_bytes("00001010")) == 10);
@@ -120,16 +120,16 @@ TEST_CASE("ASCII binary accepts any number of digits whose value fits the type")
   CHECK(unsigned8.decode(ascii_bytes("101")) == 5);
   CHECK(unsigned8.decode(ascii_bytes("0")) == 0);
   CHECK(unsigned8.decode(ascii_bytes("000011111111")) == 255);
-  CHECK(unsigned8.decode(ascii_bytes("100000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(unsigned8.decode(ascii_bytes("100000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
 
   binary<std::int8_t, bin::prefix::lower> signed8;
   CHECK(signed8.decode(ascii_bytes("0b101")) == 5);
   CHECK(signed8.decode(ascii_bytes("0b010000000")) == std::numeric_limits<std::int8_t>::min());
-  CHECK(signed8.decode(ascii_bytes("0b100000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(signed8.decode(ascii_bytes("0B101")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed8.decode(ascii_bytes("0b")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed8.decode(ascii_bytes("0")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed8.decode({}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(signed8.decode(ascii_bytes("0b100000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(signed8.decode(ascii_bytes("0B101")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed8.decode(ascii_bytes("0b")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed8.decode(ascii_bytes("0")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed8.decode({}) == std::unexpected(polyglot::err::codec::invalid_format));
 }
 
 TEST_CASE("ASCII binary accepts zero bytes only after the digits")
@@ -137,9 +137,9 @@ TEST_CASE("ASCII binary accepts zero bytes only after the digits")
   binary<std::uint8_t> plain;
   CHECK(plain.decode(std::array<std::uint8_t, 4>{'1', '0', '1', 0}) == 5);
   CHECK(plain.decode(std::array<std::uint8_t, 10>{'1', '0', '0', '0', '0', '0', '0', '1', 0, 0}) == 129);
-  CHECK(plain.decode(std::array<std::uint8_t, 3>{'1', 0, '1'}) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(std::array<std::uint8_t, 2>{0, 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(binary<std::uint8_t, bin::prefix::lower>{}.decode(std::array<std::uint8_t, 3>{'0', 'b', 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(plain.decode(std::array<std::uint8_t, 3>{'1', 0, '1'}) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(std::array<std::uint8_t, 2>{0, 0}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(binary<std::uint8_t, bin::prefix::lower>{}.decode(std::array<std::uint8_t, 3>{'0', 'b', 0}) == std::unexpected(polyglot::err::codec::invalid_format));
 }
 
 TEST_CASE("ASCII binary states its largest value for every width")

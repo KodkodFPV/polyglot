@@ -77,10 +77,10 @@ TEST_CASE("decoder delimited requires the declared tuple position count")
 {
   polyglot::decoder decoder{row_frame{}, [](const auto&) { FAIL("a wrong position count must not deliver a frame"); }};
 
-  CHECK(decoder.process(ascii_bytes("12,34\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(decoder.process(ascii_bytes("12,34,56,78\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(ascii_bytes("12,34\n")) == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(decoder.process(ascii_bytes("12,34,56,78\n")) == std::unexpected(polyglot::err::decoder::invalid_count));
   // Empty content has zero positions, which cannot satisfy three declared members.
-  CHECK(decoder.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder delimited counts list positions including omitted ones")
@@ -119,7 +119,7 @@ TEST_CASE("decoder delimited counts list positions including omitted ones")
   CHECK(count == 0);
   CHECK(calls == 3);
 
-  CHECK(decoder.process(ascii_bytes("a,b,c,d,e\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(ascii_bytes("a,b,c,d,e\n")) == std::unexpected(polyglot::err::decoder::invalid_count));
   CHECK(calls == 3);
 }
 
@@ -135,13 +135,13 @@ TEST_CASE("decoder delimited requires a separator after each present child")
   CHECK(calls == 1);
 
   // The third byte is neither a separator nor the end.
-  CHECK(decoder.process(ascii_bytes("abc,de\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(decoder.process(ascii_bytes("abc,de\n")) == std::unexpected(polyglot::err::decoder::invalid_separator));
   CHECK(calls == 1);
 
   // A known end leaves no room for the second byte.
   using bounded = polyglot::frame<polyglot::field<10, polyglot::list<polyglot::bytes<size::fixed<2>>, 0, 4, size::dynamic<1, polyglot::codec::bin::integer_le<std::uint8_t>>, split::delimited<','>>>>;
   polyglot::decoder known{bounded{}, [](const auto&) { FAIL("an incomplete element must not deliver a frame"); }};
-  CHECK(known.process(ascii_bytes("\x04" "ab,c")) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(known.process(ascii_bytes("\x04" "ab,c")) == std::unexpected(polyglot::err::decoder::invalid_size));
 }
 
 TEST_CASE("decoder delimited consumes a complete multi-byte separator")
@@ -192,7 +192,7 @@ TEST_CASE("decoder delimited tuple with one position rejects empty content")
   polyglot::decoder decoder{frame{}, [](const auto&) {}};
 
   CHECK(decoder.process(ascii_bytes("12\n")) == 3);
-  CHECK(decoder.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(ascii_bytes("\n")) == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder delimited lets a child read its own prefix first")
@@ -214,7 +214,7 @@ TEST_CASE("decoder delimited lets a child read its own prefix first")
   CHECK(calls == 1);
 
   // The prefix covers one byte, and no separator follows it.
-  CHECK(decoder.process(ascii_bytes("\x01" "AB\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(decoder.process(ascii_bytes("\x01" "AB\n")) == std::unexpected(polyglot::err::decoder::invalid_separator));
   CHECK(calls == 1);
 
   // The prefix covers the comma, so it is content.

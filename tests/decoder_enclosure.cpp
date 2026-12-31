@@ -75,7 +75,7 @@ namespace
     for (std::size_t arrived = 0; arrived < input.size(); ++arrived)
     {
       INFO("arrived " << arrived);
-      CHECK(decoder.process(ascii_bytes(input.substr(0, arrived))) == std::unexpected(polyglot::err::id::frame_not_ready));
+      CHECK(decoder.process(ascii_bytes(input.substr(0, arrived))) == std::unexpected(polyglot::err::decoder::frame_not_ready));
     }
 
     CHECK(calls == 0);
@@ -118,9 +118,9 @@ TEST_CASE("decoder enclosure delivers a quoted field of a frame")
 
 TEST_CASE("decoder enclosure requires the markers of a quoted field")
 {
-  CHECK(reject<line_of<name>>("my home\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<line_of<name>>("'my home'\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<line_of<name>>("\"my\" home\n") == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(reject<line_of<name>>("my home\n") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<line_of<name>>("'my home'\n") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<line_of<name>>("\"my\" home\n") == std::unexpected(polyglot::err::field::invalid_stop));
 }
 
 TEST_CASE("decoder enclosure passes the whole interior to the element")
@@ -129,11 +129,11 @@ TEST_CASE("decoder enclosure passes the whole interior to the element")
   CHECK(read_interior<double_quote>("\"a\\\"b\"") == "a\\\"b");
 
   using number = polyglot::value<std::uint8_t, size::quoted<double_quote>, u8>;
-  CHECK(reject<line_of<number>>("\"ab\"\n") == std::unexpected(polyglot::err::id::codec_invalid_size));
-  CHECK(reject<line_of<number>>("\"\"\n") == std::unexpected(polyglot::err::id::codec_invalid_size));
+  CHECK(reject<line_of<number>>("\"ab\"\n") == std::unexpected(polyglot::err::codec::invalid_size));
+  CHECK(reject<line_of<number>>("\"\"\n") == std::unexpected(polyglot::err::codec::invalid_size));
 
   using state = polyglot::enumeration<int, size::quoted<double_quote>, polyglot::case_str<1, "ON">, polyglot::case_str<2, "OFF">>;
-  CHECK(reject<line_of<state>>("\"O\"\n") == std::unexpected(polyglot::err::id::field_invalid_enum));
+  CHECK(reject<line_of<state>>("\"O\"\n") == std::unexpected(polyglot::err::field::invalid_enum));
 
   int result = 0;
   polyglot::decoder decoder{line_of<state>{}, [&](const polyglot::frame_data<line_of<state>>& data) { result = data.get<1>().value(); }};
@@ -196,9 +196,9 @@ TEST_CASE("decoder enclosure starts the next implicit member after the closing m
   CHECK(second == "cd");
 
   // The markers count towards the content, which the members must use up.
-  CHECK(reject<frame>("\x09\"ab\"[cd]e") == std::unexpected(polyglot::err::id::field_invalid_size));
-  CHECK(reject<frame>("\x07\"ab\"[cd]") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<frame>("\x04\"ab\"") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("\x09\"ab\"[cd]e") == std::unexpected(polyglot::err::decoder::invalid_size));
+  CHECK(reject<frame>("\x07\"ab\"[cd]") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<frame>("\x04\"ab\"") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder enclosure separates the elements of an implicit list")
@@ -241,7 +241,7 @@ TEST_CASE("decoder enclosure fills a known content")
   CHECK(decoder.process(ascii_bytes("\x05""ab\\\\e")) == 6);
   CHECK(result == "ab\\\\e");
 
-  CHECK(reject<frame>("\x05\"ab\"c") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<frame>("\x05\"ab\"c") == std::unexpected(polyglot::err::decoder::invalid_size));
 }
 
 TEST_CASE("decoder enclosure counts markers of different widths in a known content")
@@ -261,7 +261,7 @@ TEST_CASE("decoder enclosure cannot leave a known content")
   using part = polyglot::tuple<size::fixed<4>, split::implicit, polyglot::field<1, name>>;
   using frame = polyglot::frame<polyglot::field<1, polyglot::tuple<size::fixed<8>, split::implicit, polyglot::field<2, part>, polyglot::field<3, part>>>>;
 
-  CHECK(reject<frame>("\"abcdef\"") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("\"abcdef\"") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder enclosure surrounds the whole content of a container")
@@ -291,7 +291,7 @@ TEST_CASE("decoder enclosure surrounds the whole content of a container")
   CHECK(decoder.process(ascii_bytes("\"\"\n")) == 3);
   CHECK(result.empty());
 
-  CHECK(reject<frame>("1,2,3\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("1,2,3\n") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder enclosure prefers the inner quote of a text")
@@ -346,7 +346,7 @@ TEST_CASE("decoder enclosure stays inside the declared length")
   CHECK(decoder.process(ascii_bytes({"\0!", 2})) == 2);
   CHECK(result.empty());
 
-  CHECK(reject<frame>("\x03\"ab\"!") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("\x03\"ab\"!") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder enclosure reserves the members after a quotable one")
@@ -397,9 +397,9 @@ TEST_CASE("decoder enclosure waits for a longer opening marker")
   // As soon as no marker can open the enclosure, the field is wrong.
   using angles = size::quote<sequence<'<', '<'>, sequence<'>'>>;
   using wide = polyglot::frame<polyglot::field<1, polyglot::bytes<size::quoted<angles>>>>;
-  CHECK(reject<wide>("<") == std::unexpected(polyglot::err::id::frame_not_ready));
-  CHECK(reject<wide>("<a") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<wide>("a") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<wide>("<") == std::unexpected(polyglot::err::decoder::frame_not_ready));
+  CHECK(reject<wide>("<a") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<wide>("a") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder enclosure waits for the byte after a marker that may be an escape")
@@ -408,7 +408,7 @@ TEST_CASE("decoder enclosure waits for the byte after a marker that may be an es
   check_splits<line_of<polyglot::bytes<size::quoted<doubled_quote>>>>("\"\"\"\"\n");
 
   // Without a byte after it, the marker cannot be told from an escape.
-  CHECK(reject<polyglot::frame<polyglot::field<1, polyglot::bytes<size::quoted<doubled_quote>>>>>("\"a\"") == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(reject<polyglot::frame<polyglot::field<1, polyglot::bytes<size::quoted<doubled_quote>>>>>("\"a\"") == std::unexpected(polyglot::err::decoder::frame_not_ready));
 
   // The end of a complete region decides as well.
   using bounded = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::quoted<doubled_quote>>>>;
@@ -420,12 +420,12 @@ TEST_CASE("decoder enclosure reports a region without room for its markers at on
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::quoted<double_quote, double_hash>>>>;
 
   // The opening marker needs one more byte than the region has.
-  CHECK(reject<frame>("\x01#") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("\x01#") == std::unexpected(polyglot::err::decoder::invalid_quote));
 
   // The first two bytes leave no room for a closing marker of the same width.
-  CHECK(reject<frame>("\x03##") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<frame>("\x03\"a") == std::unexpected(polyglot::err::id::frame_not_ready));
-  CHECK(reject<frame>("\x03\"ab") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("\x03##") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<frame>("\x03\"a") == std::unexpected(polyglot::err::decoder::frame_not_ready));
+  CHECK(reject<frame>("\x03\"ab") == std::unexpected(polyglot::err::decoder::invalid_quote));
 
   // An escaped marker that would cross the end is none, so the marker itself closes.
   using escaped = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::quoted<doubled_quote>>>, polyglot::stop<'"'>>;

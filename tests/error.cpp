@@ -2,117 +2,85 @@
 
 #include <elib/error.h>
 
-#include <polyglot/error.hpp>
-#include <polyglot/decoder.hpp>
-#include <polyglot/encoder.hpp>
-#include <polyglot/codec/binary_integer_le.hpp>
-#include <polyglot/codec/ascii_text.hpp>
-#include <polyglot/schema/frame.hpp>
-#include <polyglot/schema/fields/containers.hpp>
-#include <polyglot/schema/fields/elements.hpp>
-#include <polyglot/schema/fields/framing.hpp>
-
-#include "ascii.hpp"
-#include "error_text.hpp"
+#include <polyglot/codec/error.hpp>
+#include <polyglot/schema/error.hpp>
+#include <polyglot/decoder/error.hpp>
+#include <polyglot/encoder/error.hpp>
+#include <polyglot/frame_data/error.hpp>
 
 #include <cstdint>
-#include <cstddef>
-#include <array>
-#include <string_view>
+#include <type_traits>
 
 namespace
 {
-  using polyglot::err::id;
+  namespace err = polyglot::err;
 
-  // Calls the function with every ID. content_unknown is the last one.
+  // Calls the function with every ID of every module, its number, and the context of its module.
   void for_each_id(auto check)
   {
-    for (int number = 1; number <= static_cast<int>(id::content_unknown); ++number)
+    auto visit = [&]<typename Module>(Module last, std::uint32_t context)
     {
-      INFO("number " << number);
-      check(static_cast<id>(number), number);
-    }
-  }
+      for (int number = 1; number <= static_cast<int>(last); ++number)
+      {
+        INFO("context " << context << ", number " << number);
+        check(static_cast<Module>(number), number, context);
+      }
+    };
 
-  // Takes the error of a call without a conversion in the source, as an application would.
-  void check_code(elib::error_code_ext code, id expected)
-  {
-    CHECK(code.failure());
-    CHECK(code.value() == static_cast<int>(expected));
-    CHECK(code.context() == 0x504C4754);
-    CHECK(code.description().compare(polyglot::error{expected}.message()) == 0);
+    visit(err::codec::output_buffer_too_small, 0x504C4743);
+    visit(err::field::output_buffer_too_small, 0x504C4746);
+    visit(err::decoder::invalid_size, 0x504C4744);
+    visit(err::encoder::invalid_size, 0x504C4745);
+    visit(err::data::output_buffer_too_small, 0x504C4756);
   }
-
-  namespace size = polyglot::size;
-  using u8 = polyglot::codec::bin::integer_le<std::uint8_t>;
-  using number_frame = polyglot::frame<polyglot::start<2>, polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, u8>>>;
-  using text_frame = polyglot::frame<polyglot::field<1, polyglot::value<std::string_view, size::terminated<'\n'>, polyglot::codec::ascii::text>>>;
 }
 
 TEST_CASE("every ID is a failure with a number that is not 0")
 {
-  CHECK(static_cast<int>(id::field_invalid_start) == 1);
-
-  for_each_id([](id value, int number)
+  int count = 0;
+  for_each_id([&](auto value, int number, std::uint32_t)
   {
-    const polyglot::error error = value;
+    ++count;
+    const elib::error error = value;
     CHECK(error.raw() == number);
     CHECK(error.failure());
   });
+  CHECK(count == 25);
+
+  STATIC_CHECK(static_cast<int>(err::codec::invalid_size) == 1);
+  STATIC_CHECK(static_cast<int>(err::field::invalid_start) == 1);
+  STATIC_CHECK(static_cast<int>(err::decoder::frame_not_ready) == 1);
+  STATIC_CHECK(static_cast<int>(err::encoder::value_out_of_range) == 1);
+  STATIC_CHECK(static_cast<int>(err::data::omitted) == 1);
 }
 
 TEST_CASE("every ID has a text")
 {
-  for_each_id([](id value, int) { CHECK_FALSE(polyglot::error{value}.message().empty()); });
+  for_each_id([](auto value, int, std::uint32_t) { CHECK_FALSE(elib::error{value}.message().empty()); });
 }
 
-TEST_CASE("every ID becomes a common code with the context of polyglot")
+TEST_CASE("every ID becomes a common code with the context of its module")
 {
-  STATIC_CHECK(polyglot::err::context == 0x504C4754);
-
-  for_each_id([](id value, int number)
+  for_each_id([](auto value, int number, std::uint32_t context)
   {
-    const polyglot::error error = value;
-    const elib::error_code_ext code = error;
+    const elib::error_code_ext code = elib::error{value};
     CHECK(code.failure());
     CHECK(code.value() == number);
-    CHECK(code.context() == 0x504C4754);
-    CHECK(code.description().compare(error.message()) == 0);
+    CHECK(code.context() == context);
+    CHECK(code.context() >> 8 == 0x504C47);
+    CHECK(code.description().compare(elib::error{value}.message()) == 0);
   });
 }
 
-TEST_CASE("the error of a call compares with an ID and gives it back")
+TEST_CASE("equal numbers of two modules are different errors")
 {
-  polyglot::decoder decoder{number_frame{}, [](const auto&) { FAIL("an incomplete frame was delivered"); }};
-  const std::array<std::uint8_t, 1> input{2};
-  const auto result = decoder.process(input);
-  REQUIRE(!result);
-  CHECK(result.error() == id::frame_not_ready);
-  CHECK(result.error().value() == id::frame_not_ready);
-}
-
-TEST_CASE("the errors of all calls become common codes")
-{
-  polyglot::decoder decoder{number_frame{}, [](const auto&) { FAIL("an invalid frame was delivered"); }};
-  const auto parsed = decoder.process(ascii_bytes("xy"));
-  REQUIRE(!parsed);
-  check_code(parsed.error(), id::field_invalid_start);
-
-  polyglot::encoder encoder{number_frame{}, [](auto& data) { return data.fill(polyglot::set<1>(7)); }};
-  std::array<std::uint8_t, 1> output{};
-  const auto written = encoder.process(output);
-  REQUIRE(!written);
-  check_code(written.error(), id::codec_value_out_of_range);
-
-  std::size_t calls = 0;
-  polyglot::decoder text_decoder{text_frame{}, [&](const auto& data)
+  for_each_id([](auto first, int first_number, std::uint32_t)
   {
-    ++calls;
-    std::array<char, 1> room{};
-    const auto text = data.template get<1>(room);
-    REQUIRE(!text);
-    check_code(text.error(), id::codec_value_out_of_range);
-  }};
-  CHECK(text_decoder.process(ascii_bytes("ab\n")) == 3);
-  CHECK(calls == 1);
+    for_each_id([&](auto second, int second_number, std::uint32_t)
+    {
+      if constexpr (!std::is_same_v<decltype(first), decltype(second)>)
+        if (first_number == second_number)
+          CHECK_FALSE(elib::error_code_ext{first} == elib::error_code_ext{second});
+    });
+  });
 }

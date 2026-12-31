@@ -5,7 +5,7 @@ Polyglot follows the naming style of the C++ standard library. These rules apply
 | Entity | Style | Example |
 | :--- | :--- | :--- |
 | Namespace, file | `snake_case` | `polyglot::split`, `frame_data.hpp` |
-| Class, struct, enumeration | `snake_case` | `frame_data`, `err::id` |
+| Class, struct, enumeration | `snake_case` | `frame_data`, `err::codec` |
 | Enumerator, constant | `snake_case` | `frame_not_ready`, `field_count` |
 | Concept | `snake_case` | `concepts::codec_value` |
 | Type alias | `snake_case` | `value_type`, `byte_view` |

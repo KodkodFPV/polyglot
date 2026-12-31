@@ -93,18 +93,18 @@ TEST_CASE("encoder takes a member from an optional value")
 
   CHECK(write(5) == "12,5,34\n");
   CHECK(write(std::nullopt) == "12,,34\n");
-  CHECK(write(70000) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write(70000) == std::unexpected(polyglot::err::encoder::value_out_of_range));
   CHECK(write_text<numbers>([](auto& data) { return data.fill(set<0>(set<1>(12), set<2>(std::optional{std::uint16_t{5}}), set<3>(34))); }) == "12,5,34\n");
 }
 
 TEST_CASE("encoder returns the first error inside a tuple")
 {
-  CHECK(write_text<named>([](auto& data) { return data.fill(set<0>(set<1>("\x80"), set<2>(70000))); }) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(write_text<named>([](auto& data) { return data.fill(set<0>(set<1>("\x80"), set<2>(70000))); }) == std::unexpected(polyglot::err::codec::invalid_character));
 
   auto write = [](std::size_t room) { return write_text<named>([](auto& data) { return data.fill(set<0>(set<1>("home"), set<2>(42))); }, room); };
   CHECK(write(8) == "home,42\n");
   for (std::size_t room = 0; room < 8; ++room)
-    CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(lacks_room(write(room)));
 }
 
 TEST_CASE("encoder rejects a tuple whose only member is omitted")
@@ -113,12 +113,12 @@ TEST_CASE("encoder rejects a tuple whose only member is omitted")
   auto write = [](const std::optional<int>& value) { return write_text<single>([&](auto& data) { return data.fill(set<0>(set<1>(value))); }); };
 
   CHECK(write(5) == "5\n");
-  CHECK(write(std::nullopt) == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(write_text<single>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt))); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write(std::nullopt) == std::unexpected(polyglot::err::encoder::invalid_count));
+  CHECK(write_text<single>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt))); }) == std::unexpected(polyglot::err::encoder::invalid_count));
 
   // The tuple itself can be omitted.
   using inner = polyglot::tuple<size::implicit, split::delimited<'/'>, polyglot::field<1, number>>;
   using outer = row_frame<size::terminated<'\n'>, split::delimited<','>, polyglot::field<1, inner>, polyglot::field<2, number>>;
   CHECK(write_text<outer>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt), set<2>(3))); }) == ",3\n");
-  CHECK(write_text<outer>([](auto& data) { return data.fill(set<0>(set<1>(set<1>(std::nullopt)), set<2>(3))); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write_text<outer>([](auto& data) { return data.fill(set<0>(set<1>(set<1>(std::nullopt)), set<2>(3))); }) == std::unexpected(polyglot::err::encoder::invalid_count));
 }

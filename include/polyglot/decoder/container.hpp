@@ -92,7 +92,7 @@ namespace polyglot::detail
     if (*found)
       content.advance(policy.sequence.size());
     else if (!content.has_reserved()) // The reserved bytes may follow at once.
-      return std::unexpected(err::id::field_invalid_separator);
+      return std::unexpected(err::decoder::invalid_separator);
 
     return *found;
   }
@@ -116,7 +116,7 @@ namespace polyglot::detail
 
         // The content does not move, so the members behind an absent one get the same answer.
         if (!*more)
-          return Index < RequiredCount ? std::optional{err::id::container_invalid_count} : std::nullopt;
+          return Index < RequiredCount ? std::optional{err::decoder::invalid_count} : std::nullopt;
       }
 
       constexpr auto suffix = *traits::member_suffix_width<SplitPolicy, Index, Fields...>();
@@ -159,7 +159,7 @@ namespace polyglot::detail
   template<typename SizePolicy, typename SplitPolicy, typename... Fields>
   std::optional<error> parse_content(reader& content, storage<tuple<SizePolicy, SplitPolicy, Fields...>>& result)
   {
-    content.set_overflow(err::id::field_invalid_size);
+    content.set_overflow(err::decoder::invalid_size);
 
     constexpr auto required = traits::required_count<Fields...>;
 
@@ -170,7 +170,7 @@ namespace polyglot::detail
     {
       // Empty content has no positions.
       if (required > 0 && content.position() == 0)
-        return err::id::container_invalid_count;
+        return err::decoder::invalid_count;
 
       const auto more = follows(content, SplitPolicy{});
       if (!more)
@@ -178,7 +178,7 @@ namespace polyglot::detail
 
       // Behind a separator, there are further positions.
       if (*more)
-        return err::id::container_invalid_count;
+        return err::decoder::invalid_count;
 
       // The reserved bytes hid the end from the first element, which may have accepted no bytes.
       if (content.position() == 0)
@@ -193,7 +193,7 @@ namespace polyglot::detail
     requires (traits::is_size_policy_implicit<SizePolicy> && !traits::is_open<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>)
   std::optional<error> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
   {
-    content.set_overflow(err::id::field_invalid_size);
+    content.set_overflow(err::decoder::invalid_size);
 
     for (; result.count < MaxNum; ++result.count)
       if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
@@ -206,7 +206,7 @@ namespace polyglot::detail
   template<typename Element, std::size_t MinNum, std::size_t MaxNum, typename SizePolicy, typename SplitPolicy>
   std::optional<error> parse_content(reader& content, storage<list<Element, MinNum, MaxNum, SizePolicy, SplitPolicy>>& result)
   {
-    content.set_overflow(err::id::field_invalid_size);
+    content.set_overflow(err::decoder::invalid_size);
 
     // Without separators, nothing shows where the reserved bytes start, so the elements get everything before them.
     if constexpr (traits::is_split_policy_implicit<SplitPolicy>)
@@ -217,7 +217,7 @@ namespace polyglot::detail
     while (more && *more)
     {
       if (result.count == MaxNum)
-        return err::id::container_invalid_count;
+        return err::decoder::invalid_count;
 
       if (const auto failed = parse_position(content, SplitPolicy{}, result.elements[result.count]))
         return failed;
@@ -239,7 +239,7 @@ namespace polyglot::detail
       }
 
     if (result.count < MinNum)
-      return err::id::container_invalid_count;
+      return err::decoder::invalid_count;
 
     return std::nullopt;
   }

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <limits>
+#include <type_traits>
 #include <utility>
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <expected>
 
 #include <polyglot/error.hpp>
+#include <polyglot/schema/error.hpp>
 
 #include <polyglot/schema/concepts.hpp>
 
@@ -24,12 +26,12 @@ namespace polyglot
 
     namespace detail
     {
-      //! Gives Write exactly N bytes of the output, and fills those that it does not write with zeros.
+      //! Gives Write exactly N bytes of the output, and fills those that it does not write with zeros. The error type is that of Write.
       template<std::size_t N, typename Write>
-      constexpr std::expected<std::size_t, error> write_fixed(std::span<std::uint8_t> output, Write write)
+      constexpr auto write_fixed(std::span<std::uint8_t> output, Write write) -> std::invoke_result_t<Write&, std::span<std::uint8_t>>
       {
         if (output.size() < N)
-          return std::unexpected(err::id::codec_value_out_of_range);
+          return std::unexpected(err::field::output_buffer_too_small);
 
         const auto field = output.first(N);
         const auto written = write(field);
@@ -50,9 +52,9 @@ namespace polyglot
         return write_fixed<N>(output, [&](std::span<std::uint8_t> field) -> std::expected<std::size_t, error>
         {
           if (!std::in_range<size_type>(value))
-            return std::unexpected(err::id::field_invalid_length);
+            return std::unexpected(err::field::invalid_length);
 
-          return Codec{}.encode(static_cast<size_type>(value), field).transform_error([](error) -> error { return err::id::field_invalid_length; });
+          return Codec{}.encode(static_cast<size_type>(value), field);
         });
       }
     }
@@ -92,10 +94,12 @@ namespace polyglot
       static constexpr std::expected<std::size_t, error> decode(std::span<const std::uint8_t> prefix)
       {
         const auto decoded = Codec{}.decode(prefix);
+        if (!decoded)
+          return std::unexpected(decoded.error());
 
         // The prefix and the content must have a possible size together.
-        if (!decoded || std::cmp_greater(*decoded, std::numeric_limits<std::size_t>::max() - N))
-          return std::unexpected(err::id::field_invalid_length);
+        if (std::cmp_greater(*decoded, std::numeric_limits<std::size_t>::max() - N))
+          return std::unexpected(err::field::invalid_length);
 
         return static_cast<std::size_t>(*decoded);
       }

@@ -31,14 +31,14 @@ TEST_CASE("decoder delivers a validated frame once to its registered callback")
     return 42;
   }};
 
-  CHECK(decoder.process(std::span{input}.first(4)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(std::span{input}.first(4)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   CHECK(calls == 0);
   CHECK(decoder.process(input) == input.size());
   CHECK(calls == 1);
 
   auto invalid = input;
   invalid.back() = 4;
-  CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::field::invalid_stop));
   CHECK(calls == 1);
 
   CHECK(decoder.process(input) == input.size());
@@ -75,19 +75,19 @@ TEST_CASE("decoder delivers only after length and checksum validation")
   SECTION("wrong length")
   {
     invalid[1] = 1;
-    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::field_invalid_length));
+    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::field::invalid_length));
   }
   SECTION("wrong checksum")
   {
     invalid[4] = 0x82;
-    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::checksum_invalid));
+    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::field::invalid_checksum));
   }
   CHECK(calls == 0);
   CHECK(decoder.process(valid) == valid.size());
   CHECK(calls == 1);
 }
 
-TEST_CASE("decoder maps length and checksum decode failures to field errors")
+TEST_CASE("decoder returns the codec error of a length and of a checksum")
 {
   using decimal = polyglot::codec::ascii::decimal<std::uint8_t>;
   std::size_t calls = 0;
@@ -97,7 +97,7 @@ TEST_CASE("decoder maps length and checksum decode failures to field errors")
     polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> invalid{'x'};
     const std::array<std::uint8_t, 2> valid{'1', 7};
-    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::field_invalid_length));
+    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::codec::invalid_character));
     CHECK(calls == 0);
     CHECK(decoder.process(valid) == valid.size());
   }
@@ -107,7 +107,7 @@ TEST_CASE("decoder maps length and checksum decode failures to field errors")
     polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 2> invalid{7, 'x'};
     const std::array<std::uint8_t, 2> valid{7, '7'};
-    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::checksum_invalid));
+    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::codec::invalid_character));
     CHECK(calls == 0);
     CHECK(decoder.process(valid) == valid.size());
   }

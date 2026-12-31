@@ -6,6 +6,7 @@
 #include <polyglot/codec/ascii_text.hpp>
 
 #include "error_text.hpp"
+#include "application_error.hpp"
 #include "written.hpp"
 
 #include <cstdint>
@@ -89,7 +90,7 @@ TEST_CASE("encoder returns an error of its callback")
   polyglot::encoder encoder{byte_frame{}, [&](auto& data) -> result_type
   {
     if (!is_ready)
-      return std::unexpected(polyglot::err::id::field_omitted);
+      return std::unexpected(application_error::not_connected);
 
     return data.fill(set<1>(7));
   }};
@@ -97,7 +98,8 @@ TEST_CASE("encoder returns an error of its callback")
   std::array<std::uint8_t, 1> output{};
   const auto refused = encoder.process(output);
   REQUIRE(!refused);
-  CHECK(refused.error() == polyglot::err::id::field_omitted);
+  CHECK(refused.error() == application_error::not_connected);
+  CHECK(refused.error().description().compare("not connected") == 0);
   CHECK(output[0] == 0);
 
   is_ready = true;
@@ -120,7 +122,7 @@ TEST_CASE("encoder supports every framing marker and size policy")
 
   using fixed = polyglot::frame<polyglot::field<1, text<size::fixed<4>>>>;
   CHECK(write_bytes<fixed>([](auto& data) { return data.fill(set<1>("ab")); }) == byte_vector{'a', 'b', 0, 0});
-  CHECK(write_bytes<fixed>([](auto& data) { return data.fill(set<1>("abcde")); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_bytes<fixed>([](auto& data) { return data.fill(set<1>("abcde")); }) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 
   using matched = polyglot::frame<polyglot::field<1, polyglot::enumeration<int, size::matched, polyglot::case_str<1, "ON">, polyglot::case_str<2, "OFF">>>>;
   CHECK(write_text<matched>([](auto& data) { return data.fill(set<1>(2)); }) == "OFF");
@@ -134,8 +136,8 @@ TEST_CASE("encoder reports a content that its prefix cannot state")
   REQUIRE(write(255));
   CHECK(write(255)->size() == 256);
   CHECK(write(255)->front() == 255);
-  CHECK(write(256) == std::unexpected(polyglot::err::id::field_invalid_length));
-  CHECK(write(300) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(write(256) == std::unexpected(polyglot::err::field::invalid_length));
+  CHECK(write(300) == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("encoder needs a value only until fill returns")
@@ -159,24 +161,24 @@ TEST_CASE("encoder needs exactly the room of its frame")
 
   CHECK(write(7) == byte_vector{2, 2, 0x41, 0x42, '4', '2', 3});
   for (std::size_t room = 0; room < 7; ++room)
-    CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(lacks_room(write(room)));
 }
 
 TEST_CASE("encoder returns the error of a field")
 {
   using text_frame = polyglot::frame<polyglot::field<1, text<size::terminated<'\n'>>>>;
-  CHECK(write_text<text_frame>([](auto& data) { return data.fill(set<1>("a\x80")); }) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(write_text<text_frame>([](auto& data) { return data.fill(set<1>("a\x80")); }) == std::unexpected(polyglot::err::codec::invalid_character));
 
   using enum_frame = polyglot::frame<polyglot::field<1, polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>>>;
   CHECK(write_text<enum_frame>([](auto& data) { return data.fill(set<1>(1)); }) == "A");
-  CHECK(write_text<enum_frame>([](auto& data) { return data.fill(set<1>(2)); }) == std::unexpected(polyglot::err::id::field_invalid_enum));
+  CHECK(write_text<enum_frame>([](auto& data) { return data.fill(set<1>(2)); }) == std::unexpected(polyglot::err::field::invalid_enum));
 
   using bytes_frame = polyglot::frame<polyglot::field<1, polyglot::bytes<size::fixed<2>>>>;
-  CHECK(write_bytes<bytes_frame>([](auto& data) { return data.fill(set<1>(std::array<std::uint8_t, 1>{1})); }) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(write_bytes<bytes_frame>([](auto& data) { return data.fill(set<1>(std::array<std::uint8_t, 1>{1})); }) == std::unexpected(polyglot::err::field::invalid_size));
 
   // The first error is returned, although the second field fails as well.
   using two_fields = polyglot::frame<polyglot::field<1, text<size::terminated<'\n'>>>, polyglot::field<2, byte>>;
-  CHECK(write_text<two_fields>([](auto& data) { return data.fill(set<2>(1000), set<1>("\x80")); }) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(write_text<two_fields>([](auto& data) { return data.fill(set<2>(1000), set<1>("\x80")); }) == std::unexpected(polyglot::err::codec::invalid_character));
 }
 
 TEST_CASE("encoder stays usable after an error")

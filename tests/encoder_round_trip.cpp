@@ -10,6 +10,7 @@
 #include <polyglot/codec/ascii_text.hpp>
 
 #include "checksum.hpp"
+#include "written.hpp"
 
 #include <cstdint>
 #include <cstddef>
@@ -139,7 +140,7 @@ namespace
       exact += again && std::ranges::equal(*again, *frame);
 
       const auto shorter = encoder.template process<Message>(std::span{other}.first(random.template number<std::size_t>(0, static_cast<int>(frame->size()) - 1)));
-      rejected += shorter == std::unexpected(polyglot::err::id::codec_value_out_of_range);
+      rejected += lacks_room(shorter);
     }
 
     CHECK(same == runs);

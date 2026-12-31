@@ -30,9 +30,9 @@ TEST_CASE("ASCII float places text first and leaves the other bytes")
   CHECK(codec.decode(exact) == -12.5f);
 
   std::array<std::uint8_t, 4> narrow{};
-  CHECK(codec.encode(-12.5f, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(codec.encode(1.0f, {}) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(codec.decode({}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(codec.encode(-12.5f, narrow) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
+  CHECK(codec.encode(1.0f, {}) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
+  CHECK(codec.decode({}) == std::unexpected(polyglot::err::codec::invalid_format));
 
   std::array<std::uint8_t, 7> guarded{'L', '?', '?', '?', '?', '?', 'R'};
   REQUIRE(codec.encode(-12.5f, std::span{guarded}.subspan(1, 5)) == 5);
@@ -51,7 +51,7 @@ TEST_CASE("ASCII float writing format and precision are compile-time parameters"
   std::array<std::uint8_t, 5> exact{};
   REQUIRE(fixed.encode(12.0f, exact) == exact.size());
   CHECK(ascii_text(exact).compare("12.00") == 0);
-  CHECK(fixed.encode(12.0f, std::span{exact}.first(4)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(fixed.encode(12.0f, std::span{exact}.first(4)) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 
   floating_point<float, std::chars_format::fixed, 0> no_fraction;
   std::array<std::uint8_t, 3> integer{};
@@ -96,9 +96,9 @@ TEST_CASE("ASCII float reader follows the selected format and accepts special va
   CHECK(fixed.decode(ascii_bytes("12.")) == 12.0);
   CHECK(fixed.decode(ascii_bytes(".5")) == 0.5);
   CHECK(fixed.decode(ascii_bytes("-0.25")) == -0.25);
-  CHECK(fixed.decode(ascii_bytes("1e3")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(fixed.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(fixed.decode(ascii_bytes("0x1.8p+1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(fixed.decode(ascii_bytes("1e3")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(fixed.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(fixed.decode(ascii_bytes("0x1.8p+1")) == std::unexpected(polyglot::err::codec::invalid_character));
   const auto negative_zero = fixed.decode(ascii_bytes("-0"));
   REQUIRE(negative_zero);
   CHECK(std::signbit(*negative_zero));
@@ -106,16 +106,16 @@ TEST_CASE("ASCII float reader follows the selected format and accepts special va
   floating_point<double, std::chars_format::scientific, 2> scientific;
   CHECK(scientific.decode(ascii_bytes("1e3")) == 1000.0);
   CHECK(scientific.decode(ascii_bytes("1E+3")) == 1000.0);
-  CHECK(scientific.decode(ascii_bytes("12")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(scientific.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(scientific.decode(ascii_bytes("12")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(scientific.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::codec::invalid_character));
   std::array<std::uint8_t, 5> padded{'1', 'e', '3', 0, 0};
   CHECK(scientific.decode(padded) == 1000.0);
 
   floating_point<double, std::chars_format::general, 2> general;
   CHECK(general.decode(ascii_bytes("12")) == 12.0);
   CHECK(general.decode(ascii_bytes("1e3")) == 1000.0);
-  CHECK(general.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(general.decode(ascii_bytes("0x10")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(general.decode(ascii_bytes("1.8p+1")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(general.decode(ascii_bytes("0x10")) == std::unexpected(polyglot::err::codec::invalid_character));
 
   const auto infinity = fixed.decode(ascii_bytes("inf"));
   REQUIRE(infinity);
@@ -133,18 +133,18 @@ TEST_CASE("ASCII float reader follows the selected format and accepts special va
 TEST_CASE("ASCII float reader rejects malformed and out-of-range input")
 {
   floating_point<float> codec;
-  CHECK(codec.decode(std::array<std::uint8_t, 3>{0, 0, 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(codec.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(codec.decode(ascii_bytes("0x")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{'1', 0, '2', 0}) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("+1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("12,5")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("1e")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("1p")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("0x1p")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("1e3x")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(ascii_bytes("1e1000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(codec.decode(ascii_bytes("1e-1000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(codec.decode(std::array<std::uint8_t, 3>{0, 0, 0}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(codec.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(codec.decode(ascii_bytes("0x")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{'1', 0, '2', 0}) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("+1")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("12,5")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("1e")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("1p")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("0x1p")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("1e3x")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(ascii_bytes("1e1000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(codec.decode(ascii_bytes("1e-1000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
 }
 
 TEST_CASE("ASCII float writes and reads infinity and NaN")

@@ -54,7 +54,7 @@ namespace polyglot::detail
     if (const auto failed = parse_content(content, result))
       return failed;
 
-    return content.is_finished() ? std::nullopt : std::optional{err::id::field_invalid_size};
+    return content.is_finished() ? std::nullopt : std::optional{err::decoder::invalid_size};
   }
 
   //! The sequence must stand behind the content. Missing is the error if something else does. Moves the input behind the sequence.
@@ -120,7 +120,7 @@ namespace polyglot::detail
     if (!content)
       return content.error();
 
-    return parse_ended(input, *content, policy.terminator_sequence, err::id::field_invalid_terminator, result);
+    return parse_ended(input, *content, policy.terminator_sequence, err::decoder::invalid_terminator, result);
   }
 
   //! Only the content itself, or what stands around the element, ends it.
@@ -155,7 +155,7 @@ namespace polyglot::detail
       if constexpr (traits::is_size_policy_quotable<Policy>)
         return parse_element(input, size::implicit{}, result);
       else
-        return err::id::field_invalid_quote;
+        return err::decoder::invalid_quote;
     }
 
     // Behind the opening marker, the closing one ends the content like a terminator.
@@ -166,7 +166,7 @@ namespace polyglot::detail
     if (!content)
       return content.error();
 
-    return parse_ended(input, *content, close.sequence, err::id::field_invalid_quote, result);
+    return parse_ended(input, *content, close.sequence, err::decoder::invalid_quote, result);
   }
 
   //! Only an enumeration has this policy.
@@ -178,7 +178,7 @@ namespace polyglot::detail
       return entry.error();
 
     if (!*entry)
-      return err::id::field_invalid_enum;
+      return err::field::invalid_enum;
 
     return parse_complete(input, input.take((*entry)->sequence.size()), result);
   }

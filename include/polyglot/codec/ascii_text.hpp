@@ -6,7 +6,7 @@
 #include <span>
 #include <expected>
 
-#include <polyglot/error.hpp>
+#include <polyglot/codec/error.hpp>
 
 
 namespace polyglot::codec::ascii
@@ -27,7 +27,7 @@ namespace polyglot::codec::ascii
     static constexpr bool accepts_size(std::size_t) noexcept { return true; }
 
     //! Returns a view of the bytes without the zeros behind the text.
-    constexpr std::expected<std::string_view, error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::string_view, codec_error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       std::size_t text_size = bytes.size();
       bool padding = false;
@@ -35,7 +35,7 @@ namespace polyglot::codec::ascii
       for (std::size_t i = 0; i < bytes.size(); ++i)
       {
         if (bytes[i] > 0x7F)
-          return std::unexpected(err::id::codec_invalid_character);
+          return std::unexpected(err::codec::invalid_character);
         if (bytes[i] == 0)
         {
           if (!padding)
@@ -43,21 +43,21 @@ namespace polyglot::codec::ascii
           padding = true;
         }
         else if (padding)
-          return std::unexpected(err::id::codec_invalid_format);
+          return std::unexpected(err::codec::invalid_format);
       }
 
       return std::string_view{reinterpret_cast<const char*>(bytes.data()), text_size};
     }
 
     //! Copies the text to the start of the output, and returns its size.
-    constexpr std::expected<std::size_t, error> encode(std::string_view value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, codec_error> encode(std::string_view value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (value.size() > bytes.size())
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::codec::output_buffer_too_small);
 
       for (char character : value)
         if (character == 0 || static_cast<unsigned char>(character) > 0x7F)
-          return std::unexpected(err::id::codec_invalid_character);
+          return std::unexpected(err::codec::invalid_character);
 
       for (std::size_t i = 0; i < value.size(); ++i)
         bytes[i] = static_cast<std::uint8_t>(value[i]);

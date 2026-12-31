@@ -45,7 +45,7 @@ namespace
     std::expected<std::size_t, polyglot::error> encode(std::string_view value, std::span<std::uint8_t> output) const noexcept
     {
       if (value.size() > output.size())
-        return std::unexpected(polyglot::err::id::codec_value_out_of_range);
+        return std::unexpected(polyglot::err::codec::output_buffer_too_small);
 
       std::ranges::fill(output, std::uint8_t{' '});
       std::ranges::copy(value, output.begin());
@@ -78,12 +78,12 @@ TEST_CASE("encoder rejects an integer that its field cannot hold")
 {
   auto write = []<typename T>(T value) { return write_text<decimal_frame<std::uint16_t>>([&](auto& data) { return data.fill(set<1>(value)); }); };
 
-  CHECK(write(70000) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(write(65536LL) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(write(-1) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write(70000) == std::unexpected(polyglot::err::encoder::value_out_of_range));
+  CHECK(write(65536LL) == std::unexpected(polyglot::err::encoder::value_out_of_range));
+  CHECK(write(-1) == std::unexpected(polyglot::err::encoder::value_out_of_range));
 
   CHECK(write_text<decimal_frame<std::int8_t>>([](auto& data) { return data.fill(set<1>(-128)); }) == "-128;");
-  CHECK(write_text<decimal_frame<std::int8_t>>([](auto& data) { return data.fill(set<1>(128U)); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_text<decimal_frame<std::int8_t>>([](auto& data) { return data.fill(set<1>(128U)); }) == std::unexpected(polyglot::err::encoder::value_out_of_range));
 }
 
 TEST_CASE("encoder accepts characters by their number")
@@ -95,14 +95,14 @@ TEST_CASE("encoder accepts characters by their number")
   CHECK(write(u8'#') == byte_vector{0x23});
   CHECK(write(L'#') == byte_vector{0x23});
   CHECK(write(U'\u00E9') == byte_vector{0xE9});
-  CHECK(write(U'\u0416') == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write(U'\u0416') == std::unexpected(polyglot::err::encoder::value_out_of_range));
   CHECK(write_text<decimal_frame<std::uint16_t>>([](auto& data) { return data.fill(set<1>('#')); }) == "35;");
 
   // The field may hold a character as well.
   using letter_frame = polyglot::frame<polyglot::field<1, polyglot::enumeration<char, size::fixed<1>, polyglot::case_byte<'A', 'A'>, polyglot::case_byte<'B', 'B'>>>>;
   CHECK(write_text<letter_frame>([](auto& data) { return data.fill(set<1>('B')); }) == "B");
   CHECK(write_text<letter_frame>([](auto& data) { return data.fill(set<1>(66)); }) == "B");
-  CHECK(write_text<letter_frame>([](auto& data) { return data.fill(set<1>(1000)); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_text<letter_frame>([](auto& data) { return data.fill(set<1>(1000)); }) == std::unexpected(polyglot::err::encoder::value_out_of_range));
 }
 
 TEST_CASE("encoder accepts every source of a text")
@@ -158,14 +158,14 @@ TEST_CASE("encoder gives a text codec the width of its field")
 
   // A field tests its room before the characters.
   using narrow = polyglot::frame<polyglot::field<1, polyglot::value<std::string_view, size::fixed<2>, polyglot::codec::ascii::text>>>;
-  CHECK(write_text<narrow>([](auto& data) { return data.fill(set<1>("abc\x80")); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_text<narrow>([](auto& data) { return data.fill(set<1>("abc\x80")); }) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 }
 
 TEST_CASE("encoder gives a binary value the width of its field")
 {
   using narrow = polyglot::frame<polyglot::field<1, polyglot::value<std::uint32_t, size::fixed<3>, polyglot::codec::bin::integer_be<std::uint32_t>>>>;
   CHECK(write_bytes<narrow>([](auto& data) { return data.fill(set<1>(258)); }) == byte_vector{0, 1, 2});
-  CHECK(write_bytes<narrow>([](auto& data) { return data.fill(set<1>(0x01000000)); }) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_bytes<narrow>([](auto& data) { return data.fill(set<1>(0x01000000)); }) == std::unexpected(polyglot::err::codec::value_out_of_range));
 
   using open = polyglot::frame<polyglot::field<1, polyglot::value<std::uint32_t, size::implicit, polyglot::codec::bin::integer_be<std::uint32_t>>>, polyglot::stop<3>>;
   CHECK(write_bytes<open>([](auto& data) { return data.fill(set<1>(258)); }) == byte_vector{0, 0, 1, 2, 3});

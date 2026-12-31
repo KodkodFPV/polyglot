@@ -112,7 +112,8 @@ namespace polyglot
      * @param given  A polyglot::set for every other field of the frame and of the message, in any order. A missing, repeated, or unknown one does not compile.
      *
      * @return The bytes of the frame, as a view of the output of encoder::process().
-     * @retval err::id  The first error, for example of a value that does not fit its field.
+     * @retval err::codec::output_buffer_too_small, err::field::output_buffer_too_small  The output has no room for the frame, or a value is too wide for its field.
+     * @retval err::encoder, err::field, err::codec  Another error, also one of an own codec, for example of a value that does not fit its field. The first one counts.
      */
     template<typename... Given>
     [[nodiscard]] std::expected<std::span<const std::uint8_t>, error> fill(Given&&... given)
@@ -237,8 +238,8 @@ namespace polyglot
      * @param output  The memory for the frame. No value may stand in it. After an error, its bytes are unspecified.
      *
      * @return The bytes of the frame, as a view of the output.
-     * @retval err::id::codec_value_out_of_range  The output is too small, or a value does not fit its field.
-     * @retval err::id                            Another error of a value, or the one that the callback returned.
+     * @retval err::codec::output_buffer_too_small, err::field::output_buffer_too_small  The output has no room for the frame, or a value is too wide for its field.
+     * @retval err::encoder, err::field, err::codec  Another error of a value, or the one that an own codec or the callback returned.
      */
     template<typename Message = void>
     std::expected<std::span<const std::uint8_t>, error> process(std::span<std::uint8_t> output)

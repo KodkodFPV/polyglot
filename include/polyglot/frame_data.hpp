@@ -8,7 +8,7 @@
 #include <span>
 #include <expected>
 
-#include <polyglot/error.hpp>
+#include <polyglot/frame_data/error.hpp>
 
 #include <polyglot/schema/fields/containers.hpp>
 #include <polyglot/schema/fields/contents.hpp>
@@ -71,11 +71,11 @@ namespace polyglot
      * @param output  The memory for the text.
      *
      * @return The text, as a view of the output.
-     * @retval err::id::field_omitted             The position is omitted, or the optional field is absent.
-     * @retval err::id::codec_value_out_of_range  The output is too small.
+     * @retval err::data::omitted                  The position is omitted, or the optional field is absent.
+     * @retval err::data::output_buffer_too_small  The output is too small.
      */
     template<auto Id>
-    std::expected<std::string_view, error> get(std::span<char> output) const
+    std::expected<std::string_view, data_error> get(std::span<char> output) const
       requires (traits::position_id<Id, Container> != traits::npos && detail::is_text<field_type<Id>>)
     {
       return copy(detail::get_field<Id>(m_storage), output);
@@ -101,10 +101,10 @@ namespace polyglot
      * @param output  The memory for the text.
      *
      * @return The text, as a view of the output.
-     * @retval err::id::field_omitted             The position is omitted, or stands behind the last element.
-     * @retval err::id::codec_value_out_of_range  The output is too small.
+     * @retval err::data::omitted                  The position is omitted, or stands behind the last element.
+     * @retval err::data::output_buffer_too_small  The output is too small.
      */
-    std::expected<std::string_view, error> get(std::size_t index, std::span<char> output) const
+    std::expected<std::string_view, data_error> get(std::size_t index, std::span<char> output) const
       requires (traits::is_list<Container> && detail::is_text<detail::storage<typename Container::element_type>>)
     {
       return copy(m_storage.elements[index], output);
@@ -127,10 +127,10 @@ namespace polyglot
   private:
     //! Copies a text, unless its position is omitted.
     template<typename Element>
-    static std::expected<std::string_view, error> copy(const detail::storage<Element>& element, std::span<char> output)
+    static std::expected<std::string_view, data_error> copy(const detail::storage<Element>& element, std::span<char> output)
     {
       if (!element.value)
-        return std::unexpected(err::id::field_omitted);
+        return std::unexpected(err::data::omitted);
 
       return detail::copy_text(*element.value, element.quote, output);
     }
@@ -210,11 +210,11 @@ namespace polyglot
      * @param output  The memory for the text.
      *
      * @return The text, as a view of the output.
-     * @retval err::id::field_omitted             The position is omitted, or the optional field is absent.
-     * @retval err::id::codec_value_out_of_range  The output is too small.
+     * @retval err::data::omitted                  The position is omitted, or the optional field is absent.
+     * @retval err::data::output_buffer_too_small  The output is too small.
      */
     template<auto Id>
-    std::expected<std::string_view, error> get(std::span<char> output) const
+    std::expected<std::string_view, data_error> get(std::span<char> output) const
       requires requires(const scope_type<Id>& scope) { scope.template get<Id>(output); }
     {
       return get_scope<Id>().template get<Id>(output);

@@ -11,7 +11,7 @@
 #include <expected>
 #include <system_error>
 
-#include <polyglot/error.hpp>
+#include <polyglot/codec/error.hpp>
 #include <polyglot/codec/ascii_zeros.hpp>
 
 
@@ -53,10 +53,10 @@ namespace polyglot::codec::ascii
     }
 
     //! Returns the error of bytes that are no such number, or nothing.
-    static constexpr std::optional<error> is_valid(std::span<const std::uint8_t> bytes)
+    static constexpr std::optional<codec_error> is_valid(std::span<const std::uint8_t> bytes)
     {
       if (bytes.empty())
-        return err::id::codec_invalid_format;
+        return err::codec::invalid_format;
 
       if constexpr (std::is_signed_v<T>)
       {
@@ -64,7 +64,7 @@ namespace polyglot::codec::ascii
           bytes = bytes.subspan(1);
 
         if (bytes.empty() || bytes.front() == 0x00)
-          return err::id::codec_invalid_format;
+          return err::codec::invalid_format;
       }
 
       bool has_digit = false;
@@ -75,7 +75,7 @@ namespace polyglot::codec::ascii
         if (byte == 0x00)
           padding = true;
         else if (padding || byte < '0' || byte > '9')
-          return err::id::codec_invalid_character;
+          return err::codec::invalid_character;
         else
           has_digit = true;
       }
@@ -83,11 +83,11 @@ namespace polyglot::codec::ascii
       if (has_digit)
         return std::nullopt;
 
-      return err::id::codec_invalid_format;
+      return err::codec::invalid_format;
     }
 
     //! Returns the value of the bytes.
-    constexpr std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, codec_error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
       if (invalid)
@@ -101,21 +101,21 @@ namespace polyglot::codec::ascii
 
       const auto result = std::from_chars(first, last, value, 10);
       if (result.ec == std::errc::invalid_argument || result.ptr != last)
-        return std::unexpected(err::id::codec_invalid_format);
+        return std::unexpected(err::codec::invalid_format);
       if (result.ec == std::errc::result_out_of_range)
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::codec::value_out_of_range);
 
       return value;
     }
 
     //! Writes the value at the start of the output, and returns the number of bytes.
-    constexpr std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, codec_error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       char* first = reinterpret_cast<char*>(bytes.data());
       char* last = reinterpret_cast<char*>(first + bytes.size());
       const auto result = std::to_chars(first, last, value, 10);
       if (result.ec == std::errc::value_too_large)
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::codec::output_buffer_too_small);
 
       return detail::fill_zeros<Width>(bytes, static_cast<std::size_t>(result.ptr - first));
     }

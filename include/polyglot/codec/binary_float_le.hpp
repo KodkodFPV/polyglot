@@ -8,7 +8,7 @@
 #include <span>
 #include <expected>
 
-#include <polyglot/error.hpp>
+#include <polyglot/codec/error.hpp>
 
 
 namespace polyglot::codec::bin
@@ -40,10 +40,10 @@ namespace polyglot::codec::bin
     }
 
     //! Returns the value of the bytes.
-    constexpr std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, codec_error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(err::id::codec_invalid_size);
+        return std::unexpected(err::codec::invalid_size);
 
       bits_type bits{};
       for (std::size_t i = 0; i < bytes.size(); ++i)
@@ -53,10 +53,10 @@ namespace polyglot::codec::bin
     }
 
     //! Writes the value over the whole output, and returns its size.
-    constexpr std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, codec_error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       if (!accepts_size(bytes.size()))
-        return std::unexpected(err::id::codec_invalid_size);
+        return std::unexpected(err::codec::invalid_size);
 
       const auto bits = std::bit_cast<bits_type>(value);
       for (std::size_t i = 0; i < bytes.size(); ++i)

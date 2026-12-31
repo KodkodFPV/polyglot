@@ -22,19 +22,19 @@ TEST_CASE("ASCII decimal integer codec")
   CHECK(signed_codec.decode(ascii_bytes("00042")) == 42);
   CHECK(signed_codec.decode(ascii_bytes("-9223372036854775808")) == std::numeric_limits<std::int64_t>::min());
   CHECK(signed_codec.decode(ascii_bytes("9223372036854775807")) == std::numeric_limits<std::int64_t>::max());
-  CHECK(signed_codec.decode(ascii_bytes("-9223372036854775809")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(signed_codec.decode(ascii_bytes("9223372036854775808")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(signed_codec.decode(ascii_bytes("+42")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(signed_codec.decode(ascii_bytes("4 2")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(signed_codec.decode(ascii_bytes("42x")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(signed_codec.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(signed_codec.decode(ascii_bytes("-9223372036854775809")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(signed_codec.decode(ascii_bytes("9223372036854775808")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(signed_codec.decode(ascii_bytes("+42")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(signed_codec.decode(ascii_bytes("4 2")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(signed_codec.decode(ascii_bytes("42x")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(signed_codec.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::codec::invalid_format));
 
   decimal<std::uint64_t> unsigned_codec;
   CHECK(unsigned_codec.decode(ascii_bytes("18446744073709551615")) == std::numeric_limits<std::uint64_t>::max());
-  CHECK(unsigned_codec.decode(ascii_bytes("18446744073709551616")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(unsigned_codec.decode(ascii_bytes("-1")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(unsigned_codec.decode(ascii_bytes("18446744073709551616")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(unsigned_codec.decode(ascii_bytes("-1")) == std::unexpected(polyglot::err::codec::invalid_character));
   std::array<std::uint8_t, 1> narrow{'Z'};
-  CHECK(signed_codec.encode(-42, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(signed_codec.encode(-42, narrow) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
   std::array<std::uint8_t, 5> oversized{'?', '?', '?', '?', '?'};
   REQUIRE(signed_codec.encode(-42, oversized) == 3);
   CHECK(ascii_text(oversized).compare("-42??") == 0);
@@ -44,16 +44,16 @@ TEST_CASE("ASCII decimal integer codec")
 TEST_CASE("ASCII decimal rejects misplaced zero bytes")
 {
   decimal<std::int16_t> codec;
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{0, 0, 0, 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{0, 0, '4', '2'}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{'4', 0, '2', 0}) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{0, 0, 0, 0}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{0, 0, '4', '2'}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{'4', 0, '2', 0}) == std::unexpected(polyglot::err::codec::invalid_character));
 }
 
 TEST_CASE("ASCII decimal encoder failure stays within the caller span")
 {
   std::array<std::uint8_t, 5> guarded{'L', 'Z', 'Z', 'Z', 'R'};
   auto output = std::span{guarded}.subspan(1, 3);
-  CHECK(decimal<std::int16_t>{}.encode(-1234, output) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(decimal<std::int16_t>{}.encode(-1234, output) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
   CHECK(guarded.front() == 'L');
   CHECK(guarded.back() == 'R');
 }

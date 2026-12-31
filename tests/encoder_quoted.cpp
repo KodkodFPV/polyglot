@@ -147,7 +147,7 @@ TEST_CASE("encoder needs exactly the room of an escaped text")
   const std::string_view value = R"("a\)";
   CHECK(write_quoted<double_quote>(value, 7) == R"("\"a\\")");
   for (std::size_t room = 0; room < 7; ++room)
-    CHECK(write_quoted<double_quote>(value, room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(lacks_room(write_quoted<double_quote>(value, room)));
 }
 
 TEST_CASE("encoder counts escapes in a fixed size")
@@ -159,7 +159,7 @@ TEST_CASE("encoder counts escapes in a fixed size")
   using namespace std::string_literals;
   CHECK(write("a\"") == "\"a\\\"\0xy\""s);
   CHECK(write("ab\"") == "\"ab\\\"xy\""s);
-  CHECK(write("abc\"") == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write("abc\"") == std::unexpected(polyglot::err::field::output_buffer_too_small));
 }
 
 TEST_CASE("encoder uses the innermost quotes for a text")

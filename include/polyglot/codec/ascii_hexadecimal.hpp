@@ -12,7 +12,7 @@
 #include <expected>
 #include <system_error>
 
-#include <polyglot/error.hpp>
+#include <polyglot/codec/error.hpp>
 #include <polyglot/codec/ascii_zeros.hpp>
 
 
@@ -78,7 +78,7 @@ namespace polyglot::codec::ascii
     }
 
     //! Returns the error of bytes that are no such number, or nothing.
-    static constexpr std::optional<error> is_valid(std::span<const std::uint8_t> bytes) noexcept
+    static constexpr std::optional<codec_error> is_valid(std::span<const std::uint8_t> bytes) noexcept
     {
       if constexpr (std::is_signed_v<T>)
         if (!bytes.empty() && bytes.front() == '-')
@@ -88,7 +88,7 @@ namespace polyglot::codec::ascii
       {
         constexpr auto prefix_letter = Prefix == hex::prefix::lower ? 'x' : 'X';
         if (bytes.size() < prefix_size || bytes[0] != '0' || bytes[1] != prefix_letter)
-          return err::id::codec_invalid_format;
+          return err::codec::invalid_format;
         bytes = bytes.subspan(prefix_size);
       }
 
@@ -109,18 +109,18 @@ namespace polyglot::codec::ascii
         if constexpr (LetterCase != hex::letter_case::lower)
           valid = valid || (byte >= 'A' && byte <= 'F');
         if (padding || !valid)
-          return err::id::codec_invalid_character;
+          return err::codec::invalid_character;
         has_digit = true;
       }
 
       if (has_digit)
         return std::nullopt;
 
-      return err::id::codec_invalid_format;
+      return err::codec::invalid_format;
     }
 
     //! Returns the value of the bytes.
-    constexpr std::expected<T, error> decode(std::span<const std::uint8_t> bytes) const noexcept
+    constexpr std::expected<T, codec_error> decode(std::span<const std::uint8_t> bytes) const noexcept
     {
       auto invalid = is_valid(bytes);
       if (invalid)
@@ -135,17 +135,17 @@ namespace polyglot::codec::ascii
 
       const auto result = std::from_chars(first, last, magnitude, 16);
       if (result.ec == std::errc::result_out_of_range)
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::codec::value_out_of_range);
 
       const auto limit = static_cast<unsigned_type>(std::numeric_limits<T>::max()) + (negative ? 1u : 0u);
       if (magnitude > limit)
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::codec::value_out_of_range);
 
       return static_cast<T>(negative ? unsigned_type{} - magnitude : magnitude);
     }
 
     //! Writes the value at the start of the output, and returns the number of bytes.
-    constexpr std::expected<std::size_t, error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
+    constexpr std::expected<std::size_t, codec_error> encode(T value, std::span<std::uint8_t> bytes) const noexcept
     {
       auto magnitude = static_cast<unsigned_type>(value);
       bool negative = false;
@@ -160,7 +160,7 @@ namespace polyglot::codec::ascii
       const std::size_t digits_start = prefix_size + (negative ? 1 : 0);
       const std::size_t size = digits_start + digits;
       if (bytes.size() < std::max(Width, size))
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::codec::output_buffer_too_small);
 
       if (negative)
         bytes.front() = '-';

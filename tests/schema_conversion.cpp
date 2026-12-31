@@ -149,7 +149,16 @@ TEST_CASE("a fixed field gives its codec exactly its width")
   output.fill('?');
   CHECK(narrow::encode(255, output) == 1);
   CHECK(output == bytes{0xFF, '?', '?', '?'});
-  CHECK(narrow::encode(256, output) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(narrow::encode(256, output) == std::unexpected(err::codec::value_out_of_range));
+}
+
+TEST_CASE("a text of an open size reports a missing room")
+{
+  using name = polyglot::value<std::string_view, size::implicit, polyglot::codec::ascii::text>;
+
+  std::array<std::uint8_t, 2> output{};
+  CHECK(name::encode("abc", output) == std::unexpected(err::codec::output_buffer_too_small));
+  CHECK(name::encode("ab", output) == 2);
 }
 
 TEST_CASE("a value does not write beyond its fixed field")
@@ -158,7 +167,7 @@ TEST_CASE("a value does not write beyond its fixed field")
 
   std::array<std::uint8_t, 8> output{};
   CHECK(name::encode("HELL", output) == 4);
-  CHECK(name::encode("HELLO", output) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(name::encode("HELLO", output) == std::unexpected(err::codec::output_buffer_too_small));
   CHECK(output[4] == 0);
 }
 
@@ -175,34 +184,34 @@ TEST_CASE("a field reports the value bytes that it rejects")
 {
   const std::array<std::uint8_t, 1> input{'x'};
 
-  CHECK(polyglot::start<'a'>::decode(input) == std::unexpected(err::id::field_invalid_start));
-  CHECK(polyglot::stop<'a'>::decode(input) == std::unexpected(err::id::field_invalid_stop));
-  CHECK(polyglot::delimiter<'a'>::decode(input) == std::unexpected(err::id::field_invalid_delimiter));
-  CHECK(state<size::implicit>::decode(input) == std::unexpected(err::id::field_invalid_enum));
-  CHECK(length<1, decimal>::decode(input) == std::unexpected(err::id::field_invalid_length));
-  CHECK(checksum<1, decimal>::decode(input) == std::unexpected(err::id::checksum_invalid));
+  CHECK(polyglot::start<'a'>::decode(input) == std::unexpected(err::field::invalid_start));
+  CHECK(polyglot::stop<'a'>::decode(input) == std::unexpected(err::field::invalid_stop));
+  CHECK(polyglot::delimiter<'a'>::decode(input) == std::unexpected(err::field::invalid_delimiter));
+  CHECK(state<size::implicit>::decode(input) == std::unexpected(err::field::invalid_enum));
+  CHECK(length<1, decimal>::decode(input) == std::unexpected(err::codec::invalid_character));
+  CHECK(checksum<1, decimal>::decode(input) == std::unexpected(err::codec::invalid_character));
 }
 
 TEST_CASE("an enumeration does not write a value without a case")
 {
   std::array<std::uint8_t, 4> output{};
-  CHECK(state<size::implicit>::encode(3, output) == std::unexpected(err::id::field_invalid_enum));
+  CHECK(state<size::implicit>::encode(3, output) == std::unexpected(err::field::invalid_enum));
 }
 
 TEST_CASE("a length does not write a size that it cannot state")
 {
   std::array<std::uint8_t, 2> output{};
   CHECK(length<1, u8>::encode(255, std::span{output}.first(1)) == 1);
-  CHECK(length<1, u8>::encode(256, std::span{output}.first(1)) == std::unexpected(err::id::field_invalid_length));
+  CHECK(length<1, u8>::encode(256, std::span{output}.first(1)) == std::unexpected(err::field::invalid_length));
   CHECK(length<2, decimal>::encode(99, output) == 2);
-  CHECK(length<2, decimal>::encode(100, output) == std::unexpected(err::id::field_invalid_length));
+  CHECK(length<2, decimal>::encode(100, output) == std::unexpected(err::codec::output_buffer_too_small));
 }
 
 TEST_CASE("a checksum does not write a value that does not fit")
 {
   std::array<std::uint8_t, 2> output{};
   CHECK(checksum<2, decimal>::encode(99, output) == 2);
-  CHECK(checksum<2, decimal>::encode(100, output) == std::unexpected(err::id::checksum_invalid));
+  CHECK(checksum<2, decimal>::encode(100, output) == std::unexpected(err::codec::output_buffer_too_small));
 }
 
 TEST_CASE("bytes of a fixed size are not padded or cut")
@@ -212,8 +221,8 @@ TEST_CASE("bytes of a fixed size are not padded or cut")
   const std::array<std::uint8_t, 5> input{1, 2, 3, 4, 5};
   std::array<std::uint8_t, 8> output{};
   CHECK(four::encode(std::span{input}.first(4), output) == 4);
-  CHECK(four::encode(std::span{input}.first(2), output) == std::unexpected(err::id::field_invalid_size));
-  CHECK(four::encode(input, output) == std::unexpected(err::id::field_invalid_size));
+  CHECK(four::encode(std::span{input}.first(2), output) == std::unexpected(err::field::invalid_size));
+  CHECK(four::encode(input, output) == std::unexpected(err::field::invalid_size));
 }
 
 TEST_CASE("a field needs room for its bytes")
@@ -221,11 +230,11 @@ TEST_CASE("a field needs room for its bytes")
   const std::array<std::uint8_t, 2> input{0x41, 0x42};
 
   std::array<std::uint8_t, 1> output{};
-  CHECK(polyglot::start<0xAA, 0x55>::encode(output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(polyglot::stop<0xAA, 0x55>::encode(output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(polyglot::delimiter<0xAA, 0x55>::encode(output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(state<size::implicit>::encode(2, output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(rest::encode(input, output) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(polyglot::start<0xAA, 0x55>::encode(output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(polyglot::stop<0xAA, 0x55>::encode(output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(polyglot::delimiter<0xAA, 0x55>::encode(output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(state<size::implicit>::encode(2, output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(rest::encode(input, output) == std::unexpected(err::field::output_buffer_too_small));
 }
 
 TEST_CASE("a fixed field needs room for its whole width")
@@ -233,10 +242,10 @@ TEST_CASE("a fixed field needs room for its whole width")
   using number = polyglot::value<std::uint16_t, size::fixed<2>, u16_be>;
 
   std::array<std::uint8_t, 1> output{'?'};
-  CHECK(number::encode(1, output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(state<size::fixed<4>>::encode(1, output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(length<2, decimal>::encode(1, output) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(checksum<2, decimal>::encode(1, output) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(number::encode(1, output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(state<size::fixed<4>>::encode(1, output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(length<2, decimal>::encode(1, output) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(checksum<2, decimal>::encode(1, output) == std::unexpected(err::field::output_buffer_too_small));
   CHECK(output[0] == '?');
 }
 
@@ -258,20 +267,20 @@ TEST_CASE("a size prefix converts in both directions")
 TEST_CASE("a size prefix reports a size that it cannot state")
 {
   std::array<std::uint8_t, 2> output{};
-  CHECK(size::dynamic<1, u8>::encode(256, output) == std::unexpected(err::id::field_invalid_length));
-  CHECK(size::dynamic<2, decimal>::encode(100, output) == std::unexpected(err::id::field_invalid_length));
-  CHECK(size::dynamic<2, u16_be>::encode(1, std::span{output}.first(1)) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(size::dynamic<1, u8>::encode(256, output) == std::unexpected(err::field::invalid_length));
+  CHECK(size::dynamic<2, decimal>::encode(100, output) == std::unexpected(err::codec::output_buffer_too_small));
+  CHECK(size::dynamic<2, u16_be>::encode(1, std::span{output}.first(1)) == std::unexpected(err::field::output_buffer_too_small));
 }
 
 TEST_CASE("a size prefix rejects bytes without a usable size")
 {
   using u64 = polyglot::codec::bin::integer_le<std::uint64_t>;
 
-  CHECK(size::dynamic<1, decimal>::decode(std::array<std::uint8_t, 1>{'x'}) == std::unexpected(err::id::field_invalid_length));
+  CHECK(size::dynamic<1, decimal>::decode(std::array<std::uint8_t, 1>{'x'}) == std::unexpected(err::codec::invalid_character));
 
   std::array<std::uint8_t, 8> largest{};
   largest.fill(0xFF);
-  CHECK(size::dynamic<8, u64>::decode(largest) == std::unexpected(err::id::field_invalid_length));
+  CHECK(size::dynamic<8, u64>::decode(largest) == std::unexpected(err::field::invalid_length));
 }
 
 template<typename SizePolicy>
@@ -285,8 +294,8 @@ void check_open_value()
   CHECK(output == bytes{0x00, 0x05, '?', '?'});
 
   output.fill('?');
-  CHECK(number::encode(5, std::span{output}.first(1)) == std::unexpected(err::id::codec_value_out_of_range));
-  CHECK(number::encode(5, {}) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(number::encode(5, std::span{output}.first(1)) == std::unexpected(err::field::output_buffer_too_small));
+  CHECK(number::encode(5, {}) == std::unexpected(err::field::output_buffer_too_small));
   CHECK(output == bytes{'?', '?', '?', '?'});
 }
 
@@ -308,9 +317,9 @@ TEST_CASE("missing room is reported before a value that does not fit")
   std::array<std::uint8_t, 1> output{};
   for (const std::size_t count : {100u, 300u})
   {
-    CHECK(length<2, decimal>::encode(count, output) == std::unexpected(err::id::codec_value_out_of_range));
-    CHECK(size::dynamic<2, decimal>::encode(count, output) == std::unexpected(err::id::codec_value_out_of_range));
+    CHECK(length<2, decimal>::encode(count, output) == std::unexpected(err::field::output_buffer_too_small));
+    CHECK(size::dynamic<2, decimal>::encode(count, output) == std::unexpected(err::field::output_buffer_too_small));
   }
 
-  CHECK(checksum<2, decimal>::encode(100, output) == std::unexpected(err::id::codec_value_out_of_range));
+  CHECK(checksum<2, decimal>::encode(100, output) == std::unexpected(err::field::output_buffer_too_small));
 }

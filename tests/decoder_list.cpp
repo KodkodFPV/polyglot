@@ -47,7 +47,7 @@ TEST_CASE("decoder list counts record bytes, not records")
 
   // A content length that is not a whole number of records is invalid.
   const std::array<std::uint8_t, 5> partial{4, 1, 0x01, 0x02, 2};
-  CHECK(decoder.process(partial) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(partial) == std::unexpected(polyglot::err::decoder::invalid_size));
   CHECK(calls == 2);
 }
 
@@ -62,10 +62,10 @@ TEST_CASE("decoder list validates its count bounds")
   CHECK(decoder.process(two) == two.size());
 
   const std::array<std::uint8_t, 4> one{3, 1, 0x01, 0x02};
-  CHECK(decoder.process(one) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(one) == std::unexpected(polyglot::err::decoder::invalid_count));
 
   const std::array<std::uint8_t, 13> four{12, 1, 0, 0, 2, 0, 0, 3, 0, 0, 4, 0, 0};
-  CHECK(decoder.process(four) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(four) == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder list clears positions beyond its count")
@@ -122,7 +122,7 @@ TEST_CASE("decoder list divides a known content into elements")
   CHECK(calls == 1);
 
   const std::array<std::uint8_t, 4> partial{3, 'A', 'B', 'C'};
-  CHECK(decoder.process(partial) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(partial) == std::unexpected(polyglot::err::decoder::invalid_size));
   CHECK(calls == 1);
 }
 
@@ -161,6 +161,6 @@ TEST_CASE("decoder list reports element errors only after its content arrives")
 
   // The first element is already invalid, but the list still waits for its second byte.
   const std::array<std::uint8_t, 3> input{2, 'X', 'A'};
-  CHECK(decoder.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::id::frame_not_ready));
-  CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::field_invalid_enum));
+  CHECK(decoder.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
+  CHECK(decoder.process(input) == std::unexpected(polyglot::err::field::invalid_enum));
 }

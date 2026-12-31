@@ -67,8 +67,8 @@ TEST_CASE("encoder reports a range that the length cannot state")
   auto write = [](std::size_t count) { return write_bytes<frame>([&](auto& data) { return data.fill(set<1>(byte_vector(count, 0x41))); }); };
 
   CHECK(write(255));
-  CHECK(write(256) == std::unexpected(polyglot::err::id::field_invalid_length));
-  CHECK(write(300) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(write(256) == std::unexpected(polyglot::err::field::invalid_length));
+  CHECK(write(300) == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("encoder reports a checksum that does not fit its field")
@@ -76,7 +76,7 @@ TEST_CASE("encoder reports a checksum that does not fit its field")
   using decimal = polyglot::codec::ascii::decimal<std::uint8_t>;
   using frame = polyglot::frame<two_bytes, polyglot::checksum<std::uint8_t, 2, 0, 0, decimal, checksum8>>;
   CHECK(write_bytes<frame>([](auto& data) { return data.fill(set<1>(std::array<std::uint8_t, 2>{40, 2})); }) == byte_vector{40, 2, '4', '2'});
-  CHECK(write_bytes<frame>([](auto& data) { return data.fill(set<1>(letters)); }) == std::unexpected(polyglot::err::id::checksum_invalid));
+  CHECK(write_bytes<frame>([](auto& data) { return data.fill(set<1>(letters)); }) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 }
 
 TEST_CASE("encoder needs exactly the room of a frame with calculated fields")
@@ -86,5 +86,5 @@ TEST_CASE("encoder needs exactly the room of a frame with calculated fields")
 
   CHECK(write(6) == byte_vector{2, 2, 0x41, 0x42, 0x85, 3});
   for (std::size_t room = 0; room < 6; ++room)
-    CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(lacks_room(write(room)));
 }

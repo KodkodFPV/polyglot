@@ -193,7 +193,7 @@ namespace polyglot
 
         // Empty content has no positions at all.
         if (sizeof...(Fields) == 1 && !holds_element)
-          result.fail(err::id::container_invalid_count);
+          result.fail(err::encoder::invalid_count);
       };
 
       [&]<std::size_t... I>(std::index_sequence<I...>) { (write.template operator()<I>(), ...); }(std::index_sequence_for<Fields...>{});

@@ -85,7 +85,7 @@ namespace polyglot::detail
     constexpr std::expected<reader, error> within(const size::active_quote& quote, const ending& close) const
     {
       if (close.sequence.size() > m_end)
-        return std::unexpected(err::id::field_invalid_quote);
+        return std::unexpected(err::decoder::invalid_quote);
 
       auto result = rest();
       result.m_reserved = 0;
@@ -220,7 +220,7 @@ namespace polyglot::detail
           return take(m_end);
 
         if (probe.available().empty())
-          return std::unexpected(err::id::frame_not_ready);
+          return std::unexpected(err::decoder::frame_not_ready);
 
         probe.advance(1);
       }
