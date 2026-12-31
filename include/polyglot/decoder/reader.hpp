@@ -54,7 +54,7 @@ namespace polyglot::detail
     }
 
     //! Leaves the last bytes to the elements behind this one.
-    constexpr std::expected<reader, err::id> before(std::size_t suffix) const
+    constexpr std::expected<reader, error> before(std::size_t suffix) const
     {
       if (suffix > m_end)
         return std::unexpected(m_overflow);
@@ -68,7 +68,7 @@ namespace polyglot::detail
     }
 
     //! Only the terminator may end this reader before its known end, which must have room for it.
-    constexpr std::expected<reader, err::id> until(const ending& terminator) const
+    constexpr std::expected<reader, error> until(const ending& terminator) const
     {
       if (terminator.sequence.size() > m_end)
         return std::unexpected(m_overflow);
@@ -82,7 +82,7 @@ namespace polyglot::detail
     }
 
     //! The same for the closing marker of an enclosure, which brings its escape.
-    constexpr std::expected<reader, err::id> within(const size::active_quote& quote, const ending& close) const
+    constexpr std::expected<reader, error> within(const size::active_quote& quote, const ending& close) const
     {
       if (close.sequence.size() > m_end)
         return std::unexpected(err::id::field_invalid_quote);
@@ -146,7 +146,7 @@ namespace polyglot::detail
     }
 
     //! Does the content end here? Reserved bytes hide the sequence behind them, and an escape the closing marker in it.
-    constexpr std::expected<bool, err::id> ends() const
+    constexpr std::expected<bool, error> ends() const
     {
       if (is_finished())
         return true;
@@ -156,7 +156,7 @@ namespace polyglot::detail
           return escaped.transform([](std::size_t) { return false; });
 
       // A complete sequence decides, even if another is incomplete.
-      std::expected<bool, err::id> result = false;
+      std::expected<bool, error> result = false;
       for (const auto* ending = m_endings; ending; ending = ending->outer)
       {
         if (ending->reserved != m_reserved)
@@ -182,7 +182,7 @@ namespace polyglot::detail
 
     // Movement
     //! Takes everything before the nearest sequence that may end this reader and before the bytes reserved there, or before the known end.
-    constexpr std::expected<byte_view, err::id> take_rest()
+    constexpr std::expected<byte_view, error> take_rest()
     {
       if (!has_endings())
         return take(m_end);
@@ -235,9 +235,9 @@ namespace polyglot::detail
 
   private:
     //! Returns the ending that stands here, or null. Of several, the outermost one wins. The end of this reader counts the reserved bytes.
-    constexpr std::expected<const ending*, err::id> find_ending() const
+    constexpr std::expected<const ending*, error> find_ending() const
     {
-      std::expected<const ending*, err::id> result = nullptr;
+      std::expected<const ending*, error> result = nullptr;
       for (const auto* ending = m_endings; ending; ending = ending->outer)
       {
         // The bytes behind a separator that others have reserved must still have room.

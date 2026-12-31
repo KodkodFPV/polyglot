@@ -2,6 +2,8 @@
 
 #include <polyglot/codec/binary_float_le.hpp>
 
+#include "error_text.hpp"
+
 #include <cstdint>
 #include <bit>
 #include <array>

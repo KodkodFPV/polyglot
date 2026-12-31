@@ -5,6 +5,7 @@
 #include <polyglot/codec/ascii_decimal.hpp>
 #include <polyglot/codec/ascii_text.hpp>
 
+#include "error_text.hpp"
 #include "written.hpp"
 
 #include <cstdint>
@@ -82,7 +83,7 @@ TEST_CASE("encoder calls its callback for every frame")
 
 TEST_CASE("encoder returns an error of its callback")
 {
-  using result_type = std::expected<std::span<const std::uint8_t>, polyglot::err::id>;
+  using result_type = std::expected<std::span<const std::uint8_t>, polyglot::error>;
 
   bool is_ready = false;
   polyglot::encoder encoder{byte_frame{}, [&](auto& data) -> result_type

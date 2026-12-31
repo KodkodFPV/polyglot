@@ -44,7 +44,7 @@ namespace polyglot::detail
 
     // State
     //! The bytes of the finished frame, or the first error.
-    std::expected<std::span<const std::uint8_t>, err::id> frame() const
+    std::expected<std::span<const std::uint8_t>, error> frame() const
     {
       if (m_error)
         return std::unexpected(*m_error);
@@ -77,10 +77,10 @@ namespace polyglot::detail
     }
 
     //! Keeps the error, unless there is an earlier one.
-    void fail(err::id error)
+    void fail(error result)
     {
       if (!m_error)
-        m_error = error;
+        m_error = result;
     }
     // =====
 
@@ -92,7 +92,7 @@ namespace polyglot::detail
       if (m_error)
         return;
 
-      const std::expected<std::size_t, err::id> size = encode(m_bytes.subspan(m_position));
+      const std::expected<std::size_t, error> size = encode(m_bytes.subspan(m_position));
       if (size)
         m_position += *size;
       else
@@ -108,7 +108,7 @@ namespace polyglot::detail
     //! Leaves room for bytes that depend on later ones.
     void skip(std::size_t count)
     {
-      write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, err::id>
+      write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, error>
       {
         if (count > room.size())
           return std::unexpected(err::id::codec_value_out_of_range);
@@ -120,7 +120,7 @@ namespace polyglot::detail
     //! Fills what was written from this position on with zeros up to the size.
     void fill(std::size_t start, std::size_t size)
     {
-      write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, err::id>
+      write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, error>
       {
         const auto used = m_position - start;
         if (used > size || size - used > room.size())
@@ -184,13 +184,13 @@ namespace polyglot::detail
       if (m_error)
         return;
 
-      if (const std::expected<std::size_t, err::id> size = encode(m_bytes.subspan(position)); !size)
+      if (const std::expected<std::size_t, error> size = encode(m_bytes.subspan(position)); !size)
         fail(size.error());
     }
     // ========
 
   private:
-    std::optional<err::id>    m_error;
+    std::optional<error>      m_error;
     std::span<std::uint8_t>   m_bytes;
     std::size_t               m_position = 0;
     const size::active_quote* m_quote = nullptr;

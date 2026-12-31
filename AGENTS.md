@@ -36,7 +36,7 @@
 - Prefer small, explicit C++ constructs and readable compile-time checks. Introduce helpers only when they clarify repeated logic. Avoid extra framing mode enums, tag hierarchies, wrappers, or speculative abstractions.
 - Name every identifier in the library, tests, and examples by the rules in [NAMING.md](NAMING.md).
 - Match the existing code style. Make design changes incrementally and discuss unresolved behavior before locking it into the API.
-- In code examples and edits, do not add cosmetic line breaks inside calls, lambda signatures, template arguments, or fold expressions. Keep an expression on one line when it is readable that way. For example, write `result = result.and_then([&](std::size_t cursor) -> std::expected<std::size_t, err::id> {` without breaking after `and_then(`.
+- In code examples and edits, do not add cosmetic line breaks inside calls, lambda signatures, template arguments, or fold expressions. Keep an expression on one line when it is readable that way. For example, write `result = result.and_then([&](std::size_t cursor) -> std::expected<std::size_t, error> {` without breaking after `and_then(`.
 
 ## Boundaries
 - **Always:** Obey Domain Guardrails, run the Verification Harness before finishing, and keep changes scoped to the task.
@@ -54,7 +54,7 @@
 - Do not add checks for states that the schema or control flow already excludes.
 - `decoder` reparses a frame from its first byte on every call and keeps no resume state. It never copies or modifies input.
 - Keep byte slicing and field placement in the framing layer; codecs see only value bytes.
-- The framing core does not interpret `bytes` and must not depend on a payload grammar or an external library. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
+- The framing core does not interpret `bytes` and must not depend on a payload grammar. Its only external library is elib, and it uses only `<elib/error.h>`. Discuss any protocol-specific layer, such as commands or parameters, before adding its types.
 - The encoder uses the same `frame` schema as the decoder and writes in one pass into caller-owned storage. Do not add a storage for given values or a second pass.
 
 ## Comments of declarations
@@ -137,3 +137,10 @@ A spec scenario without a tag is verified by an automated test; tag every other 
 The `polyglot` CMake target is an interface library, so building it alone does not instantiate templates. Add representative uses to `tests/compile_check.cpp` when changing template behavior, then build and run `polyglot_tests` with CMake/CTest.
 
 Before reviewing a codec, reread its current header and tests. Inspect the branches and boundary values before running tests. Test the intended behavior, including failures, exact buffer sizes, and spare capacity; do not change expected results merely to make tests pass. Report any failing test that reveals an unresolved codec defect.
+
+## Testing policy
+
+- Treat the code under test as a black box: call its public API, and take the expected result from the spec, never from what the code returns now. Only `[compile-check]` assertions and tests of internal helpers may use `check`, `traits`, and `detail`.
+- Test what a caller can do, not only the documented examples: other orders of calls, repeated calls, empty and largest inputs, a reused decoder or encoder, and a call after an error.
+- If a test fails, find out which side is wrong before you change either. Never adjust a test only to make it pass.
+- If the specs do not say what a possible call does, ask. Do not fix the current behavior in a test.

@@ -39,7 +39,7 @@ namespace
 
   // Writes a text in these quotes into an output of this size.
   template<typename Quote>
-  std::expected<std::string, polyglot::err::id> write_quoted(std::string_view value, std::size_t room = 512)
+  std::expected<std::string, polyglot::error> write_quoted(std::string_view value, std::size_t room = 512)
   {
     return write_text<polyglot::frame<polyglot::field<1, text<size::quoted<Quote>>>>>([&](auto& data) { return data.fill(set<1, Quote>(value)); }, room);
   }

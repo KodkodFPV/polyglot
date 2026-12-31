@@ -134,6 +134,18 @@ namespace composition_examples
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>()[2].get<record_id::signal>()), const std::optional<std::int16_t>&>);
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>().size()), std::size_t>);
 
+  static_assert(std::is_same_v<polyglot::error, elib::error<polyglot::err::id>>);
+
+  // The error type of a text in a frame, in a tuple, and in a list, and of fill.
+  using text_result = std::expected<std::string_view, polyglot::error>;
+  using texts = polyglot::list<name::element_type, 0, 8, size::terminated<'\n'>, split::delimited<','>>;
+  using texts_frame = polyglot::frame<polyglot::field<10, texts>>;
+
+  static_assert(std::is_same_v<decltype(std::declval<const polyglot::frame_data<greeting>&>().get<1>(std::declval<std::span<char>>())), text_result>);
+  static_assert(std::is_same_v<decltype(std::declval<const polyglot::frame_data<place>&>().get<10>().get<1>(std::declval<std::span<char>>())), text_result>);
+  static_assert(std::is_same_v<decltype(std::declval<const polyglot::frame_data<texts_frame>&>().get<10>().get(0, std::declval<std::span<char>>())), text_result>);
+  static_assert(std::is_same_v<decltype(std::declval<polyglot::frame_builder<greeting>&>().fill(polyglot::set<1>(std::string_view{}))), std::expected<std::span<const std::uint8_t>, polyglot::error>>);
+
   using polyglot::set;
 
   // Writes each of these frames. Together, the calls use every form of an argument.
@@ -142,7 +154,7 @@ namespace composition_examples
     auto write = [&]<typename Frame, typename Callback>(Frame frame, Callback callback)
     {
       polyglot::encoder encoder{frame, callback};
-      static_assert(std::is_same_v<decltype(encoder.process(output)), std::expected<std::span<const std::uint8_t>, polyglot::err::id>>);
+      static_assert(std::is_same_v<decltype(encoder.process(output)), std::expected<std::span<const std::uint8_t>, polyglot::error>>);
       static_cast<void>(encoder.process(output));
     };
 
@@ -301,8 +313,8 @@ template<typename Codec>
 consteval bool codec_contract()
 {
   using t = typename Codec::value_type;
-  static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, polyglot::err::id>>);
-  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::expected<std::size_t, polyglot::err::id>>);
+  static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, polyglot::error>>);
+  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::expected<std::size_t, polyglot::error>>);
   return true;
 }
 
@@ -356,7 +368,7 @@ TEST_CASE("decoder deduction and frame_data contracts instantiate together")
   static_assert(!std::is_copy_assignable_v<decltype(decoder)>);
   static_assert(!std::is_move_constructible_v<decltype(decoder)>);
   static_assert(!std::is_move_assignable_v<decltype(decoder)>);
-  static_assert(std::is_same_v<decltype(decoder.process({})), std::expected<std::size_t, polyglot::err::id>>);
+  static_assert(std::is_same_v<decltype(decoder.process({})), std::expected<std::size_t, polyglot::error>>);
   const std::array<std::uint8_t, 4> input{0xFF, 9, 'A', 'B'};
   CHECK(decoder.process(input) == input.size());
   CHECK(calls == 1);

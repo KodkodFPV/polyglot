@@ -85,7 +85,7 @@ namespace
 
   // Returns the result for a frame that must not be delivered.
   template<typename Frame>
-  std::expected<std::size_t, polyglot::err::id> reject(std::string_view input)
+  std::expected<std::size_t, polyglot::error> reject(std::string_view input)
   {
     polyglot::decoder decoder{Frame{}, [](const polyglot::frame_data<Frame>&) { FAIL("an invalid frame was delivered"); }};
 

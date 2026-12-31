@@ -17,7 +17,7 @@ add_dependencies(polyglot_tests polyglot_header_checks)
 # The tests therefore need no build tree of their own and can run in parallel.
 separate_arguments(compile_fail_command NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
 list(PREPEND compile_fail_command "${CMAKE_CXX_COMPILER}")
-list(APPEND compile_fail_command ${CMAKE_CXX23_EXTENSION_COMPILE_OPTION} "-I${PROJECT_SOURCE_DIR}/include")
+list(APPEND compile_fail_command ${CMAKE_CXX23_EXTENSION_COMPILE_OPTION} "-I${PROJECT_SOURCE_DIR}/include" "-I${elib_SOURCE_DIR}/include")
 if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   list(APPEND compile_fail_command /nologo /Zs)
 else()

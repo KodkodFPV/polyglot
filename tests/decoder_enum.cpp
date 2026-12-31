@@ -120,7 +120,7 @@ TEST_CASE("decoder bounded enumeration accepts empty cases inside nonempty frame
 }
 
 template<typename... Cases>
-void check_matched(std::string_view input, std::expected<std::size_t, polyglot::err::id> result, std::optional<int> value = std::nullopt)
+void check_matched(std::string_view input, std::expected<std::size_t, polyglot::error> result, std::optional<int> value = std::nullopt)
 {
   using status = polyglot::field<7, polyglot::enumeration<int, size::matched, Cases...>>;
   using frame = polyglot::frame<status>;

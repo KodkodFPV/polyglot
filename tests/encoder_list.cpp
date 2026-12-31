@@ -46,7 +46,7 @@ namespace
 
   // Writes a list in brackets from this source.
   template<typename Source>
-  std::expected<std::string, polyglot::err::id> write_numbers(Source&& source)
+  std::expected<std::string, polyglot::error> write_numbers(Source&& source)
   {
     return write_text<numbers_frame>([&](auto& data) { return data.fill(set<1, brackets>(source)); });
   }

@@ -75,7 +75,7 @@ namespace polyglot
 
     //! A number may have another type than the field, because its value can be tested.
     template<typename Value, typename T>
-    std::expected<Value, err::id> convert(T&& value)
+    std::expected<Value, error> convert(T&& value)
     {
       if constexpr (number<Value> && number<std::remove_cvref_t<T>>)
       {

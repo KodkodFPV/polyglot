@@ -24,7 +24,7 @@ namespace polyglot::detail
     static constexpr std::size_t unbounded = std::numeric_limits<std::size_t>::max();
 
     //! The input may reach beyond the end. Overflow is reported when an element cannot fit that end.
-    constexpr explicit cursor(byte_view input, std::size_t end = unbounded, err::id overflow = err::id::field_invalid_size)
+    constexpr explicit cursor(byte_view input, std::size_t end = unbounded, error overflow = err::id::field_invalid_size)
       : m_input{input}
       , m_end{end}
       , m_overflow{overflow}
@@ -33,7 +33,7 @@ namespace polyglot::detail
     }
 
     //! Changes the error for an element that does not fit the end.
-    constexpr void set_overflow(err::id overflow)
+    constexpr void set_overflow(error overflow)
     {
       m_overflow = overflow;
     }
@@ -68,7 +68,7 @@ namespace polyglot::detail
     }
 
     //! Returns the next bytes and moves behind them, or returns an error if they do not fit or have not arrived.
-    constexpr std::expected<byte_view, err::id> take(std::size_t count)
+    constexpr std::expected<byte_view, error> take(std::size_t count)
     {
       if (count > m_end)
         return std::unexpected(m_overflow);
@@ -85,7 +85,7 @@ namespace polyglot::detail
 
     // Sequences at the position
     //! Do both sequences stand here, one after the other?
-    constexpr std::expected<bool, err::id> stands(byte_view first, byte_view second = {}) const
+    constexpr std::expected<bool, error> stands(byte_view first, byte_view second = {}) const
     {
       if (first.size() + second.size() > m_end)
         return false;
@@ -105,7 +105,7 @@ namespace polyglot::detail
 
     //! Returns the entry with the longest sequence that stands here, or null.
     template<typename Entry, std::size_t N>
-    constexpr std::expected<const Entry*, err::id> find_longest(const std::array<Entry, N>& entries, byte_view Entry::* sequence) const
+    constexpr std::expected<const Entry*, error> find_longest(const std::array<Entry, N>& entries, byte_view Entry::* sequence) const
     {
       const Entry* longest = nullptr;
 
@@ -129,6 +129,6 @@ namespace polyglot::detail
     byte_view   m_input;                // Arrived bytes from the position on. They may reach beyond the end.
     std::size_t m_position = 0;
     std::size_t m_end      = unbounded; // Permitted end, counted from the position.
-    err::id     m_overflow = err::id::field_invalid_size;
+    error       m_overflow = err::id::field_invalid_size;
   };
 }

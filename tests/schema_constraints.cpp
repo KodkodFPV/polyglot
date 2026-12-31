@@ -76,8 +76,8 @@ namespace codecs
 
     static constexpr bool accepts_size(std::size_t size) { return size == 1; }
 
-    std::expected<std::uint8_t, err::id> decode(std::span<const std::uint8_t>) const;
-    std::expected<std::size_t, err::id> encode(std::uint8_t, std::span<std::uint8_t>) const;
+    std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t>) const;
+    std::expected<std::size_t, polyglot::error> encode(std::uint8_t, std::span<std::uint8_t>) const;
   };
 
   struct stateful : stateless
@@ -88,6 +88,16 @@ namespace codecs
   struct constructed : stateless
   {
     explicit constructed(std::uint8_t);
+  };
+
+  struct decodes_bare_id : stateless
+  {
+    std::expected<std::uint8_t, err::id> decode(std::span<const std::uint8_t>) const;
+  };
+
+  struct encodes_bare_id : stateless
+  {
+    std::expected<std::size_t, err::id> encode(std::uint8_t, std::span<std::uint8_t>) const;
   };
 
   template<typename Codec>
@@ -106,6 +116,11 @@ namespace codecs
   static_assert(valid_length<stateless> && !valid_length<stateful> && !valid_length<constructed>);
   static_assert(valid_checksum<stateless> && !valid_checksum<stateful> && !valid_checksum<constructed>);
   static_assert(valid_prefix<stateless> && !valid_prefix<stateful> && !valid_prefix<constructed>);
+
+  static_assert(!valid_value<decodes_bare_id> && !valid_value<encodes_bare_id>);
+  static_assert(!valid_length<decodes_bare_id> && !valid_length<encodes_bare_id>);
+  static_assert(!valid_checksum<decodes_bare_id> && !valid_checksum<encodes_bare_id>);
+  static_assert(!valid_prefix<decodes_bare_id> && !valid_prefix<encodes_bare_id>);
 }
 
 namespace checksums

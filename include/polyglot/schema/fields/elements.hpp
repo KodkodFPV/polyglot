@@ -36,7 +36,7 @@ namespace polyglot
   namespace detail
   {
     //! Copies the bytes to the start of the output, if it has room for them.
-    constexpr std::expected<std::size_t, err::id> copy_bytes(std::span<const std::uint8_t> bytes, std::span<std::uint8_t> output)
+    constexpr std::expected<std::size_t, error> copy_bytes(std::span<const std::uint8_t> bytes, std::span<std::uint8_t> output)
     {
       if (bytes.size() > output.size())
         return std::unexpected(err::id::codec_value_out_of_range);
@@ -48,7 +48,7 @@ namespace polyglot
 
     //! A field of a fixed size writes its whole width.
     template<typename Policy, typename Write>
-    constexpr std::expected<std::size_t, err::id> write_field(std::span<std::uint8_t> output, Write write)
+    constexpr std::expected<std::size_t, error> write_field(std::span<std::uint8_t> output, Write write)
     {
       if constexpr (traits::is_size_policy_fixed<Policy>)
         return size::detail::write_fixed<Policy::size>(output, write);
@@ -71,13 +71,13 @@ namespace polyglot
     using value_type = std::span<const std::uint8_t>;
 
     //! Returns the bytes as they are.
-    static constexpr std::expected<std::span<const std::uint8_t>, err::id> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<std::span<const std::uint8_t>, error> decode(std::span<const std::uint8_t> input)
     {
       return input;
     }
 
     //! Copies the value to the start of the output, and returns its size. Under size::fixed, the value must have this size.
-    static constexpr std::expected<std::size_t, err::id> encode(std::span<const std::uint8_t> value, std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, error> encode(std::span<const std::uint8_t> value, std::span<std::uint8_t> output)
     {
       // Nothing could tell padding from content.
       if constexpr (traits::is_size_policy_fixed<Policy>)
@@ -120,13 +120,13 @@ namespace polyglot
     using codec_type = Codec;
 
     //! Decodes the value with the codec.
-    static constexpr std::expected<Value, err::id> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<Value, error> decode(std::span<const std::uint8_t> input)
     {
       return Codec{}.decode(input);
     }
 
     //! Writes the value at the start of the output with the codec, and returns the number of bytes.
-    static constexpr std::expected<std::size_t, err::id> encode(Value value, std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, error> encode(Value value, std::span<std::uint8_t> output)
     {
       auto write = [&](std::span<std::uint8_t> field) { return Codec{}.encode(value, field); };
 
@@ -316,7 +316,7 @@ namespace polyglot
     static_assert(detail::sequences_terminate<Policy>(entries), "enumeration: sequence must not complete the terminator early");
 
     //! Returns the value of the case that has these bytes.
-    static constexpr std::expected<Value, err::id> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<Value, error> decode(std::span<const std::uint8_t> input)
     {
       for (const auto& entry : entries)
       {
@@ -338,7 +338,7 @@ namespace polyglot
     }
 
     //! Writes the bytes of the case that has this value, and returns their number.
-    static constexpr std::expected<std::size_t, err::id> encode(Value value, std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, error> encode(Value value, std::span<std::uint8_t> output)
     {
       for (const auto& entry : entries)
         if (entry.value == value)
