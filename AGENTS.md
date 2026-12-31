@@ -137,3 +137,10 @@ A spec scenario without a tag is verified by an automated test; tag every other 
 The `polyglot` CMake target is an interface library, so building it alone does not instantiate templates. Add representative uses to `tests/compile_check.cpp` when changing template behavior, then build and run `polyglot_tests` with CMake/CTest.
 
 Before reviewing a codec, reread its current header and tests. Inspect the branches and boundary values before running tests. Test the intended behavior, including failures, exact buffer sizes, and spare capacity; do not change expected results merely to make tests pass. Report any failing test that reveals an unresolved codec defect.
+
+## Testing policy
+
+- Treat the code under test as a black box: call its public API, and take the expected result from the spec, never from what the code returns now. Only `[compile-check]` assertions and tests of internal helpers may use `check`, `traits`, and `detail`.
+- Test what a caller can do, not only the documented examples: other orders of calls, repeated calls, empty and largest inputs, a reused decoder or encoder, and a call after an error.
+- If a test fails, find out which side is wrong before you change either. Never adjust a test only to make it pass.
+- If the specs do not say what a possible call does, ask. Do not fix the current behavior in a test.
