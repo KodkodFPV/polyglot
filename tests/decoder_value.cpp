@@ -35,14 +35,14 @@ struct reject_ff
   std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || bytes[0] == 0xFF)
-      return std::unexpected(polyglot::err::id::codec_invalid_character);
+      return std::unexpected(polyglot::err::codec::invalid_character);
     return bytes[0];
   }
 
   std::expected<std::size_t, polyglot::error> encode(std::uint8_t value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (bytes.size() != 1 || value == 0xFF)
-      return std::unexpected(polyglot::err::id::codec_invalid_size);
+      return std::unexpected(polyglot::err::codec::invalid_size);
     bytes[0] = value;
     return 1;
   }
@@ -57,14 +57,14 @@ struct empty_value
   std::expected<int, polyglot::error> decode(std::span<const std::uint8_t> bytes) const noexcept
   {
     if (!bytes.empty())
-      return std::unexpected(polyglot::err::id::codec_invalid_size);
+      return std::unexpected(polyglot::err::codec::invalid_size);
     return 42;
   }
 
   std::expected<std::size_t, polyglot::error> encode(int value, std::span<std::uint8_t> bytes) const noexcept
   {
     if (value != 42 || !bytes.empty())
-      return std::unexpected(polyglot::err::id::codec_invalid_size);
+      return std::unexpected(polyglot::err::codec::invalid_size);
     return 0;
   }
 };
@@ -80,7 +80,7 @@ TEST_CASE("decoder accepts empty value representations with variable size polici
     CHECK(data.get<4>().value() == 42);
   }};
   const std::array<std::uint8_t, 3> input{0, ';', '!'};
-  CHECK(decoder.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   CHECK(calls == 0);
   CHECK(decoder.process(input) == input.size());
   CHECK(calls == 1);
@@ -105,19 +105,19 @@ TEST_CASE("decoder decodes only value bytes and recovers after codec errors")
   const std::array<std::uint8_t, 6> invalid_first{0xFF, 0x41, 1, 0x20, 0x30, ','};
   {
     auto result = decoder.process(invalid_first);
-    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_character));
+    CHECK(result == std::unexpected(polyglot::err::codec::invalid_character));
   }
   const std::array<std::uint8_t, 6> invalid_second{0x10, 0x41, 1, 0xFF, 0x30, ','};
   {
     auto result = decoder.process(invalid_second);
-    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_character));
+    CHECK(result == std::unexpected(polyglot::err::codec::invalid_character));
   }
   const std::array<std::uint8_t, 6> invalid_third{0x10, 0x41, 1, 0x20, 0xFF, ','};
   {
     auto result = decoder.process(invalid_third);
-    CHECK(result == std::unexpected(polyglot::err::id::codec_invalid_character));
+    CHECK(result == std::unexpected(polyglot::err::codec::invalid_character));
   }
-  CHECK(decoder.process(std::span{valid}.first(5)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(std::span{valid}.first(5)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   CHECK(calls == 1);
   CHECK(decoder.process(valid) == valid.size());
   CHECK(calls == 2);
@@ -151,21 +151,21 @@ TEST_CASE("decoder propagates value codec errors for locally bounded fields")
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::dynamic<1, u8>, u8>>>;
     polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 1> input{0};
-    CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
+    CHECK(decoder.process(input) == std::unexpected(polyglot::err::codec::invalid_size));
   }
   SECTION("terminated value exceeds codec width")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::terminated<','>, u8>>>;
     polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, ','};
-    CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
+    CHECK(decoder.process(input) == std::unexpected(polyglot::err::codec::invalid_size));
   }
   SECTION("size::implicit value exceeds codec width")
   {
     using frame = polyglot::frame<polyglot::field<1, polyglot::value<std::uint8_t, size::implicit, u8>>, polyglot::stop<'!'>>;
     polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
     const std::array<std::uint8_t, 3> input{1, 2, '!'};
-    CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::codec_invalid_size));
+    CHECK(decoder.process(input) == std::unexpected(polyglot::err::codec::invalid_size));
   }
   CHECK(calls == 0);
 }
@@ -188,14 +188,14 @@ TEST_CASE("decoder copies an ASCII text to the buffer of the application")
     REQUIRE(value.has_value());
     CHECK(value->compare("OK") == 0);
     CHECK(value->data() == buffer.data());
-    CHECK(data.get<9>(std::span{buffer}.first(1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(data.get<9>(std::span{buffer}.first(1)) == std::unexpected(polyglot::err::data::output_buffer_too_small));
   }};
 
   CHECK(decoder.process(valid) == valid.size());
   CHECK(calls == 1);
 
   const std::array<std::uint8_t, 4> invalid{'O', 0, 'K', 0};
-  CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::codec::invalid_format));
   CHECK(calls == 1);
   CHECK(decoder.process(valid) == valid.size());
   CHECK(calls == 2);

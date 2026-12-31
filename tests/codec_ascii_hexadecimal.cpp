@@ -24,9 +24,9 @@ TEST_CASE("ASCII hexadecimal integer codec and prefix policies")
   CHECK(lower.decode(ascii_bytes("-0x2A")) == -42);
   CHECK(lower.decode(ascii_bytes("0xA")) == 10);
   CHECK(lower.decode(ascii_bytes("-0xA")) == -10);
-  CHECK(lower.decode(ascii_bytes("-0x002a")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(lower.decode(ascii_bytes("-0X002a")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(lower.decode(ascii_bytes("-002A")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(lower.decode(ascii_bytes("-0x002a")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(lower.decode(ascii_bytes("-0X002a")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(lower.decode(ascii_bytes("-002A")) == std::unexpected(polyglot::err::codec::invalid_format));
   std::array<std::uint8_t, 7> positive{'?', '?', '?', '?', '?', '?', '?'};
   REQUIRE(lower.encode(42, positive) == 4);
   CHECK(ascii_text(positive).compare("0x2A???") == 0);
@@ -36,9 +36,9 @@ TEST_CASE("ASCII hexadecimal integer codec and prefix policies")
   bytes.fill('?');
   REQUIRE(upper.encode(-42, bytes) == 5);
   CHECK(ascii_text(bytes).compare("-0X2A??") == 0);
-  CHECK(upper.decode(ascii_bytes("-0X002a")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(upper.decode(ascii_bytes("-0X002a")) == std::unexpected(polyglot::err::codec::invalid_character));
   CHECK(upper.decode(ascii_bytes("0XA")) == 10);
-  CHECK(upper.decode(ascii_bytes("-0x002a")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(upper.decode(ascii_bytes("-0x002a")) == std::unexpected(polyglot::err::codec::invalid_format));
 
   hexadecimal<std::int16_t, hex::prefix::lower, hex::letter_case::mixed> mixed;
   bytes.fill('?');
@@ -46,28 +46,28 @@ TEST_CASE("ASCII hexadecimal integer codec and prefix policies")
   CHECK(ascii_text(bytes).compare("-0x2a??") == 0);
   CHECK(mixed.decode(ascii_bytes("-0x002a")) == -42);
   CHECK(mixed.decode(ascii_bytes("-0x002A")) == -42);
-  CHECK(mixed.decode(ascii_bytes("-0X002A")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(mixed.decode(ascii_bytes("-0X002A")) == std::unexpected(polyglot::err::codec::invalid_format));
 
   hexadecimal<std::int8_t> plain;
   CHECK(plain.decode(ascii_bytes("-80")) == std::numeric_limits<std::int8_t>::min());
-  CHECK(plain.decode(ascii_bytes("80")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(plain.decode(ascii_bytes("0x7F")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("GG")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("2AG")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("+2A")) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(plain.decode(ascii_bytes("80")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(plain.decode(ascii_bytes("0x7F")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("GG")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("2AG")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("+2A")) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::codec::invalid_format));
   std::array<std::uint8_t, 2> narrow{'Z', 'Z'};
-  CHECK(lower.encode(1, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(lower.encode(1, narrow) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 
   hexadecimal<std::int64_t> signed64;
   std::array<std::uint8_t, 17> minimum{};
   REQUIRE(signed64.encode(std::numeric_limits<std::int64_t>::min(), minimum) == minimum.size());
   CHECK(ascii_text(minimum).compare("-8000000000000000") == 0);
   CHECK(signed64.decode(minimum) == std::numeric_limits<std::int64_t>::min());
-  CHECK(signed64.decode(ascii_bytes("8000000000000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(signed64.decode(ascii_bytes("8000000000000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
   hexadecimal<std::int64_t, hex::prefix::lower> signed64_prefixed;
   CHECK(signed64_prefixed.decode(ascii_bytes("-0x8000000000000000")) == std::numeric_limits<std::int64_t>::min());
-  CHECK(signed64_prefixed.decode(ascii_bytes("0x8000000000000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(signed64_prefixed.decode(ascii_bytes("0x8000000000000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
   CHECK(signed64.decode(ascii_bytes("000000000000000000")) == 0);
 }
 
@@ -91,7 +91,7 @@ TEST_CASE("ASCII hexadecimal prefix and letter case are independent")
   REQUIRE(lower_lower.encode(value, prefixed) == prefixed.size());
   CHECK(ascii_text(prefixed).compare("0xaabbccdd") == 0);
   CHECK(lower_lower.decode(prefixed) == value);
-  CHECK(lower_lower.decode(ascii_bytes("0xAABBCCDD")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(lower_lower.decode(ascii_bytes("0xAABBCCDD")) == std::unexpected(polyglot::err::codec::invalid_character));
 
   hexadecimal<std::uint32_t, hex::prefix::upper, hex::letter_case::lower> upper_lower;
   REQUIRE(upper_lower.encode(value, prefixed) == prefixed.size());
@@ -112,9 +112,9 @@ TEST_CASE("ASCII hexadecimal prefix and letter case are independent")
   REQUIRE(mixed_lower_prefix.encode(value, prefixed) == prefixed.size());
   CHECK(ascii_text(prefixed).compare("0xaabbccdd") == 0);
   CHECK(mixed_lower_prefix.decode(ascii_bytes("0xAABBCCDD")) == value);
-  CHECK(mixed_lower_prefix.decode(ascii_bytes("0XAABBCCDD")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(mixed_lower_prefix.decode(plain) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(mixed_lower_prefix.encode(value, plain) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(mixed_lower_prefix.decode(ascii_bytes("0XAABBCCDD")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(mixed_lower_prefix.decode(plain) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(mixed_lower_prefix.encode(value, plain) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 
   std::array<std::uint8_t, 4> unpadded{'?', '?', '?', '?'};
   REQUIRE(hexadecimal<std::uint8_t>{}.encode(0x2a, unpadded) == 2);
@@ -146,7 +146,7 @@ void check_hex_value(T value, std::string_view expected)
   CHECK(std::all_of(bytes.begin() + expected.size(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
 
   bytes.fill('?');
-  CHECK(codec.encode(value, std::span{bytes}.first(expected.size() - 1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(codec.encode(value, std::span{bytes}.first(expected.size() - 1)) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
   CHECK(std::all_of(bytes.begin(), bytes.end(), [](std::uint8_t byte) { return byte == '?'; }));
 
   REQUIRE(codec.encode(value, bytes) == expected.size());
@@ -175,35 +175,35 @@ TEST_CASE("ASCII hexadecimal values and capacities at integer limits")
 TEST_CASE("ASCII hexadecimal format, range and remaining policy combinations")
 {
   hexadecimal<std::int8_t, hex::prefix::lower> signed_lower;
-  CHECK(signed_lower.decode(ascii_bytes("")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed_lower.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed_lower.decode(ascii_bytes("0x")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed_lower.decode(ascii_bytes("-0x")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed_lower.decode(ascii_bytes("-0X1")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(signed_lower.decode(ascii_bytes("0x80")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(signed_lower.decode(ascii_bytes("-0x81")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(signed_lower.decode(ascii_bytes("0x1g")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(signed_lower.decode(ascii_bytes("")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed_lower.decode(ascii_bytes("-")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed_lower.decode(ascii_bytes("0x")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed_lower.decode(ascii_bytes("-0x")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed_lower.decode(ascii_bytes("-0X1")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(signed_lower.decode(ascii_bytes("0x80")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(signed_lower.decode(ascii_bytes("-0x81")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(signed_lower.decode(ascii_bytes("0x1g")) == std::unexpected(polyglot::err::codec::invalid_character));
 
   hexadecimal<std::int64_t, hex::prefix::lower> signed64;
-  CHECK(signed64.decode(ascii_bytes("0x8000000000000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(signed64.decode(ascii_bytes("-0x8000000000000001")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(signed64.decode(ascii_bytes("0x8000000000000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
+  CHECK(signed64.decode(ascii_bytes("-0x8000000000000001")) == std::unexpected(polyglot::err::codec::value_out_of_range));
 
   hexadecimal<std::uint8_t, hex::prefix::upper> unsigned_upper;
-  CHECK(unsigned_upper.decode(ascii_bytes("-0X1")) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(unsigned_upper.decode(ascii_bytes("0X100")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(unsigned_upper.decode(ascii_bytes("-0X1")) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(unsigned_upper.decode(ascii_bytes("0X100")) == std::unexpected(polyglot::err::codec::value_out_of_range));
 
   hexadecimal<std::uint64_t, hex::prefix::upper> unsigned64;
-  CHECK(unsigned64.decode(ascii_bytes("0X10000000000000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(unsigned64.decode(ascii_bytes("0X10000000000000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
 
   hexadecimal<std::uint8_t, hex::prefix::upper, hex::letter_case::mixed> upper_mixed;
   check_hex_value<decltype(upper_mixed)>(std::uint8_t{0xab}, "0Xab");
   CHECK(upper_mixed.decode(ascii_bytes("0XAB")) == 0xab);
-  CHECK(upper_mixed.decode(ascii_bytes("0xAB")) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(upper_mixed.decode(ascii_bytes("0xAB")) == std::unexpected(polyglot::err::codec::invalid_format));
 
   hexadecimal<std::uint8_t, hex::prefix::none, hex::letter_case::mixed> none_mixed;
   check_hex_value<decltype(none_mixed)>(std::uint8_t{0xab}, "ab");
   CHECK(none_mixed.decode(ascii_bytes("aB")) == 0xab);
-  CHECK(none_mixed.decode(ascii_bytes("0xab")) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(none_mixed.decode(ascii_bytes("0xab")) == std::unexpected(polyglot::err::codec::invalid_character));
 }
 
 TEST_CASE("ASCII hexadecimal accepts any number of leading zeros")
@@ -215,7 +215,7 @@ TEST_CASE("ASCII hexadecimal accepts any number of leading zeros")
   CHECK(codec.decode(ascii_bytes("-0x00000000000000001")) == -1);
   CHECK(codec.decode(ascii_bytes("-0x0000000000000000000000008000000000000000")) == std::numeric_limits<std::int64_t>::min());
   CHECK(codec.decode(ascii_bytes("-0x0")) == 0);
-  CHECK(hexadecimal<std::uint64_t, hex::prefix::lower>{}.decode(ascii_bytes("0x10000000000000000")) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(hexadecimal<std::uint64_t, hex::prefix::lower>{}.decode(ascii_bytes("0x10000000000000000")) == std::unexpected(polyglot::err::codec::value_out_of_range));
   CHECK(hexadecimal<std::int8_t>{}.decode(ascii_bytes("-0000000000000000000080")) == std::numeric_limits<std::int8_t>::min());
 }
 
@@ -224,19 +224,19 @@ TEST_CASE("ASCII hexadecimal accepts zero bytes only after the digits")
   hexadecimal<std::int8_t, hex::prefix::lower> prefixed;
   CHECK(prefixed.decode(std::array<std::uint8_t, 4>{'0', 'x', '1', 0}) == 1);
   CHECK(prefixed.decode(std::array<std::uint8_t, 7>{'-', '0', 'x', '8', '0', 0, 0}) == std::numeric_limits<std::int8_t>::min());
-  CHECK(prefixed.decode(std::array<std::uint8_t, 3>{'0', 'x', 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(prefixed.decode(std::array<std::uint8_t, 4>{'-', '0', 'x', 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(prefixed.decode(std::array<std::uint8_t, 3>{'0', 'x', 0}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(prefixed.decode(std::array<std::uint8_t, 4>{'-', '0', 'x', 0}) == std::unexpected(polyglot::err::codec::invalid_format));
 
   hexadecimal<std::int8_t> plain;
   CHECK(plain.decode(std::array<std::uint8_t, 3>{'2', 'A', 0}) == 42);
-  CHECK(plain.decode(std::array<std::uint8_t, 3>{'1', 0, '2'}) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(plain.decode(std::array<std::uint8_t, 2>{0, 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(plain.decode(std::array<std::uint8_t, 2>{'-', 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(plain.decode(std::array<std::uint8_t, 3>{'1', 0, '2'}) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(plain.decode(std::array<std::uint8_t, 2>{0, 0}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(plain.decode(std::array<std::uint8_t, 2>{'-', 0}) == std::unexpected(polyglot::err::codec::invalid_format));
 }
 
 TEST_CASE("ASCII hexadecimal rejects the first values outside every signed type")
 {
-  constexpr auto out_of_range = std::unexpected(polyglot::err::id::codec_value_out_of_range);
+  constexpr auto out_of_range = std::unexpected(polyglot::err::codec::value_out_of_range);
   CHECK(hexadecimal<std::int8_t>{}.decode(ascii_bytes("80")) == out_of_range);
   CHECK(hexadecimal<std::int8_t>{}.decode(ascii_bytes("-81")) == out_of_range);
   CHECK(hexadecimal<std::int16_t>{}.decode(ascii_bytes("8000")) == out_of_range);

@@ -138,7 +138,7 @@ TEST_CASE("encoder optional needs a position around a tuple without positions")
   // Otherwise the tuple around it needs this position, which empty content does not have.
   using closed = row_frame<polyglot::field<1, inner>>;
   CHECK(write(closed{}) == "\n");
-  CHECK(parse(closed{}, "\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(parse(closed{}, "\n") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("encoder optional keeps the first position of a tuple without bytes")
@@ -153,7 +153,7 @@ TEST_CASE("encoder optional keeps the first position of a tuple without bytes")
 
   // A tuple with one position has no separator to write.
   using single = row_frame<polyglot::field<1, number>>;
-  CHECK(write_text<single>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt))); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write_text<single>([](auto& data) { return data.fill(set<0>(set<1>(std::nullopt))); }) == std::unexpected(polyglot::err::encoder::invalid_count));
 }
 
 TEST_CASE("encoder optional leaves out containers and quotes")
@@ -206,13 +206,13 @@ TEST_CASE("encoder optional keeps the framing around a shorter tuple")
         const auto fields = data.get<0>();
         CHECK(fields.get<1>() == 5);
         CHECK(fields.get<2>() == second);
-        CHECK(fields.get<3>(buffer) == (third ? std::expected<std::string_view, polyglot::error>{*third} : std::unexpected(polyglot::err::id::field_omitted)));
+        CHECK(fields.get<3>(buffer) == (third ? std::expected<std::string_view, polyglot::error>{*third} : std::unexpected(polyglot::err::data::omitted)));
       }};
       CHECK(decoder.process(*written) == written->size());
 
       // The output has room for exactly this frame.
       CHECK(write(written->size()) == written);
-      CHECK(write(written->size() - 1) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+      CHECK(lacks_room(write(written->size() - 1)));
     }
   CHECK(calls == 4);
 
@@ -220,5 +220,5 @@ TEST_CASE("encoder optional keeps the framing around a shorter tuple")
   auto write = [](std::size_t room) { return write_text<numbers>([](auto& data) { return data.fill(set<0>(set<1>(5), set<2>(std::nullopt), set<3>(7))); }, room); };
   CHECK(write(5) == "5,,7\n");
   for (std::size_t room = 0; room < 5; ++room)
-    CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(lacks_room(write(room)));
 }

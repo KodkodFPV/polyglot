@@ -28,9 +28,9 @@ TEST_CASE("decoder length subtracts other covered fields from size::implicit")
   const std::array<std::uint8_t, 5> gap_valid{4, 0x55, 0x41, 0x42, 0x03};
   CHECK(gap.process(gap_valid) == gap_valid.size());
   const std::array<std::uint8_t, 3> gap_too_short{1, 0x55, 0x03};
-  CHECK(gap.process(gap_too_short) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(gap.process(gap_too_short) == std::unexpected(polyglot::err::field::invalid_length));
   const std::array<std::uint8_t, 4> gap_incomplete{4, 0x55, 0x41, 0x42};
-  CHECK(gap.process(gap_incomplete) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(gap.process(gap_incomplete) == std::unexpected(polyglot::err::decoder::frame_not_ready));
 }
 
 TEST_CASE("decoder length permits an empty size::implicit payload")
@@ -53,7 +53,7 @@ TEST_CASE("decoder length validates ranges excluding payload fields")
   const std::array<std::uint8_t, 3> correct_outside_length{1, 0x41, 0x42};
   CHECK(outside_data.process(correct_outside_length) == correct_outside_length.size());
   const std::array<std::uint8_t, 3> wrong_outside_length{2, 0x41, 0x42};
-  CHECK(outside_data.process(wrong_outside_length) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(outside_data.process(wrong_outside_length) == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("decoder length resolves size::implicit before a fixed value suffix")
@@ -62,7 +62,7 @@ TEST_CASE("decoder length resolves size::implicit before a fixed value suffix")
   polyglot::decoder length_boundary{length_boundary_type{}, [](const auto&) {}};
   const std::array<std::uint8_t, 4> with_fixed_suffix{3, 0x41, 0x42, 0x55};
   CHECK(length_boundary.process(with_fixed_suffix) == with_fixed_suffix.size());
-  CHECK(length_boundary.process(std::span{with_fixed_suffix}.first(3)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(length_boundary.process(std::span{with_fixed_suffix}.first(3)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
 }
 
 TEST_CASE("decoder length counts an interior range including checksum")
@@ -76,7 +76,7 @@ TEST_CASE("decoder length counts an interior range including checksum")
   {
     const std::array<std::uint8_t, 5> frame{declared, 0x55, 0x41, 0x42, 0x83};
     CAPTURE(declared);
-    CHECK(interior.process(frame) == std::unexpected(polyglot::err::id::field_invalid_length));
+    CHECK(interior.process(frame) == std::unexpected(polyglot::err::field::invalid_length));
   }
 }
 
@@ -91,7 +91,7 @@ TEST_CASE("decoder length counts a complete frame including markers")
   {
     const std::array<std::uint8_t, 5> frame{0x02, declared, 0x41, 0x41, 0x03};
     CAPTURE(declared);
-    CHECK(whole.process(frame) == std::unexpected(polyglot::err::id::field_invalid_length));
+    CHECK(whole.process(frame) == std::unexpected(polyglot::err::field::invalid_length));
   }
 }
 
@@ -103,7 +103,7 @@ TEST_CASE("decoder length counts local prefixes and terminators")
   const std::array<std::uint8_t, 6> variable_valid{5, 2, 0x41, 0x42, 0x43, ','};
   CHECK(variable.process(variable_valid) == variable_valid.size());
   const std::array<std::uint8_t, 6> value_bytes_only{3, 2, 0x41, 0x42, 0x43, ','};
-  CHECK(variable.process(value_bytes_only) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(variable.process(value_bytes_only) == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("decoder length bounds every covered size policy before its bytes arrive")
@@ -111,14 +111,14 @@ TEST_CASE("decoder length bounds every covered size policy before its bytes arri
   using dynamic_type = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::dynamic<1, u8>>>>;
   polyglot::decoder dynamic{dynamic_type{}, [](const auto&) {}};
   const std::array<std::uint8_t, 2> long_prefix{2, 5};
-  CHECK(dynamic.process(long_prefix) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(dynamic.process(long_prefix) == std::unexpected(polyglot::err::field::invalid_length));
 
   using terminated_type = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, polyglot::bytes<size::terminated<0>>>>;
   polyglot::decoder terminated{terminated_type{}, [](const auto&) {}};
   // The only permitted byte is not the terminator, and later input cannot extend the field.
   const std::array<std::uint8_t, 3> unterminated{1, 0x41, 0};
-  CHECK(terminated.process(std::span{unterminated}.first(2)) == std::unexpected(polyglot::err::id::field_invalid_terminator));
-  CHECK(terminated.process(unterminated) == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(terminated.process(std::span{unterminated}.first(2)) == std::unexpected(polyglot::err::decoder::invalid_terminator));
+  CHECK(terminated.process(unterminated) == std::unexpected(polyglot::err::decoder::invalid_terminator));
 }
 
 TEST_CASE("decoder length places a stop that also occurs inside the bounded list")
@@ -146,8 +146,8 @@ TEST_CASE("decoder length reports a short range as soon as it ends")
 
   // Three declared bytes cannot match a two-byte range, whatever follows it.
   const std::array<std::uint8_t, 4> input{3, 'A', 'B', 'C'};
-  CHECK(decoder.process(std::span{input}.first(3)) == std::unexpected(polyglot::err::id::field_invalid_length));
-  CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(std::span{input}.first(3)) == std::unexpected(polyglot::err::field::invalid_length));
+  CHECK(decoder.process(input) == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("decoder length rejects a range whose end is not a possible offset")
@@ -158,13 +158,13 @@ TEST_CASE("decoder length rejects a range whose end is not a possible offset")
 
   std::array<std::uint8_t, sizeof(std::size_t)> input{};
   input.fill(0xFF);
-  CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(input) == std::unexpected(polyglot::err::field::invalid_length));
 
   // The range starts after the length itself, so the largest usable value is smaller by its width.
   input[0] = 0xFF - sizeof(std::size_t);
-  CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(input) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   ++input[0];
-  CHECK(decoder.process(input) == std::unexpected(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(input) == std::unexpected(polyglot::err::field::invalid_length));
 }
 
 TEST_CASE("decoder length rejects a missing terminator once its range has arrived")
@@ -177,9 +177,9 @@ TEST_CASE("decoder length rejects a missing terminator once its range has arrive
   for (std::size_t count = 0; count < present.size(); ++count)
   {
     CAPTURE(count);
-    CHECK(decoder.process(std::span{missing}.first(count)) == std::unexpected(polyglot::err::id::frame_not_ready));
-    CHECK(decoder.process(std::span{present}.first(count)) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(std::span{missing}.first(count)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
+    CHECK(decoder.process(std::span{present}.first(count)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   }
-  CHECK(decoder.process(missing) == std::unexpected(polyglot::err::id::field_invalid_terminator));
+  CHECK(decoder.process(missing) == std::unexpected(polyglot::err::decoder::invalid_terminator));
   CHECK(decoder.process(present) == present.size());
 }

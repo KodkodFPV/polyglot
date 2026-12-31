@@ -68,18 +68,18 @@ TEST_CASE("ASCII text accepts the full seven-bit character set except embedded z
 TEST_CASE("ASCII text rejects malformed padding and non-ASCII bytes")
 {
   text codec;
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{'A', 0, 'B', 0}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(codec.decode(std::array<std::uint8_t, 4>{'A', 0, 0, 'B'}) == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(codec.decode(std::array<std::uint8_t, 2>{0x80, 0}) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.decode(std::array<std::uint8_t, 2>{'A', 0xFF}) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{'A', 0, 'B', 0}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(codec.decode(std::array<std::uint8_t, 4>{'A', 0, 0, 'B'}) == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(codec.decode(std::array<std::uint8_t, 2>{0x80, 0}) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.decode(std::array<std::uint8_t, 2>{'A', 0xFF}) == std::unexpected(polyglot::err::codec::invalid_character));
 
   std::array<std::uint8_t, 3> output{'?', '?', '?'};
   const std::array<char, 1> non_ascii{static_cast<char>(0x80)};
-  CHECK(codec.encode(std::string_view{non_ascii.data(), non_ascii.size()}, output) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.encode(std::string_view{"A\0B", 3}, output) == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(codec.encode("ABCD", output) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(codec.encode(std::string_view{non_ascii.data(), non_ascii.size()}, output) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.encode(std::string_view{"A\0B", 3}, output) == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(codec.encode("ABCD", output) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
   CHECK((output == std::array<std::uint8_t, 3>{'?', '?', '?'}));
-  CHECK(codec.encode("A", {}) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(codec.encode("A", {}) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 }
 
 TEST_CASE("ASCII text writes only within the supplied span")

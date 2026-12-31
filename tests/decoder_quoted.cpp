@@ -130,9 +130,9 @@ TEST_CASE("decoder quoted reports an unclosed or misplaced enclosure")
   polyglot::decoder decoder{frame{}, [](const auto&) { FAIL("an invalid enclosure must not deliver a frame"); }};
 
   // The enclosure hides the row terminator, so its closing marker may still arrive.
-  CHECK(decoder.process(ascii_bytes("\"ab\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(ascii_bytes("\"ab\n")) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   // A closing marker must meet a separator or the container end.
-  CHECK(decoder.process(ascii_bytes("\"ab\"c,d\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(decoder.process(ascii_bytes("\"ab\"c,d\n")) == std::unexpected(polyglot::err::decoder::invalid_separator));
 }
 
 TEST_CASE("decoder quoted selects the longest opening marker")
@@ -221,7 +221,7 @@ TEST_CASE("decoder quoted keeps an enclosed empty position present")
   using numbers_type = polyglot::frame<polyglot::field<10, polyglot::list<polyglot::value<std::uint8_t, size::quotable<double_quote>, u8>, 0, 4, size::terminated<'\n'>, comma>>>;
   polyglot::decoder numbers{numbers_type{}, [](const auto&) {}};
   CHECK(numbers.process(ascii_bytes("a,\n")) == 3);
-  CHECK(numbers.process(ascii_bytes("a,\"\"\n")) == std::unexpected(polyglot::err::id::codec_invalid_size));
+  CHECK(numbers.process(ascii_bytes("a,\"\"\n")) == std::unexpected(polyglot::err::codec::invalid_size));
 }
 
 TEST_CASE("decoder quoted tells an enclosed empty text from an omitted one")
@@ -246,8 +246,8 @@ TEST_CASE("decoder quoted tells an enclosed empty text from an omitted one")
     const auto first = items.get(0, {});
     REQUIRE(first.has_value());
     CHECK(first->empty());
-    CHECK(items.get(2, buffer) == std::unexpected(polyglot::err::id::field_omitted));
-    CHECK(items.get(3, buffer) == std::unexpected(polyglot::err::id::field_omitted));
+    CHECK(items.get(2, buffer) == std::unexpected(polyglot::err::data::omitted));
+    CHECK(items.get(3, buffer) == std::unexpected(polyglot::err::data::omitted));
   }};
 
   CHECK(decoder.process(ascii_bytes("\"\",a,\n")) == 6);
@@ -272,11 +272,11 @@ TEST_CASE("decoder quoted known contents bound their enclosures")
   CHECK(calls == 1);
 
   // The closing marker lies outside the first part.
-  CHECK(decoder.process(ascii_bytes("\x08\"abcdef\"")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(decoder.process(ascii_bytes("\x08\"abcdef\"")) == std::unexpected(polyglot::err::decoder::invalid_quote));
   // The enclosure does not fill its part.
-  CHECK(decoder.process(ascii_bytes("\x08\"a\"x\"cd\"")) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(ascii_bytes("\x08\"a\"x\"cd\"")) == std::unexpected(polyglot::err::decoder::invalid_size));
   // The last part is incomplete.
-  CHECK(decoder.process(ascii_bytes("\x07\"ab\"\"c\"")) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(ascii_bytes("\x07\"ab\"\"c\"")) == std::unexpected(polyglot::err::decoder::invalid_size));
   CHECK(calls == 1);
 }
 
@@ -349,7 +349,7 @@ TEST_CASE("decoder quoted closes an enclosure after a doubled escape")
   CHECK(calls == 1);
 
   // The third escape is not doubled, so it escapes the marker and nothing closes the enclosure yet.
-  CHECK(decoder.process(ascii_bytes("\"a\\\\\\\",b\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(ascii_bytes("\"a\\\\\\\",b\n")) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   CHECK(calls == 1);
 }
 
@@ -420,8 +420,8 @@ TEST_CASE("decoder quoted closes an enclosure with its own closing marker")
   CHECK(decoder.process(ascii_bytes("[a[b\\]c],\"d]\"\n")) == 14);
   CHECK(calls == 2);
 
-  CHECK(decoder.process(ascii_bytes("[a[,b\n")) == std::unexpected(polyglot::err::id::frame_not_ready));
-  CHECK(decoder.process(ascii_bytes("[a[b]c],d\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(decoder.process(ascii_bytes("[a[,b\n")) == std::unexpected(polyglot::err::decoder::frame_not_ready));
+  CHECK(decoder.process(ascii_bytes("[a[b]c],d\n")) == std::unexpected(polyglot::err::decoder::invalid_separator));
   CHECK(calls == 2);
 }
 
@@ -511,7 +511,7 @@ TEST_CASE("decoder quoted delivers a text only when it fits")
     CHECK(value->compare("a\"b") == 0);
 
     std::array<char, 2> narrow{};
-    CHECK(data.get<10>().get(0, narrow) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(data.get<10>().get(0, narrow) == std::unexpected(polyglot::err::data::output_buffer_too_small));
   }};
   CHECK(decoder.process(ascii_bytes("\"a\\\"b\"\n")) == 7);
   CHECK(calls == 1);
@@ -537,7 +537,7 @@ TEST_CASE("decoder quoted removes the padding inside an enclosure")
   CHECK(calls == 1);
 
   // The padding belongs to the interior, so its rules do not change.
-  CHECK(decoder.process(ascii_bytes({"\x06\"A\0B\0\"\n", 8})) == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(decoder.process(ascii_bytes({"\x06\"A\0B\0\"\n", 8})) == std::unexpected(polyglot::err::codec::invalid_format));
 }
 
 TEST_CASE("decoder quoted reads only a text through a buffer")

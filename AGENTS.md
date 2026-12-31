@@ -72,7 +72,7 @@ The target `polyglot_docs` builds the pages. It fails if a `@param` names no par
  * @param output  The memory for the text.
  *
  * @return The text, as a view of the output.
- * @retval err::id::field_omitted  The position is empty.
+ * @retval err::data::omitted  The position is empty.
  */
 ```
 

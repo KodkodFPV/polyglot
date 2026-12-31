@@ -94,7 +94,7 @@ TEST_CASE("decoder nested reads a quotable list with a fixed count")
   using words = polyglot::frame<polyglot::field<1, polyglot::list<fixed<2>, 2, 2, size::quotable<brackets>, split::implicit>>, polyglot::stop<';'>>;
   CHECK(parse_all<words>("abcd;") == "ab|cd|");
   CHECK(parse_all<words>("[abcd];") == "ab|cd|");
-  CHECK(reject<words>(";abc;") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<words>(";abc;") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder nested accepts the same quotes for a quotable list and its elements")
@@ -109,19 +109,19 @@ TEST_CASE("decoder nested reports what stands in place of a closing marker")
 {
   using bytes = pair<brackets, split::implicit, fixed<1>, fixed<1>>;
   CHECK(parse_all<line<bytes>>("[ab]\n") == "a|b|");
-  CHECK(reject<line<bytes>>("[abc]\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<line<separated<fixed<1>, brackets>>>("[ab]\n") == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(reject<line<bytes>>("[abc]\n") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<line<separated<fixed<1>, brackets>>>("[ab]\n") == std::unexpected(polyglot::err::decoder::invalid_separator));
 
   // Inside a known content, the marker may be missing.
   using known = polyglot::frame<polyglot::field<1, polyglot::tuple<size::dynamic<1, u8>, split::implicit, polyglot::field<1, separated<rest, brackets>>>>>;
   CHECK(parse_all<known>("\x05[a,b]") == "a|b||");
-  CHECK(reject<known>("\x04[a,b") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<known>("\x01[") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<known>("\x04[a,b") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<known>("\x01[") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder nested reports an invalid element before the closing marker arrives")
 {
   using state = polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>;
-  CHECK(reject<line<items<state, brackets>>>("[X") == std::unexpected(polyglot::err::id::field_invalid_enum));
-  CHECK(reject<line<items<state, brackets>>>("[A") == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(reject<line<items<state, brackets>>>("[X") == std::unexpected(polyglot::err::field::invalid_enum));
+  CHECK(reject<line<items<state, brackets>>>("[A") == std::unexpected(polyglot::err::decoder::frame_not_ready));
 }

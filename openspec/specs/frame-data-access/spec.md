@@ -91,11 +91,11 @@ A `text`, which is a `value` of type `std::string_view`, SHALL be read with `get
 #### Scenario: Output that cannot hold the text
 - **GIVEN** the marker `"` and the escape `\`
 - **WHEN** `"a\"b"` is read into three and into two bytes
-- **THEN** the first result is `a"b`, and the second is `codec_value_out_of_range`
+- **THEN** the first result is `a"b`, and the second is `data::output_buffer_too_small`
 
 #### Scenario: Omitted text
 - **WHEN** an omitted position is read
-- **THEN** the result is `field_omitted`
+- **THEN** the result is `data::omitted`
 
 #### Scenario: Text of a message
 - **GIVEN** a frame with a text and a message with another text

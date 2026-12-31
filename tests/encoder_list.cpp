@@ -156,12 +156,12 @@ TEST_CASE("encoder rejects a wrong number of elements")
     return from_range;
   };
 
-  CHECK(write(0) == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(write(1) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write(0) == std::unexpected(polyglot::err::encoder::invalid_count));
+  CHECK(write(1) == std::unexpected(polyglot::err::encoder::invalid_count));
   CHECK(write(2) == "7,7\n");
   CHECK(write(8) == "7,7,7,7,7,7,7,7\n");
-  CHECK(write(9) == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(write(500) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write(9) == std::unexpected(polyglot::err::encoder::invalid_count));
+  CHECK(write(500) == std::unexpected(polyglot::err::encoder::invalid_count));
 }
 
 TEST_CASE("encoder omits elements and containers")
@@ -203,15 +203,15 @@ TEST_CASE("encoder needs an element only until append returns")
 
 TEST_CASE("encoder returns the first error of a list")
 {
-  CHECK(write_numbers(std::array{1, 70000, 3}) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_numbers(std::array{1, 70000, 3}) == std::unexpected(polyglot::err::encoder::value_out_of_range));
 
   // The element fails before the list is found to be too short.
-  CHECK(write_text<line_frame<text, 2, 8>>([](auto& data) { return data.fill(set<1>(std::array{"\x80"})); }) == std::unexpected(polyglot::err::id::codec_invalid_character));
+  CHECK(write_text<line_frame<text, 2, 8>>([](auto& data) { return data.fill(set<1>(std::array{"\x80"})); }) == std::unexpected(polyglot::err::codec::invalid_character));
 
   auto write = [](std::size_t room) { return write_text<numbers_frame>([](auto& data) { return data.fill(set<1, brackets>(std::array{1, 22, 333})); }, room); };
   CHECK(write(10) == "[1,22,333]");
   for (std::size_t room = 0; room < 10; ++room)
-    CHECK(write(room) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+    CHECK(lacks_room(write(room)));
 }
 
 TEST_CASE("encoder reads no more of a range than it needs")
@@ -219,7 +219,7 @@ TEST_CASE("encoder reads no more of a range than it needs")
   std::size_t reads = 0;
   auto values = std::views::iota(0, 1000) | std::views::transform([&](int i) { ++reads; return i % 10; });
 
-  CHECK(write_text<line_frame<number, 0, 4>>([&](auto& data) { return data.fill(set<1>(values)); }) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write_text<line_frame<number, 0, 4>>([&](auto& data) { return data.fill(set<1>(values)); }) == std::unexpected(polyglot::err::encoder::invalid_count));
   CHECK(reads == 5);
 }
 
@@ -242,7 +242,7 @@ TEST_CASE("encoder rejects a list whose only element is omitted")
     return from_range;
   };
 
-  CHECK(write({std::nullopt}) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write({std::nullopt}) == std::unexpected(polyglot::err::encoder::invalid_count));
 
   // Other lists show how many positions they have.
   CHECK(write({}) == "\n");

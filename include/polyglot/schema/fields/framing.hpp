@@ -11,6 +11,7 @@
 #include <expected>
 
 #include <polyglot/error.hpp>
+#include <polyglot/schema/error.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 
@@ -37,16 +38,16 @@ namespace polyglot
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
 
     //! Checks that the bytes are the marker.
-    static constexpr std::expected<void, error> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<void, field_error> decode(std::span<const std::uint8_t> input)
     {
       if (!std::ranges::equal(input, sequence))
-        return std::unexpected(err::id::field_invalid_start);
+        return std::unexpected(err::field::invalid_start);
 
       return {};
     }
 
     //! Writes the marker, and returns its size.
-    static constexpr std::expected<std::size_t, error> encode(std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, field_error> encode(std::span<std::uint8_t> output)
     {
       return detail::copy_bytes(sequence, output);
     }
@@ -66,16 +67,16 @@ namespace polyglot
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
 
     //! Checks that the bytes are the marker.
-    static constexpr std::expected<void, error> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<void, field_error> decode(std::span<const std::uint8_t> input)
     {
       if (!std::ranges::equal(input, sequence))
-        return std::unexpected(err::id::field_invalid_stop);
+        return std::unexpected(err::field::invalid_stop);
 
       return {};
     }
 
     //! Writes the marker, and returns its size.
-    static constexpr std::expected<std::size_t, error> encode(std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, field_error> encode(std::span<std::uint8_t> output)
     {
       return detail::copy_bytes(sequence, output);
     }
@@ -95,16 +96,16 @@ namespace polyglot
     static constexpr std::array<std::uint8_t, sizeof...(Bytes)> sequence{Bytes...};
 
     //! Checks that the bytes are the delimiter.
-    static constexpr std::expected<void, error> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<void, field_error> decode(std::span<const std::uint8_t> input)
     {
       if (!std::ranges::equal(input, sequence))
-        return std::unexpected(err::id::field_invalid_delimiter);
+        return std::unexpected(err::field::invalid_delimiter);
 
       return {};
     }
 
     //! Writes the delimiter, and returns its size.
-    static constexpr std::expected<std::size_t, error> encode(std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, field_error> encode(std::span<std::uint8_t> output)
     {
       return detail::copy_bytes(sequence, output);
     }
@@ -137,8 +138,11 @@ namespace polyglot
     static constexpr std::expected<std::size_t, error> decode(std::span<const std::uint8_t> input)
     {
       const auto decoded = Codec{}.decode(input);
-      if (!decoded || !std::in_range<std::size_t>(*decoded))
-        return std::unexpected(err::id::field_invalid_length);
+      if (!decoded)
+        return std::unexpected(decoded.error());
+
+      if (!std::in_range<std::size_t>(*decoded))
+        return std::unexpected(err::field::invalid_length);
 
       return static_cast<std::size_t>(*decoded);
     }
@@ -197,13 +201,13 @@ namespace polyglot
     //! Returns the checksum that the bytes state.
     static constexpr std::expected<Value, error> decode(std::span<const std::uint8_t> input)
     {
-      return Codec{}.decode(input).transform_error([](error) -> error { return err::id::checksum_invalid; });
+      return Codec{}.decode(input);
     }
 
     //! Writes the checksum, and returns N.
     static constexpr std::expected<std::size_t, error> encode(Value value, std::span<std::uint8_t> output)
     {
-      return size::detail::write_fixed<N>(output, [&](std::span<std::uint8_t> field) { return Codec{}.encode(value, field).transform_error([](error) -> error { return err::id::checksum_invalid; }); });
+      return size::detail::write_fixed<N>(output, [&](std::span<std::uint8_t> field) -> std::expected<std::size_t, error> { return Codec{}.encode(value, field); });
     }
   };
   // ==============

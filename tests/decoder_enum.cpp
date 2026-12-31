@@ -35,12 +35,12 @@ void check_exact_enum(std::span<const std::uint8_t> valid, std::span<const std::
   for (std::size_t count = 0; count < valid.size(); ++count)
   {
     CAPTURE(count);
-    CHECK(decoder.process(valid.first(count)) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(valid.first(count)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
     CHECK(calls == 0);
   }
   CHECK(decoder.process(valid) == valid.size());
   CHECK(calls == 1);
-  CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::field_invalid_enum));
+  CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::field::invalid_enum));
   CHECK(calls == 1);
   CHECK(decoder.process(valid) == valid.size());
   CHECK(calls == 2);
@@ -58,14 +58,14 @@ TEST_CASE("decoder fixed enumeration matches the sequence and requires zero padd
   const std::array<std::uint8_t, 5> valid{'O', 'K', 0, 0, 0xFF};
   for (std::size_t count = 0; count < 4; ++count)
   {
-    CHECK(decoder.process(std::span{valid}.first(count)) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(std::span{valid}.first(count)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
     CHECK(calls == 0);
   }
   CHECK(decoder.process(valid) == 4);
   CHECK(calls == 1);
   for (const auto& invalid : {std::array<std::uint8_t, 4>{'O', 'K', ' ', ' '}, std::array<std::uint8_t, 4>{'O', 'K', 0, 1}, std::array<std::uint8_t, 4>{'X', 0, 0, 0}})
   {
-    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::id::field_invalid_enum));
+    CHECK(decoder.process(invalid) == std::unexpected(polyglot::err::field::invalid_enum));
     CHECK(calls == 1);
   }
   CHECK(decoder.process(valid) == 4);
@@ -146,7 +146,7 @@ TEST_CASE("decoder matched enumeration ends its field after the case")
   {
     ++expected;
     for (std::size_t count = 0; count < input.size(); ++count)
-      CHECK(decoder.process(ascii_bytes(input.substr(0, count))) == std::unexpected(polyglot::err::id::frame_not_ready));
+      CHECK(decoder.process(ascii_bytes(input.substr(0, count))) == std::unexpected(polyglot::err::decoder::frame_not_ready));
     CHECK(decoder.process(ascii_bytes(input)) == input.size());
   }
   CHECK(calls == 2);
@@ -180,13 +180,13 @@ TEST_CASE("decoder matched enumeration waits only for a case that is still possi
   check_matched<ok, creg>("OK", 2, 1);
   check_matched<creg, ok>("OK", 2, 1);
 
-  check_matched<a, ab>("A", std::unexpected(polyglot::err::id::frame_not_ready));
-  check_matched<ab, a>("A", std::unexpected(polyglot::err::id::frame_not_ready));
-  check_matched<creg, csq>("", std::unexpected(polyglot::err::id::frame_not_ready));
-  check_matched<creg, csq>("+C", std::unexpected(polyglot::err::id::frame_not_ready));
+  check_matched<a, ab>("A", std::unexpected(polyglot::err::decoder::frame_not_ready));
+  check_matched<ab, a>("A", std::unexpected(polyglot::err::decoder::frame_not_ready));
+  check_matched<creg, csq>("", std::unexpected(polyglot::err::decoder::frame_not_ready));
+  check_matched<creg, csq>("+C", std::unexpected(polyglot::err::decoder::frame_not_ready));
 
-  check_matched<creg, csq>("+X", std::unexpected(polyglot::err::id::field_invalid_enum));
-  check_matched<creg, csq>("+CX", std::unexpected(polyglot::err::id::field_invalid_enum));
+  check_matched<creg, csq>("+X", std::unexpected(polyglot::err::field::invalid_enum));
+  check_matched<creg, csq>("+CX", std::unexpected(polyglot::err::field::invalid_enum));
 }
 
 TEST_CASE("decoder matched enumeration does not revise its case after a later failure")
@@ -195,7 +195,7 @@ TEST_CASE("decoder matched enumeration does not revise its case after a later fa
   using frame = polyglot::frame<status, polyglot::stop<'B'>>;
   std::size_t calls = 0;
   polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
-  CHECK(decoder.process(ascii_bytes("ABC")) == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(decoder.process(ascii_bytes("ABC")) == std::unexpected(polyglot::err::field::invalid_stop));
   CHECK(calls == 0);
   CHECK(decoder.process(ascii_bytes("ABB")) == 3);
   CHECK(calls == 1);
@@ -209,7 +209,7 @@ TEST_CASE("decoder matched enumeration considers only cases that fit its region"
     using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, status>;
     std::optional<int> received;
     polyglot::decoder decoder{frame{}, [&](const polyglot::frame_data<frame>& data) { received = data.get<7>(); }};
-    CHECK(decoder.process(ascii_bytes("\x02" "A")) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(ascii_bytes("\x02" "A")) == std::unexpected(polyglot::err::decoder::frame_not_ready));
     CHECK_FALSE(received.has_value());
     CHECK(decoder.process(ascii_bytes("\x01" "A")) == 2);
     CHECK(received == 1);
@@ -224,8 +224,8 @@ TEST_CASE("decoder matched enumeration considers only cases that fit its region"
     using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, status>;
     std::size_t calls = 0;
     polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
-    CHECK(decoder.process(ascii_bytes("\x01")) == std::unexpected(polyglot::err::id::field_invalid_enum));
-    CHECK(decoder.process(ascii_bytes("\x01" "A")) == std::unexpected(polyglot::err::id::field_invalid_enum));
+    CHECK(decoder.process(ascii_bytes("\x01")) == std::unexpected(polyglot::err::field::invalid_enum));
+    CHECK(decoder.process(ascii_bytes("\x01" "A")) == std::unexpected(polyglot::err::field::invalid_enum));
     CHECK(calls == 0);
   }
   SECTION("the rest of the region belongs to the next field")
@@ -250,7 +250,7 @@ TEST_CASE("decoder matched enumeration must use its complete position")
   using frame = polyglot::frame<polyglot::field<1, row>>;
   std::optional<int> received;
   polyglot::decoder decoder{frame{}, [&](const polyglot::frame_data<frame>& data) { received = data.get<1>().get<7>(); }};
-  CHECK(decoder.process(ascii_bytes("OK1,2\n")) == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(decoder.process(ascii_bytes("OK1,2\n")) == std::unexpected(polyglot::err::decoder::invalid_separator));
   CHECK_FALSE(received.has_value());
   CHECK(decoder.process(ascii_bytes("OK,2\n")) == 5);
   CHECK(received == 1);
@@ -292,7 +292,7 @@ TEST_CASE("decoder matched enumeration uses its empty case when no other one can
 
   received.reset();
   for (std::string_view input : {"", "+", "+CS", "+CSQ:", "+CSQ: ", "+CSQ: 21\r"})
-    CHECK(decoder.process(ascii_bytes(input)) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(ascii_bytes(input)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   CHECK_FALSE(received.has_value());
 
   CHECK(decoder.process(ascii_bytes("+CSQ: 21\r\n")) == 10);
@@ -330,7 +330,7 @@ TEST_CASE("decoder matched enumeration with an empty case lets the next member o
   CHECK(suffix == "XY");
 
   // The list cannot be empty here, because its elements need their quotes.
-  CHECK(decoder.process(ascii_bytes("XY\n")) == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(decoder.process(ascii_bytes("XY\n")) == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder list of matched enumerations ends when an empty case makes no progress")
@@ -339,7 +339,7 @@ TEST_CASE("decoder list of matched enumerations ends when an empty case makes no
   using frame = polyglot::frame<polyglot::length<1, 1, 1, u8>, polyglot::field<1, items>>;
   std::size_t count = 0;
   polyglot::decoder decoder{frame{}, [&](const polyglot::frame_data<frame>& data) { count = data.get<1>().size(); }};
-  CHECK(decoder.process(ascii_bytes("\x02" "AX")) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(decoder.process(ascii_bytes("\x02" "AX")) == std::unexpected(polyglot::err::decoder::invalid_count));
   CHECK(count == 0);
   CHECK(decoder.process(ascii_bytes("\x02" "AA")) == 3);
   CHECK(count == 2);

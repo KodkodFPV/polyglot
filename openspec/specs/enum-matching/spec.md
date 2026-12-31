@@ -17,7 +17,7 @@ Defines how an `enumeration` element maps a finite set of preset byte sequences 
 #### Scenario: No matching case
 - **GIVEN** the same field
 - **WHEN** the field bytes are `58 00 00 00`
-- **THEN** parsing returns `field_invalid_enum`
+- **THEN** parsing returns `field::invalid_enum`
 
 #### Scenario: [compile-check] Case value of another type
 - **WHEN** an `enumeration` of `int` declares a case with an unsigned value
@@ -33,7 +33,7 @@ Under every size policy except `size::matched`, the size policy SHALL resolve th
 #### Scenario: Incomplete field
 - **GIVEN** an `enumeration` with the case `OK` under `size::fixed<4>`
 - **WHEN** only `4F 4B` has arrived
-- **THEN** parsing returns `frame_not_ready`
+- **THEN** parsing returns `decoder::frame_not_ready`
 
 ### Requirement: Fixed-width padding
 Under `size::fixed<N>`, a case SHALL match its byte sequence followed by zero bytes through width `N`.
@@ -41,7 +41,7 @@ Under `size::fixed<N>`, a case SHALL match its byte sequence followed by zero by
 #### Scenario: Nonzero padding
 - **GIVEN** an `enumeration` with the case `OK` under `size::fixed<4>`
 - **WHEN** the field bytes are `4F 4B 00 01` or `4F 4B 20 20`
-- **THEN** parsing returns `field_invalid_enum`
+- **THEN** parsing returns `field::invalid_enum`
 
 ### Requirement: Exact match under other policies
 Under every other size policy, the complete value bytes SHALL equal the case, including any zero bytes.
@@ -54,7 +54,7 @@ Under every other size policy, the complete value bytes SHALL equal the case, in
 #### Scenario: Additional zero
 - **GIVEN** the same field
 - **WHEN** the value bytes are `41 00 00`
-- **THEN** parsing returns `field_invalid_enum`
+- **THEN** parsing returns `field::invalid_enum`
 
 ### Requirement: Empty case
 A case SHALL be allowed to have an empty byte sequence.
@@ -110,10 +110,10 @@ Under `size::matched`, an `enumeration` field SHALL hold the longest case that t
 #### Scenario: Later field fails
 - **GIVEN** an `enumeration` with the cases `A` and `AB`, followed by `stop<'B'>`
 - **WHEN** the decoder receives `41 42 43`
-- **THEN** parsing returns `field_invalid_stop`, and the shorter case is not tried
+- **THEN** parsing returns `field::invalid_stop`, and the shorter case is not tried
 
 ### Requirement: Waiting for a case
-Under `size::matched`, parsing SHALL return `frame_not_ready` while a case that is longer than the received bytes agrees with all of them and fits the region of the field. Otherwise the result MUST be decided without more input.
+Under `size::matched`, parsing SHALL return `decoder::frame_not_ready` while a case that is longer than the received bytes agrees with all of them and fits the region of the field. Otherwise the result MUST be decided without more input.
 
 #### Scenario: Complete at once
 - **GIVEN** an `enumeration` with the cases `OK` and `+CREG: `
@@ -123,12 +123,12 @@ Under `size::matched`, parsing SHALL return `frame_not_ready` while a case that 
 #### Scenario: Undecided input
 - **GIVEN** an `enumeration` with the cases `+CREG` and `+CSQ`
 - **WHEN** nothing or only `2B 43` has arrived
-- **THEN** parsing returns `frame_not_ready`
+- **THEN** parsing returns `decoder::frame_not_ready`
 
 #### Scenario: Longer case still possible
 - **GIVEN** an `enumeration` with the cases `A` and `AB`
 - **WHEN** only `41` has arrived
-- **THEN** parsing returns `frame_not_ready`
+- **THEN** parsing returns `decoder::frame_not_ready`
 
 #### Scenario: Longer case beyond the region
 - **GIVEN** a `length` over an `enumeration` with the cases `A` and `AB`
@@ -136,17 +136,17 @@ Under `size::matched`, parsing SHALL return `frame_not_ready` while a case that 
 - **THEN** the field holds the case `A`
 
 ### Requirement: No possible case
-Under `size::matched`, parsing SHALL return `field_invalid_enum` as soon as no case can match the received bytes inside the region of the field.
+Under `size::matched`, parsing SHALL return `field::invalid_enum` as soon as no case can match the received bytes inside the region of the field.
 
 #### Scenario: Unlisted input
 - **GIVEN** an `enumeration` with the cases `+CREG` and `+CSQ`
 - **WHEN** only `2B 58` has arrived
-- **THEN** parsing returns `field_invalid_enum`
+- **THEN** parsing returns `field::invalid_enum`
 
 #### Scenario: Case cut off by the region
 - **GIVEN** a `length` over an `enumeration` whose only case is `AB`
 - **WHEN** the length states one byte and `41` has arrived
-- **THEN** parsing returns `field_invalid_enum`
+- **THEN** parsing returns `field::invalid_enum`
 
 ### Requirement: Empty case that matches
 Under `size::matched`, an empty case SHALL match, without occupying any bytes, when no other case can match. The next member of an implicit tuple then starts in its place. A schema MUST be rejected if its frame could then occupy no bytes. This is decided from the shortest case of each `enumeration`, even for a message that only a longer case selects.
@@ -159,7 +159,7 @@ Under `size::matched`, an empty case SHALL match, without occupying any bytes, w
 #### Scenario: Other case still possible
 - **GIVEN** the same frame
 - **WHEN** only `+CS` has arrived
-- **THEN** parsing returns `frame_not_ready`
+- **THEN** parsing returns `decoder::frame_not_ready`
 
 #### Scenario: Frame that could be empty
 - **WHEN** the only field of a frame is an `enumeration` with an empty case under `size::matched`

@@ -101,7 +101,7 @@ TEST_CASE("decoder selects a message by a header field")
   CHECK((pairs == 1 && words == 1));
 
   // The key alone decides, before any byte of the message or a later field.
-  CHECK(decoder.process(input_type<1>{9}) == failed(polyglot::err::id::content_unknown));
+  CHECK(decoder.process(input_type<1>{9}) == failed(polyglot::err::decoder::unknown_content));
   CHECK((pairs == 1 && words == 1));
 }
 
@@ -131,8 +131,8 @@ TEST_CASE("decoder selects the first message whose conditions hold")
     polyglot::decoder decoder{frame{}, [&](const frame_data<frame, exact_type>&) { ++calls; }};
 
     CHECK(decoder.process(input_type<3>{1, 7, 0}) == 3);
-    CHECK(decoder.process(input_type<3>{1, 3, 0}) == failed(polyglot::err::id::content_unknown));
-    CHECK(decoder.process(input_type<3>{2, 7, 0}) == failed(polyglot::err::id::content_unknown));
+    CHECK(decoder.process(input_type<3>{1, 3, 0}) == failed(polyglot::err::decoder::unknown_content));
+    CHECK(decoder.process(input_type<3>{2, 7, 0}) == failed(polyglot::err::decoder::unknown_content));
     CHECK(calls == 1);
   }
 }
@@ -146,7 +146,7 @@ TEST_CASE("decoder does not try another message after an invalid one")
   std::size_t calls = 0;
   polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
 
-  CHECK(decoder.process(input_type<2>{1, 'X'}) == failed(polyglot::err::id::field_invalid_enum));
+  CHECK(decoder.process(input_type<2>{1, 'X'}) == failed(polyglot::err::field::invalid_enum));
   CHECK(calls == 0);
   CHECK(decoder.process(input_type<2>{1, 'A'}) == 2);
   CHECK(decoder.process(input_type<2>{2, 'X'}) == 2);
@@ -176,7 +176,7 @@ TEST_CASE("decoder selects a message by a text key")
 
   CHECK(decoder.process(ascii_bytes("+CREG:0,1\r")) == 10);
   CHECK(networks == 1);
-  CHECK(decoder.process(ascii_bytes("+CSCA:0,1\r")) == failed(polyglot::err::id::field_invalid_enum));
+  CHECK(decoder.process(ascii_bytes("+CSCA:0,1\r")) == failed(polyglot::err::field::invalid_enum));
 }
 
 TEST_CASE("decoder selects a message by a key of its own length")
@@ -224,7 +224,7 @@ TEST_CASE("decoder selects a message by a key of its own length")
       replies.clear();
 
       for (std::size_t size = 0; size < example.input.size(); ++size)
-        CHECK(decoder.process(ascii_bytes(example.input.substr(0, size))) == failed(polyglot::err::id::frame_not_ready));
+        CHECK(decoder.process(ascii_bytes(example.input.substr(0, size))) == failed(polyglot::err::decoder::frame_not_ready));
       CHECK(replies.empty());
 
       CHECK(decoder.process(ascii_bytes(example.input)) == example.input.size());
@@ -243,7 +243,7 @@ TEST_CASE("decoder selects a message by a key of its own length")
   }
   SECTION("a key that only starts like a listed one")
   {
-    CHECK(decoder.process(ascii_bytes("OKAY\r\n")) == failed(polyglot::err::id::field_invalid_stop));
+    CHECK(decoder.process(ascii_bytes("OKAY\r\n")) == failed(polyglot::err::field::invalid_stop));
     CHECK(replies.empty());
   }
 }
@@ -297,7 +297,7 @@ TEST_CASE("decoder reports every partial message as not ready")
   const input_type<6> input{3, 1, 5, 6, 7, 3};
   for (std::size_t size = 0; size < input.size(); ++size)
     for (int repeat = 0; repeat < 2; ++repeat)
-      CHECK(decoder.process(std::span{input}.first(size)) == failed(polyglot::err::id::frame_not_ready));
+      CHECK(decoder.process(std::span{input}.first(size)) == failed(polyglot::err::decoder::frame_not_ready));
 
   CHECK(calls == 0);
   CHECK(decoder.process(input) == input.size());
@@ -320,11 +320,11 @@ TEST_CASE("decoder applies the same framing ranges to messages of different size
   CHECK(decoder.process(input_type<6>{3, 2, 5, 6, 7, 23}) == 6);
   CHECK((ones == 1 && threes == 1));
 
-  CHECK(decoder.process(input_type<6>{3, 2, 5, 6, 7, 22}) == failed(polyglot::err::id::checksum_invalid));
+  CHECK(decoder.process(input_type<6>{3, 2, 5, 6, 7, 22}) == failed(polyglot::err::field::invalid_checksum));
 
   // An unlisted key is reported before the checksum arrives, and also when the checksum is wrong.
-  CHECK(decoder.process(input_type<2>{1, 9}) == failed(polyglot::err::id::content_unknown));
-  CHECK(decoder.process(input_type<4>{1, 9, 5, 0}) == failed(polyglot::err::id::content_unknown));
+  CHECK(decoder.process(input_type<2>{1, 9}) == failed(polyglot::err::decoder::unknown_content));
+  CHECK(decoder.process(input_type<4>{1, 9, 5, 0}) == failed(polyglot::err::decoder::unknown_content));
   CHECK((ones == 1 && threes == 1));
 }
 
@@ -343,7 +343,7 @@ TEST_CASE("decoder delivers a message without fields")
   {
     using frame = polyglot::frame<polyglot::length<2, 2, 1, u8>, command, contents<empty>>;
     polyglot::decoder decoder{frame{}, [&](const frame_data<frame, empty>&) { ++calls; }};
-    CHECK(decoder.process(input_type<3>{1, 1, 0}) == failed(polyglot::err::id::field_invalid_length));
+    CHECK(decoder.process(input_type<3>{1, 1, 0}) == failed(polyglot::err::field::invalid_length));
     CHECK(calls == 0);
     CHECK(decoder.process(input_type<2>{0, 1}) == 2);
   }
@@ -364,7 +364,7 @@ TEST_CASE("decoder continues with the frame after a message")
 
   CHECK(decoder.process(input_type<5>{2, 1, 0x41, 0x42, 3}) == 5);
   CHECK(calls == 1);
-  CHECK(decoder.process(input_type<5>{2, 1, 0x41, 0x42, 4}) == failed(polyglot::err::id::field_invalid_stop));
+  CHECK(decoder.process(input_type<5>{2, 1, 0x41, 0x42, 4}) == failed(polyglot::err::field::invalid_stop));
   CHECK(calls == 1);
 }
 
@@ -433,8 +433,8 @@ TEST_CASE("decoder requires a message to fill its length")
   std::size_t calls = 0;
   polyglot::decoder decoder{frame{}, [&](const auto&) { ++calls; }};
 
-  CHECK(decoder.process(input_type<3>{3, 1, 2}) == failed(polyglot::err::id::field_invalid_length));
-  CHECK(decoder.process(input_type<1>{1}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(input_type<3>{3, 1, 2}) == failed(polyglot::err::field::invalid_length));
+  CHECK(decoder.process(input_type<1>{1}) == failed(polyglot::err::field::invalid_length));
   CHECK(calls == 0);
   CHECK(decoder.process(input_type<3>{2, 1, 2}) == 3);
   CHECK(calls == 1);
@@ -495,12 +495,12 @@ TEST_CASE("decoder reserves the fields behind a message inside the length")
   CHECK(sizes == std::vector<std::size_t>{3, 0, 7});
 
   // Without room for them, the frame is invalid before any byte of the message has arrived.
-  CHECK(decoder.process(input_type<2>{1, 1}) == failed(polyglot::err::id::field_invalid_length));
-  CHECK(decoder.process(input_type<2>{2, 1}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(input_type<2>{1, 1}) == failed(polyglot::err::field::invalid_length));
+  CHECK(decoder.process(input_type<2>{2, 1}) == failed(polyglot::err::field::invalid_length));
 
   // A message that needs more bytes than the length leaves is invalid as well, and so is one that needs fewer.
-  CHECK(decoder.process(input_type<4>{2, 2, 7, 0}) == failed(polyglot::err::id::field_invalid_length));
-  CHECK(decoder.process(input_type<6>{2, 4, 7, 0, 0, 0}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(input_type<4>{2, 2, 7, 0}) == failed(polyglot::err::field::invalid_length));
+  CHECK(decoder.process(input_type<6>{2, 4, 7, 0, 0, 0}) == failed(polyglot::err::field::invalid_length));
   CHECK(sizes.size() == 3);
 }
 
@@ -518,7 +518,7 @@ TEST_CASE("decoder limits the fields of a message by the length")
     CHECK(data.get<3>() == 9);
   }};
 
-  CHECK(decoder.process(input_type<3>{1, 1, 7}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(decoder.process(input_type<3>{1, 1, 7}) == failed(polyglot::err::field::invalid_length));
   CHECK(calls == 0);
   CHECK(decoder.process(input_type<4>{1, 2, 7, 9}) == 4);
   CHECK(calls == 1);
@@ -533,7 +533,7 @@ TEST_CASE("decoder limits the fields of a message by the length")
     CHECK(data.get<2>()->size() == 1);
   }};
 
-  CHECK(limited.process(input_type<2>{1, 1}) == failed(polyglot::err::id::field_invalid_length));
+  CHECK(limited.process(input_type<2>{1, 1}) == failed(polyglot::err::field::invalid_length));
   CHECK(limited.process(input_type<6>{1, 4, 7, 8, 1, 5}) == 6);
   CHECK(calls == 2);
 }

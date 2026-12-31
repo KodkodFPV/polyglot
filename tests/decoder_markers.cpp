@@ -18,10 +18,10 @@ TEST_CASE("decoder marked frame reports marker errors")
   const std::array<std::uint8_t, 6> valid{0xAA, 0x55, 0x41, 0x03, 0x0D, 0x0A};
   CHECK(marked.process(valid) == valid.size());
   const std::array<std::uint8_t, 6> bad_start{0xAA, 0x54, 0x41, 0x03, 0x0D, 0x0A};
-  CHECK(marked.process(bad_start) == std::unexpected(polyglot::err::id::field_invalid_start));
+  CHECK(marked.process(bad_start) == std::unexpected(polyglot::err::field::invalid_start));
   const std::array<std::uint8_t, 6> bad_stop{0xAA, 0x55, 0x41, 0x04, 0x0D, 0x0A};
-  CHECK(marked.process(bad_stop) == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(marked.process(bad_stop) == std::unexpected(polyglot::err::field::invalid_stop));
   const std::array<std::uint8_t, 6> bad_delimiter{0xAA, 0x55, 0x41, 0x03, 0x0D, 0x0B};
-  CHECK(marked.process(bad_delimiter) == std::unexpected(polyglot::err::id::field_invalid_delimiter));
-  CHECK(marked.process(std::span{valid}.first(1)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(marked.process(bad_delimiter) == std::unexpected(polyglot::err::field::invalid_delimiter));
+  CHECK(marked.process(std::span{valid}.first(1)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
 }

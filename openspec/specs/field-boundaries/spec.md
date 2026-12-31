@@ -49,12 +49,12 @@ A field's wire extent SHALL include its own size prefix or terminator, and its c
 #### Scenario: Prefix that cannot be decoded
 - **GIVEN** a one-character decimal prefix
 - **WHEN** the prefix byte is `x`
-- **THEN** parsing returns `field_invalid_length`
+- **THEN** parsing returns `codec::invalid_character`, the error of the codec
 
 #### Scenario: Size beyond the address range
 - **GIVEN** an eight-byte prefix
 - **WHEN** all its bytes are `FF`
-- **THEN** parsing returns `field_invalid_length`
+- **THEN** parsing returns `field::invalid_length`
 
 #### Scenario: Signed prefix codec
 - **WHEN** the prefix codec decodes a signed type
@@ -101,7 +101,7 @@ Every size policy except `size::fixed` SHALL permit empty content. `bytes` then 
 #### Scenario: Codec that rejects empty input
 - **GIVEN** a `value` with a one-byte integer codec and a dynamic size
 - **WHEN** the prefix is zero
-- **THEN** parsing returns `codec_invalid_size`
+- **THEN** parsing returns `codec::invalid_size`
 
 ### Requirement: Implicit size under delimited
 Under `split::delimited`, any number of siblings SHALL be allowed to be open, because the next separator ends each of them.
@@ -122,7 +122,7 @@ Under `split::implicit`, an open member SHALL be followed only by members of a k
 #### Scenario: Content shorter than the suffix
 - **GIVEN** the same tuple
 - **WHEN** the content is empty
-- **THEN** parsing returns `field_invalid_size`
+- **THEN** parsing returns `decoder::invalid_size`
 
 #### Scenario: Suffix of unknown width
 - **WHEN** the member after `size::implicit` has a dynamic size
@@ -164,7 +164,7 @@ Without a usable `length`, a top-level `size::implicit` field SHALL take its end
 #### Scenario: Marker too early for the suffix
 - **GIVEN** the same frame
 - **WHEN** the decoder receives `03 0A`
-- **THEN** parsing returns `field_invalid_length`
+- **THEN** parsing returns `field::invalid_length`
 
 #### Scenario: Two fields that need one marker
 - **WHEN** two `size::implicit` fields precede a `stop` and no `length` covers either
@@ -180,7 +180,7 @@ A marker that supplies an end SHALL end a `bytes`, `value`, or `enumeration` at 
 #### Scenario: Marker byte inside the payload
 - **GIVEN** a `size::implicit` field, a one-byte field, `stop<0x03>`, and `delimiter<0x0A>`
 - **WHEN** the decoder receives `41 03 42 55 03 0A`
-- **THEN** the first `03` ends the region, and parsing returns `field_invalid_delimiter`
+- **THEN** the first `03` ends the region, and parsing returns `field::invalid_delimiter`
 
 #### Scenario: Marker bytes inside a bounded list
 - **GIVEN** `length<1, 1, 1, u8>`, a list of zero-terminated elements, and `stop<0>`
@@ -208,7 +208,7 @@ Apart from `enumeration` cases, payload bytes SHALL NOT be checked at compile ti
 #### Scenario: Separator at the start of a reserved field
 - **GIVEN** a frame of a `size::implicit` comma-delimited list of quotable elements, a four-byte field, and `stop<';'>`
 - **WHEN** the decoder receives `"a",123;`
-- **THEN** parsing returns `field_invalid_size`, because the comma announces another element
+- **THEN** parsing returns `decoder::invalid_size`, because the comma announces another element
 
 ### Requirement: Separator conflicts
 The separator of a container with more than one position SHALL NOT start with a sequence that may end the container, because that end would always win. A container whose end is known, and a `quotable` one, is free of this rule.
@@ -274,7 +274,7 @@ Known-width checks SHALL take omitted positions and absent fields into account. 
 
 #### Scenario: [compile-check] Width between the limits
 - **WHEN** a three-byte implicit list has one or two elements of two bytes
-- **THEN** the schema is valid, although every frame returns `field_invalid_size`
+- **THEN** the schema is valid, although every frame returns `decoder::invalid_size`
 
 ### Requirement: Sizes that a prefix can state
 A `dynamic` prefix and a `length` SHALL be able to state the smallest size of their content or range.
@@ -312,7 +312,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 #### Scenario: Message shorter than the length
 - **GIVEN** a `length` over `contents`, and a message with one two-byte field
 - **WHEN** the length states three bytes
-- **THEN** parsing returns `field_invalid_length`
+- **THEN** parsing returns `field::invalid_length`
 
 #### Scenario: Message without a boundary
 - **WHEN** a message holds a `size::implicit` field, and the frame has neither a preceding `length` over `contents` nor a terminal marker
@@ -350,7 +350,7 @@ The fields of a `content` SHALL follow every boundary rule for top-level fields,
 #### Scenario: Matched field that leaves slot bytes
 - **GIVEN** a comma-delimited tuple with a newline terminator that holds an `enumeration` with the case `OK` under `size::matched` and a second member
 - **WHEN** the decoder receives `OK1,2\n`
-- **THEN** parsing returns `field_invalid_separator`
+- **THEN** parsing returns `decoder::invalid_separator`
 
 #### Scenario: Matched field after an open-ended one
 - **WHEN** a `size::implicit` field precedes an `enumeration` with the cases `A` and `B` under `size::matched` and a `stop`
@@ -382,12 +382,12 @@ An element SHALL be either closed, so that it finds its own end, or open. A `quo
 - **THEN** the schema is rejected at compile time, because its last position may be omitted
 
 ### Requirement: Complete use of known content
-The elements of a container with the size `fixed` or `dynamic` SHALL use all of its content. Unused bytes MUST be reported as `field_invalid_size`. The framing layer never ignores them or invents padding; only padding defined by a codec or an `enumeration` case is accepted.
+The elements of a container with the size `fixed` or `dynamic` SHALL use all of its content. Unused bytes MUST be reported as `decoder::invalid_size`. The framing layer never ignores them or invents padding; only padding defined by a codec or an `enumeration` case is accepted.
 
 #### Scenario: Unused byte
 - **GIVEN** a tuple with the size `fixed<2>`, whose only member has a one-byte prefix
 - **WHEN** that prefix is zero and one more byte follows
-- **THEN** parsing returns `field_invalid_size`
+- **THEN** parsing returns `decoder::invalid_size`
 
 ### Requirement: Elements of a list without separators
 Under `split::implicit`, the elements of a list SHALL be closed, whatever its `MaxNum`, because nothing shows where an open one ends.

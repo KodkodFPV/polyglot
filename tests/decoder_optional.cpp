@@ -68,14 +68,14 @@ TEST_CASE("decoder optional accepts fewer positions than fields")
 TEST_CASE("decoder optional keeps the limits of the count")
 {
   using frame = framed<row<line>>;
-  CHECK(reject<frame>("\n") == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(reject<frame>("5,a,7,9\n") == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(reject<frame>("5,a,7,\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<frame>("\n") == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(reject<frame>("5,a,7,9\n") == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(reject<frame>("5,a,7,\n") == std::unexpected(polyglot::err::decoder::invalid_count));
 
   using pair = framed<polyglot::tuple<line, comma, polyglot::field<1, number>, polyglot::field<2, number>, optional<polyglot::field<3, number>>>>;
-  CHECK(reject<pair>("\n") == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(reject<pair>("1\n") == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(reject<pair>("1,2,3,4\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<pair>("\n") == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(reject<pair>("1\n") == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(reject<pair>("1,2,3,4\n") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder optional reads typed fields and keeps their errors")
@@ -98,7 +98,7 @@ TEST_CASE("decoder optional reads typed fields and keeps their errors")
     }
     else
     {
-      CHECK(fields.get<2>(buffer) == std::unexpected(polyglot::err::id::field_omitted));
+      CHECK(fields.get<2>(buffer) == std::unexpected(polyglot::err::data::omitted));
       CHECK(!fields.get<3>().has_value());
     }
   };
@@ -111,9 +111,9 @@ TEST_CASE("decoder optional reads typed fields and keeps their errors")
   }
   CHECK(calls == 4);
 
-  CHECK(reject<frame>("5,abc,x\n") == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(reject<frame>("x\n") == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(reject<framed<row<line, quoted>>>("\"5\"x\n") == std::unexpected(polyglot::err::id::field_invalid_separator));
+  CHECK(reject<frame>("5,abc,x\n") == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(reject<frame>("x\n") == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(reject<framed<row<line, quoted>>>("\"5\"x\n") == std::unexpected(polyglot::err::decoder::invalid_separator));
 }
 
 TEST_CASE("decoder optional clears containers of an earlier frame")
@@ -136,7 +136,7 @@ TEST_CASE("decoder optional clears containers of an earlier frame")
     }
     else
     {
-      CHECK(fields.get<2>(buffer) == std::unexpected(polyglot::err::id::field_omitted));
+      CHECK(fields.get<2>(buffer) == std::unexpected(polyglot::err::data::omitted));
       CHECK(fields.get<3>().empty());
       for (std::size_t index = 0; index < 4; ++index)
         CHECK(!fields.get<3>()[index].has_value());
@@ -156,7 +156,7 @@ TEST_CASE("decoder optional does not need the quotes of an absent field")
   CHECK(parse_all<frame>("5\n") == "5|-|-|");
   CHECK(parse_all<frame>("5,\"a,b\"\n") == "5|a,b|-|");
   CHECK(parse_all<frame>("5,,\"a\n\"\n") == "5|-|a\n|");
-  CHECK(reject<frame>("5,a\n") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<frame>("5,a\n") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }
 
 TEST_CASE("decoder optional works at every end of a tuple")
@@ -178,7 +178,7 @@ TEST_CASE("decoder optional works at every end of a tuple")
   using measured = polyglot::frame<polyglot::length<1, 2, 1, u8>, polyglot::field<1, row<size::implicit>>, polyglot::field<2, polyglot::bytes<size::fixed<2>>>>;
   CHECK(parse_all<measured>("\x03" "5XY") == "5|-|-|/XY");
   CHECK(parse_all<measured>("\x05" "5,aXY") == "5|a|-|/XY");
-  CHECK(reject<measured>("\x02" "XY") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<measured>("\x02" "XY") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder optional ends a tuple where the container around it does")
@@ -193,7 +193,7 @@ TEST_CASE("decoder optional ends a tuple where the container around it does")
   CHECK(parse_all<outer>("5\n") == "5|-|-||");
   CHECK(parse_all<outer>("5,a\n") == "5|a|-||");
   CHECK(parse_all<outer>("5,a/b\n") == "5|a|b||");
-  CHECK(reject<outer>("5,a/b/c\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<outer>("5,a/b/c\n") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder optional accepts a tuple without positions")
@@ -210,7 +210,7 @@ TEST_CASE("decoder optional accepts a tuple without positions")
   CHECK(parse_all<framed<open_row<line, quoted, polyglot::bytes<size::fixed<2>>>>>("\n") == "-|-|");
   CHECK(parse_all<framed<open_row<line>>>("a\n") == "a|-|");
   CHECK(parse_all<framed<open_row<line>>>("a,b\n") == "a|b|");
-  CHECK(reject<framed<open_row<line>>>("a,b,c\n") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<framed<open_row<line>>>("a,b,c\n") == std::unexpected(polyglot::err::decoder::invalid_count));
 
   using single = polyglot::tuple<line, comma, optional<polyglot::field<1, rest>>>;
   CHECK(parse_all<framed<single>>("\n") == "-|");
@@ -235,8 +235,8 @@ TEST_CASE("decoder optional leaves the reserved bytes behind a tuple")
   CHECK(parse_all<frame>("5,\"x;y\"1234;") == "5|x;y|/1234");
   CHECK(parse_all<frame>("51234;") == "5|-|/1234");
   CHECK(parse_all<frame>("5,1234;") == "5|-|/1234");
-  CHECK(reject<frame>("1234;") == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(reject<frame>("5,a,b1234;") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<frame>("1234;") == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(reject<frame>("5,a,b1234;") == std::unexpected(polyglot::err::decoder::invalid_count));
 
   using open = framed<open_row<size::implicit>, checksum, polyglot::stop<';'>>;
   CHECK(parse_all<open>("1234;") == "-|-|/1234");
@@ -263,6 +263,6 @@ TEST_CASE("decoder optional leaves the reserved bytes behind a tuple")
   CHECK(parse_all<closed>("\";\",\"a\"1234;") == ";|a|-|/1234");
 
   // An element that needs bytes cannot be told from the reserved ones.
-  CHECK(reject<framed<open_row<size::implicit, quoted, quoted>, checksum, polyglot::stop<';'>>>("1234;") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<framed<row<size::implicit, rest, quoted>, checksum, polyglot::stop<';'>>>(",1234;") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<framed<open_row<size::implicit, quoted, quoted>, checksum, polyglot::stop<';'>>>("1234;") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<framed<row<size::implicit, rest, quoted>, checksum, polyglot::stop<';'>>>(",1234;") == std::unexpected(polyglot::err::decoder::invalid_quote));
 }

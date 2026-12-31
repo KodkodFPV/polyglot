@@ -134,10 +134,10 @@ namespace composition_examples
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>()[2].get<record_id::signal>()), const std::optional<std::int16_t>&>);
   static_assert(std::is_same_v<decltype(std::declval<const packet_data&>().get<root_id::records>().size()), std::size_t>);
 
-  static_assert(std::is_same_v<polyglot::error, elib::error<polyglot::err::id>>);
+  static_assert(std::is_same_v<polyglot::error, elib::error_code_ext>);
 
   // The error type of a text in a frame, in a tuple, and in a list, and of fill.
-  using text_result = std::expected<std::string_view, polyglot::error>;
+  using text_result = std::expected<std::string_view, elib::error<polyglot::err::data>>;
   using texts = polyglot::list<name::element_type, 0, 8, size::terminated<'\n'>, split::delimited<','>>;
   using texts_frame = polyglot::frame<polyglot::field<10, texts>>;
 
@@ -313,8 +313,8 @@ template<typename Codec>
 consteval bool codec_contract()
 {
   using t = typename Codec::value_type;
-  static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, polyglot::error>>);
-  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::expected<std::size_t, polyglot::error>>);
+  static_assert(std::is_same_v<decltype(Codec{}.decode(std::declval<std::span<const std::uint8_t>>())), std::expected<t, elib::error<polyglot::err::codec>>>);
+  static_assert(std::is_same_v<decltype(Codec{}.encode(std::declval<t>(), std::declval<std::span<std::uint8_t>>())), std::expected<std::size_t, elib::error<polyglot::err::codec>>>);
   return true;
 }
 
@@ -327,6 +327,40 @@ static_assert(codec_contract<polyglot::codec::ascii::hexadecimal<int>>());
 static_assert(codec_contract<polyglot::codec::ascii::binary<std::uint8_t>>());
 static_assert(codec_contract<polyglot::codec::ascii::floating_point<float>>());
 static_assert(codec_contract<polyglot::codec::ascii::text>());
+
+// An ID of another module is no error of a library codec.
+static_assert(std::is_convertible_v<polyglot::err::codec, elib::error<polyglot::err::codec>>);
+static_assert(!std::is_convertible_v<polyglot::err::decoder, elib::error<polyglot::err::codec>>);
+static_assert(!std::is_convertible_v<elib::error<polyglot::err::decoder>, elib::error<polyglot::err::codec>>);
+
+// A field with a codec may have errors of several modules.
+template<typename Field, typename Error>
+consteval bool field_errors()
+{
+  using input = std::span<const std::uint8_t>;
+  using output = std::span<std::uint8_t>;
+
+  if constexpr (requires { Field::encode(std::declval<output>()); })
+  {
+    static_assert(std::is_same_v<decltype(Field::decode(std::declval<input>())), std::expected<void, Error>>);
+    static_assert(std::is_same_v<decltype(Field::encode(std::declval<output>())), std::expected<std::size_t, Error>>);
+  }
+  else
+  {
+    using value_type = typename decltype(Field::decode(std::declval<input>()))::value_type;
+    static_assert(std::is_same_v<decltype(Field::decode(std::declval<input>())), std::expected<value_type, Error>>);
+    static_assert(std::is_same_v<decltype(Field::encode(std::declval<value_type>(), std::declval<output>())), std::expected<std::size_t, Error>>);
+  }
+
+  return true;
+}
+
+using field_error = elib::error<polyglot::err::field>;
+static_assert(field_errors<polyglot::start<2>, field_error>() && field_errors<polyglot::stop<3>, field_error>() && field_errors<polyglot::delimiter<4>, field_error>());
+static_assert(field_errors<polyglot::bytes<size::implicit>, field_error>() && field_errors<polyglot::bytes<size::fixed<2>>, field_error>());
+static_assert(field_errors<polyglot::enumeration<int, size::fixed<1>, polyglot::case_byte<1, 'A'>>, field_error>());
+static_assert(field_errors<polyglot::value<std::uint8_t, size::fixed<1>, u8>, polyglot::error>() && field_errors<size::dynamic<1, u8>, polyglot::error>());
+static_assert(field_errors<polyglot::length<0, 0, 1, u8>, polyglot::error>() && field_errors<empty_schema::checksum, polyglot::error>());
 
 template<typename Codec>
 concept has_encoded_size = requires { Codec::encoded_size; };

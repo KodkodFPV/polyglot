@@ -10,5 +10,11 @@
 template<>
 struct Catch::StringMaker<polyglot::error>
 {
-  static std::string convert(polyglot::error error) { return std::string{error.message()}; }
+  static std::string convert(polyglot::error error) { return std::string{error.description()}; }
+};
+
+template<typename Module>
+struct Catch::StringMaker<elib::error<Module>>
+{
+  static std::string convert(elib::error<Module> error) { return std::string{error.message()}; }
 };

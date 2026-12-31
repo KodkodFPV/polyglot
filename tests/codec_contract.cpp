@@ -35,8 +35,8 @@ void check_ascii_output(typename Codec::value_type value, std::string_view expec
   CHECK(ascii_text(std::span{bytes}.first(expected.size() + 2)).compare(std::string{expected} + "??") == 0);
 
   CHECK(codec.encode(value, std::span{bytes}.first(expected.size())) == expected.size());
-  CHECK(codec.encode(value, std::span{bytes}.first(expected.size() - 1)) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
-  CHECK(codec.encode(value, {}) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(codec.encode(value, std::span{bytes}.first(expected.size() - 1)) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
+  CHECK(codec.encode(value, {}) == std::unexpected(polyglot::err::codec::output_buffer_too_small));
 }
 
 TEST_CASE("ASCII codecs return the size of the text and leave the spare output bytes")

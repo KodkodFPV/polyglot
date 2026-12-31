@@ -35,7 +35,7 @@ TEST_CASE("decoder tuple parses implicit members in wire order")
   for (std::size_t count = 0; count < input.size(); ++count)
   {
     CAPTURE(count);
-    CHECK(decoder.process(std::span{input}.first(count)) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(std::span{input}.first(count)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   }
   CHECK(decoder.process(input) == input.size());
   CHECK(calls == 1);
@@ -64,7 +64,7 @@ TEST_CASE("decoder tuple reserves a fixed suffix after an implicit size::implici
 
   // The content cannot hold the reserved suffix at all.
   const std::array<std::uint8_t, 1> too_short{0};
-  CHECK(decoder.process(too_short) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(too_short) == std::unexpected(polyglot::err::decoder::invalid_size));
   CHECK(calls == 2);
 }
 
@@ -79,7 +79,7 @@ TEST_CASE("decoder tuple must exhaust its content")
   CHECK(decoder.process(exact) == exact.size());
 
   const std::array<std::uint8_t, 4> trailing{3, 'A', 'B', 'C'};
-  CHECK(decoder.process(trailing) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(trailing) == std::unexpected(polyglot::err::decoder::invalid_size));
 }
 
 TEST_CASE("decoder tuple nests containers and keeps local IDs")
@@ -123,11 +123,11 @@ TEST_CASE("decoder tuple uses a known content completely")
 
   // A prefix of zero leaves one byte unused.
   const std::array<std::uint8_t, 5> unused{4, 'A', 'B', 0, 'C'};
-  CHECK(decoder.process(unused) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(unused) == std::unexpected(polyglot::err::decoder::invalid_size));
   CHECK(calls == 1);
 
   // The content must hold both parts completely.
   const std::array<std::uint8_t, 4> partial{3, 'A', 'B', 1};
-  CHECK(decoder.process(partial) == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(decoder.process(partial) == std::unexpected(polyglot::err::decoder::invalid_size));
   CHECK(calls == 1);
 }

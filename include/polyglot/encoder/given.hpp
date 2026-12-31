@@ -83,7 +83,7 @@ namespace polyglot
 
         // The plus turns a character into an integer, which std::cmp_less needs.
         if (std::cmp_less(+value, +limits::min()) || std::cmp_greater(+value, +limits::max()))
-          return std::unexpected(err::id::codec_value_out_of_range);
+          return std::unexpected(err::encoder::value_out_of_range);
 
         return static_cast<Value>(value);
       }

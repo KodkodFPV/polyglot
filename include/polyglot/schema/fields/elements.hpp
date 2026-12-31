@@ -10,6 +10,7 @@
 #include <expected>
 
 #include <polyglot/error.hpp>
+#include <polyglot/schema/error.hpp>
 
 #include <polyglot/schema/policy/size.hpp>
 
@@ -36,10 +37,10 @@ namespace polyglot
   namespace detail
   {
     //! Copies the bytes to the start of the output, if it has room for them.
-    constexpr std::expected<std::size_t, error> copy_bytes(std::span<const std::uint8_t> bytes, std::span<std::uint8_t> output)
+    constexpr std::expected<std::size_t, field_error> copy_bytes(std::span<const std::uint8_t> bytes, std::span<std::uint8_t> output)
     {
       if (bytes.size() > output.size())
-        return std::unexpected(err::id::codec_value_out_of_range);
+        return std::unexpected(err::field::output_buffer_too_small);
 
       std::ranges::copy(bytes, output.begin());
 
@@ -48,7 +49,7 @@ namespace polyglot
 
     //! A field of a fixed size writes its whole width.
     template<typename Policy, typename Write>
-    constexpr std::expected<std::size_t, error> write_field(std::span<std::uint8_t> output, Write write)
+    constexpr auto write_field(std::span<std::uint8_t> output, Write write) -> std::invoke_result_t<Write&, std::span<std::uint8_t>>
     {
       if constexpr (traits::is_size_policy_fixed<Policy>)
         return size::detail::write_fixed<Policy::size>(output, write);
@@ -71,18 +72,18 @@ namespace polyglot
     using value_type = std::span<const std::uint8_t>;
 
     //! Returns the bytes as they are.
-    static constexpr std::expected<std::span<const std::uint8_t>, error> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<std::span<const std::uint8_t>, field_error> decode(std::span<const std::uint8_t> input)
     {
       return input;
     }
 
     //! Copies the value to the start of the output, and returns its size. Under size::fixed, the value must have this size.
-    static constexpr std::expected<std::size_t, error> encode(std::span<const std::uint8_t> value, std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, field_error> encode(std::span<const std::uint8_t> value, std::span<std::uint8_t> output)
     {
       // Nothing could tell padding from content.
       if constexpr (traits::is_size_policy_fixed<Policy>)
         if (value.size() != Policy::size)
-          return std::unexpected(err::id::field_invalid_size);
+          return std::unexpected(err::field::invalid_size);
 
       return detail::copy_bytes(value, output);
     }
@@ -128,7 +129,7 @@ namespace polyglot
     //! Writes the value at the start of the output with the codec, and returns the number of bytes.
     static constexpr std::expected<std::size_t, error> encode(Value value, std::span<std::uint8_t> output)
     {
-      auto write = [&](std::span<std::uint8_t> field) { return Codec{}.encode(value, field); };
+      auto write = [&](std::span<std::uint8_t> field) -> std::expected<std::size_t, error> { return Codec{}.encode(value, field); };
 
       // Otherwise the room in the output would decide how wide a binary value is.
       if constexpr (!traits::is_size_policy_fixed<Policy> && requires { Codec::encoded_size; })
@@ -316,7 +317,7 @@ namespace polyglot
     static_assert(detail::sequences_terminate<Policy>(entries), "enumeration: sequence must not complete the terminator early");
 
     //! Returns the value of the case that has these bytes.
-    static constexpr std::expected<Value, error> decode(std::span<const std::uint8_t> input)
+    static constexpr std::expected<Value, field_error> decode(std::span<const std::uint8_t> input)
     {
       for (const auto& entry : entries)
       {
@@ -334,17 +335,17 @@ namespace polyglot
         return entry.value;
       }
 
-      return std::unexpected(err::id::field_invalid_enum);
+      return std::unexpected(err::field::invalid_enum);
     }
 
     //! Writes the bytes of the case that has this value, and returns their number.
-    static constexpr std::expected<std::size_t, error> encode(Value value, std::span<std::uint8_t> output)
+    static constexpr std::expected<std::size_t, field_error> encode(Value value, std::span<std::uint8_t> output)
     {
       for (const auto& entry : entries)
         if (entry.value == value)
           return detail::write_field<Policy>(output, [&](std::span<std::uint8_t> field) { return detail::copy_bytes(entry.sequence, field); });
 
-      return std::unexpected(err::id::field_invalid_enum);
+      return std::unexpected(err::field::invalid_enum);
     }
   };
   // ==========

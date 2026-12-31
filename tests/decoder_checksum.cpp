@@ -22,8 +22,8 @@ TEST_CASE("decoder checksum follows its range")
   const std::array<std::uint8_t, 3> valid{0x41, 0x42, 0x83};
   CHECK(after_bytes.process(valid) == valid.size());
   const std::array<std::uint8_t, 3> corrupt{0x41, 0x42, 0x82};
-  CHECK(after_bytes.process(corrupt) == std::unexpected(polyglot::err::id::checksum_invalid));
-  CHECK(after_bytes.process(std::span{valid}.first(2)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(after_bytes.process(corrupt) == std::unexpected(polyglot::err::field::invalid_checksum));
+  CHECK(after_bytes.process(std::span{valid}.first(2)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
 }
 
 TEST_CASE("decoder checksum precedes its range")
@@ -33,7 +33,7 @@ TEST_CASE("decoder checksum precedes its range")
   const std::array<std::uint8_t, 3> before_valid{0x83, 0x41, 0x42};
   CHECK(before_bytes.process(before_valid) == before_valid.size());
   const std::array<std::uint8_t, 3> before_corrupt{0x82, 0x41, 0x42};
-  CHECK(before_bytes.process(before_corrupt) == std::unexpected(polyglot::err::id::checksum_invalid));
+  CHECK(before_bytes.process(before_corrupt) == std::unexpected(polyglot::err::field::invalid_checksum));
 }
 
 TEST_CASE("decoder checksum includes local prefixes and terminators")
@@ -44,5 +44,5 @@ TEST_CASE("decoder checksum includes local prefixes and terminators")
   const std::array<std::uint8_t, 6> physical_valid{2, 0x41, 0x42, 0x43, ',', 0xF4};
   CHECK(physical.process(physical_valid) == physical_valid.size());
   const std::array<std::uint8_t, 6> values_only_checksum{2, 0x41, 0x42, 0x43, ',', 0xC6};
-  CHECK(physical.process(values_only_checksum) == std::unexpected(polyglot::err::id::checksum_invalid));
+  CHECK(physical.process(values_only_checksum) == std::unexpected(polyglot::err::field::invalid_checksum));
 }

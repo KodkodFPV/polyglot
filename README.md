@@ -64,7 +64,7 @@ int main()
 
   // The frame is not complete yet.
   auto partial = decoder.process(std::span{input}.first(3));
-  assert(!partial && partial.error() == polyglot::err::id::frame_not_ready);
+  assert(!partial && partial.error() == polyglot::err::decoder::frame_not_ready);
 
   // The whole frame has arrived: the callback runs once.
   auto consumed = decoder.process(input);
@@ -112,35 +112,69 @@ Each call to `process()` runs the callback once and writes one frame at the star
 | A span   | It shows exactly the bytes of the frame, inside your output. Send them before you use this part of the output again.         |
 | An error | There is no frame, and the output holds unspecified bytes. The reason is, for example, a value or an output that is too small. |
 
-An output without enough room gives `codec_value_out_of_range`, and so does a number that its field cannot hold. `bytes` of a wrong size give `field_invalid_size`, and a content that is too large for its prefix gives `field_invalid_length`.
+An output without enough room gives `output_buffer_too_small`, from `codec` if an ASCII number or a text of an open size finds no room, and otherwise from `field`, so compare with both. An ASCII number or a text that is too wide for a fixed size gives one of them as well, although a larger output does not help there. A binary number that is too wide gives `codec::value_out_of_range`, and a number that the type of the field cannot hold gives `encoder::value_out_of_range`. `bytes` of a wrong size give `field::invalid_size`, and a content whose size the number type of its prefix cannot hold gives `field::invalid_length`.
 
-If the application cannot give the values, the callback returns an error itself, for example `std::unexpected(polyglot::err::id::field_omitted)`. It then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::error>`.
+If the application cannot give the values, the callback returns an error of the application, and `process()` returns it unchanged, as [Handle errors](#handle-errors) shows. The callback then needs an explicit return type, `std::expected<std::span<const std::uint8_t>, polyglot::error>`.
 
 The encoder keeps neither the values nor the output, so a value only has to live until `fill` returns. It must not stand in the output, because the encoder overwrites it. The result of `set` only refers to its value: pass it on directly, and do not store it or return it from a function.
 
 ## Handle errors
 
-Every call that can fail returns a `std::expected` with the error type `polyglot::error`, a short name for `elib::error<polyglot::err::id>`. It compares with an ID, `message()` gives its text, and `value()` gives the ID for a `switch`:
+Each module has its own errors, in a file beside its code:
+
+| Errors         | File                                                          | When                                                                     |
+| :------------- | :------------------------------------------------------------ | :----------------------------------------------------------------------- |
+| `err::codec`   | [codec/error.hpp](include/polyglot/codec/error.hpp)           | Bytes and a value do not convert.                                        |
+| `err::field`   | [schema/error.hpp](include/polyglot/schema/error.hpp)         | A marker, a length, a checksum, or a case is wrong, or there is no room. |
+| `err::decoder` | [decoder/error.hpp](include/polyglot/decoder/error.hpp)       | The frame is incomplete, or its parts do not end where they must.        |
+| `err::encoder` | [encoder/error.hpp](include/polyglot/encoder/error.hpp)       | The given values do not fit the schema.                                  |
+| `err::data`    | [frame_data/error.hpp](include/polyglot/frame_data/error.hpp) | A text is omitted, or its buffer is too small.                           |
+
+`process()` can return an error of any module, so its error type is `polyglot::error`, a short name for `elib::error_code_ext`. It compares with every ID and holds its number, its text, and the context of its module:
 
 ```cpp
-void report(elib::error_code_ext error);
+void report(polyglot::error error);
 
 void receive(std::span<const std::uint8_t> input)
 {
   const auto consumed = decoder.process(input);
-  if (consumed || consumed.error() == polyglot::err::id::frame_not_ready)
+  if (consumed || consumed.error() == polyglot::err::decoder::frame_not_ready)
     return;
 
   // For example: invalid checksum
-  std::cout << consumed.error().message() << '\n';
+  std::cout << consumed.error().description() << '\n';
 
   report(consumed.error());
 }
 ```
 
-`elib::error_code_ext` brings errors of several libraries to one place. It holds the number of the ID, its text, and the context `polyglot::err::context`, which tells that the error comes from polyglot. The texts are constants, but their wording may change, so compare the IDs.
+The same type takes the errors of other libraries that use elib, so `report` can be one place for all of them. The numbers of two modules may be equal, so compare with an ID and not with a number. The contexts of polyglot all start with the bytes `PLG`: `error.context() >> 8 == 0x504C47`. The texts are constants, but their wording may change.
 
-The IDs and their meanings are in [error.hpp](include/polyglot/error.hpp).
+A call in which only one module can fail names it in its type: reading a text returns `polyglot::data_error`, and a codec of the library `polyglot::codec_error`. Their `value()` is the ID itself, for a `switch` over all of them.
+
+An application can have errors of its own. Their numbers start at 1, because 0 means success:
+
+```cpp
+enum class sensor_error : std::uint8_t { offline = 1 };
+
+template<>
+struct elib::error_traits<sensor_error>
+{
+  static constexpr std::uint32_t context = 0x53454E53;
+  static constexpr std::string_view message(sensor_error) { return "sensor is offline"; }
+};
+
+auto on_measure = [](auto& data) -> std::expected<std::span<const std::uint8_t>, polyglot::error>
+{
+  const std::optional<std::uint8_t> measured = read_sensor();
+  if (!measured)
+    return std::unexpected(sensor_error::offline);
+
+  return data.fill(polyglot::set<1>(*measured));
+};
+```
+
+`process()` then returns `sensor_error::offline`. A codec of the application can do the same. No call replaces an error with another one.
 
 ## Describe the fields
 
@@ -186,23 +220,25 @@ struct packed_decimal
 
   static constexpr bool accepts_size(std::size_t size) { return size == 1; }
 
-  constexpr std::expected<std::uint8_t, polyglot::error> decode(std::span<const std::uint8_t> bytes) const
+  constexpr std::expected<std::uint8_t, polyglot::codec_error> decode(std::span<const std::uint8_t> bytes) const
   {
     if (bytes.size() != 1)
-      return std::unexpected(polyglot::err::id::codec_invalid_size);
+      return std::unexpected(polyglot::err::codec::invalid_size);
 
     const unsigned tens = bytes[0] >> 4;
     const unsigned ones = bytes[0] & 0x0F;
     if (tens > 9 || ones > 9)
-      return std::unexpected(polyglot::err::id::codec_invalid_format);
+      return std::unexpected(polyglot::err::codec::invalid_format);
 
     return static_cast<std::uint8_t>(tens * 10 + ones);
   }
 
-  constexpr std::expected<std::size_t, polyglot::error> encode(std::uint8_t value, std::span<std::uint8_t> output) const
+  constexpr std::expected<std::size_t, polyglot::codec_error> encode(std::uint8_t value, std::span<std::uint8_t> output) const
   {
-    if (value > 99 || output.empty())
-      return std::unexpected(polyglot::err::id::codec_value_out_of_range);
+    if (value > 99)
+      return std::unexpected(polyglot::err::codec::value_out_of_range);
+    if (output.empty())
+      return std::unexpected(polyglot::err::codec::output_buffer_too_small);
 
     output[0] = static_cast<std::uint8_t>((value / 10) << 4 | value % 10);
     return 1;
@@ -212,7 +248,7 @@ struct packed_decimal
 using minute = polyglot::field<1, polyglot::value<std::uint8_t, size::fixed<1>, packed_decimal>>;
 ```
 
-`decode` can get any number of bytes from the wire, so it checks the size itself. The result types must be exactly these. [concepts.hpp](include/polyglot/schema/concepts.hpp) lists everything that a codec provides.
+`decode` can get any number of bytes from the wire, so it checks the size itself. Instead of `polyglot::codec_error`, the error type may be `elib::error` of your own enumeration, or `polyglot::error` for both. [concepts.hpp](include/polyglot/schema/concepts.hpp) lists everything that a codec provides.
 
 ### Size policies
 
@@ -302,11 +338,11 @@ using place_row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','>,
 using place_frame = polyglot::frame<polyglot::field<place_id::row, place_row>>;
 ```
 
-| Line              | Name      | Code                          |
-| :---------------- | :-------- | :---------------------------- |
-| `"my home",42\n`  | `my home` | 42                            |
-| `"a,b","42"\n`    | `a,b`     | 42                            |
-| `my home,42\n`    |           | Error: `field_invalid_quote`  |
+| Line             | Name      | Code                            |
+| :--------------- | :-------- | :------------------------------ |
+| `"my home",42\n` | `my home` | 42                              |
+| `"a,b","42"\n`   | `a,b`     | 42                              |
+| `my home,42\n`   |           | Error: `decoder::invalid_quote` |
 
 Inside quotes, separators and terminators are content. Codecs get the bytes without the markers, so any element can have quotes.
 
@@ -345,13 +381,13 @@ using network_row = polyglot::tuple<size::terminated<'\n'>, split::delimited<','
 using network_frame = polyglot::frame<polyglot::field<network_id::row, network_row>>;
 ```
 
-| Line            | Channel | Name   | Width                            |
-| :-------------- | :------ | :----- | :------------------------------- |
-| `5,home,20\n`   | 5       | `home` | 20                               |
-| `5,,20\n`       | 5       |        | 20                               |
-| `5,home\n`      | 5       | `home` |                                  |
-| `5\n`           | 5       |        |                                  |
-| `5,home,20,1\n` |         |        | Error: `container_invalid_count` |
+| Line            | Channel | Name   | Width                           |
+| :-------------- | :------ | :----- | :------------------------------ |
+| `5,home,20\n`   | 5       | `home` | 20                              |
+| `5,,20\n`       | 5       |        | 20                              |
+| `5,home\n`      | 5       | `home` |                                 |
+| `5\n`           | 5       |        |                                 |
+| `5,home,20,1\n` |         |        | Error: `decoder::invalid_count` |
 
 The marker is about the position, not about the value. Between separators, any field can be left empty, as the name in the second line, also one without the marker. Without it, only the separator must be there.
 
@@ -401,7 +437,7 @@ auto on_place = [](const polyglot::frame_data<place_frame>& data)
 };
 ```
 
-The result is a `std::expected<std::string_view, polyglot::error>`. Its error is `field_omitted` for an omitted position or a missing optional field, and `codec_value_out_of_range` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
+The result is a `std::expected<std::string_view, polyglot::data_error>`. Its error is `data::omitted` for an omitted position or a missing optional field, and `data::output_buffer_too_small` if the buffer is too small. In a list, call `get(index, buffer)`. To read the raw bytes without a copy, declare the element as `bytes`.
 
 `frame_data` is a view. The next `process()` call overwrites decoded values, and byte spans point into the application's input, so copy whatever must outlive the callback. A text in your own buffer stays valid.
 
@@ -535,7 +571,7 @@ Do not use this `frame_data` after the next `process()` call, which may replace 
 | `match::all<Equals...>`    | Every listed `match::equals` matches.                                                       |
 | `match::always`            | Always. Put it last, to receive messages that are not listed.                               |
 
-The first `content` that matches is parsed. If none does, `process()` returns `content_unknown`.
+The first `content` that matches is parsed. If none does, `process()` returns `decoder::unknown_content`.
 
 In `length` and `checksum`, `contents` counts as one position, whichever message it carries. `size::implicit` works in a message as it does directly in the frame.
 

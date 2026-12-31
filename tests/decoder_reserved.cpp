@@ -87,17 +87,17 @@ TEST_CASE("decoder reserved finds omitted positions")
 
   // An element that needs its quotes must be there.
   using required = checked<separated<quoted, ','>>;
-  CHECK(reject<required>("\"a\",1234;") == std::unexpected(polyglot::err::id::field_invalid_quote));
-  CHECK(reject<required>("1234;") == std::unexpected(polyglot::err::id::field_invalid_quote));
+  CHECK(reject<required>("\"a\",1234;") == std::unexpected(polyglot::err::decoder::invalid_quote));
+  CHECK(reject<required>("1234;") == std::unexpected(polyglot::err::decoder::invalid_quote));
 
   // A tuple needs all its positions.
   using columns = checked<pair<split::delimited<','>, rest, rest>>;
   CHECK(parse_all<columns>("a,1234;") == "a|-|/1234");
-  CHECK(reject<columns>("a1234;") == std::unexpected(polyglot::err::id::container_invalid_count));
-  CHECK(reject<columns>("1234;") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<columns>("a1234;") == std::unexpected(polyglot::err::decoder::invalid_count));
+  CHECK(reject<columns>("1234;") == std::unexpected(polyglot::err::decoder::invalid_count));
   using sole = checked<polyglot::tuple<size::implicit, split::delimited<','>, polyglot::field<1, rest>>>;
   CHECK(parse_all<sole>("a1234;") == "a|/1234");
-  CHECK(reject<sole>("1234;") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<sole>("1234;") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder reserved does not omit an empty member without separators")
@@ -110,8 +110,8 @@ TEST_CASE("decoder reserved does not omit an empty member without separators")
 
   using number = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
   using numbered = checked<separated<pair<split::implicit, fixed<1>, number>, ','>>;
-  CHECK(reject<numbered>("A1234;") == std::unexpected(polyglot::err::id::codec_invalid_format));
-  CHECK(reject<numbered>("A7,B1234;") == std::unexpected(polyglot::err::id::codec_invalid_format));
+  CHECK(reject<numbered>("A1234;") == std::unexpected(polyglot::err::codec::invalid_format));
+  CHECK(reject<numbered>("A7,B1234;") == std::unexpected(polyglot::err::codec::invalid_format));
 
   using state = polyglot::enumeration<int, size::implicit, polyglot::case_str<1, "x">, polyglot::case_str<0, "">>;
   using stated = checked<separated<pair<split::implicit, fixed<1>, state>, ','>>;
@@ -138,12 +138,12 @@ TEST_CASE("decoder reserved reports an invalid value although its end may be lon
   // The separator or the terminator follows, and both leave the same bytes to the value.
   using number = polyglot::value<std::uint16_t, size::implicit, polyglot::codec::ascii::decimal<std::uint16_t>>;
   using line = polyglot::frame<polyglot::field<1, polyglot::list<number, 0, 4, size::terminated<'\r', '\n'>, split::delimited<'\r'>>>>;
-  CHECK(reject<line>("x\r") == std::unexpected(polyglot::err::id::codec_invalid_character));
-  CHECK(reject<line>("7\r") == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(reject<line>("x\r") == std::unexpected(polyglot::err::codec::invalid_character));
+  CHECK(reject<line>("7\r") == std::unexpected(polyglot::err::decoder::frame_not_ready));
 
   // The marker would leave other bytes than the separator, so it must be complete.
   using checked_line = polyglot::frame<polyglot::field<1, polyglot::list<number, 0, 4, size::implicit, split::delimited<'\r'>>>, polyglot::field<2, fixed<1>>, polyglot::stop<'\r', '\n'>>;
-  CHECK(reject<checked_line>("7x\r") == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(reject<checked_line>("7x\r") == std::unexpected(polyglot::err::decoder::frame_not_ready));
 }
 
 TEST_CASE("decoder reserved finds no positions in a list without bytes")
@@ -182,7 +182,7 @@ TEST_CASE("decoder reserved finds no positions in a list without bytes")
   CHECK(parse_all<checked<separated<separated<rest, ','>, '/'>>>("a,b/c1234;") == "a|b||c||/1234");
 
   using required = checked<polyglot::list<state, 1, 4, size::implicit, split::delimited<','>>>;
-  CHECK(reject<required>("1234;") == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(reject<required>("1234;") == std::unexpected(polyglot::err::decoder::invalid_count));
 }
 
 TEST_CASE("decoder reserved takes the first marker for a list without separators")
@@ -190,7 +190,7 @@ TEST_CASE("decoder reserved takes the first marker for a list without separators
   using digits = polyglot::frame<polyglot::field<1, items<fixed<2>>>, polyglot::field<2, fixed<2>>, polyglot::stop<'\r', '\n'>>;
   CHECK(parse_all<digits>("0A1B7F\r\n") == "0A|1B|/7F");
   CHECK(parse_all<digits>("7F\r\n") == "/7F");
-  CHECK(reject<digits>("0A17F\r\n") == std::unexpected(polyglot::err::id::field_invalid_size));
+  CHECK(reject<digits>("0A17F\r\n") == std::unexpected(polyglot::err::decoder::invalid_size));
 
   // The marker also counts inside an element.
   std::string result;
@@ -213,6 +213,6 @@ TEST_CASE("decoder reserved depends on the sequences that the schema chose")
   CHECK(result == "/ab12");
 
   using row = checked<separated<quotable, ','>>;
-  CHECK(reject<row>("\"a\",123;") == std::unexpected(polyglot::err::id::field_invalid_size));
-  CHECK(reject<row>("\"a\"x1234;") == std::unexpected(polyglot::err::id::field_invalid_stop));
+  CHECK(reject<row>("\"a\",123;") == std::unexpected(polyglot::err::decoder::invalid_size));
+  CHECK(reject<row>("\"a\"x1234;") == std::unexpected(polyglot::err::field::invalid_stop));
 }

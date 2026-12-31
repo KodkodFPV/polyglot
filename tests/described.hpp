@@ -56,7 +56,7 @@ std::string parse_all(std::string_view input)
   for (std::size_t arrived = 0; arrived < input.size(); ++arrived)
   {
     INFO("arrived " << arrived);
-    CHECK(decoder.process(ascii_bytes(input.substr(0, arrived))) == std::unexpected(polyglot::err::id::frame_not_ready));
+    CHECK(decoder.process(ascii_bytes(input.substr(0, arrived))) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   }
 
   CHECK(calls == 0);

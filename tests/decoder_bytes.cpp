@@ -75,7 +75,7 @@ TEST_CASE("decoder uses the first local terminator and consumes a separate frame
     CHECK(data.get<1>()->front() == 'A');
   }};
   const std::array<std::uint8_t, 5> input{'A', ',', ',', 'B', ','};
-  CHECK(decoder.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::id::frame_not_ready));
+  CHECK(decoder.process(std::span{input}.first(2)) == std::unexpected(polyglot::err::decoder::frame_not_ready));
   CHECK(calls == 0);
   CHECK(decoder.process(input) == 3);
   CHECK(calls == 1);

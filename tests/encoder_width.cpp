@@ -48,18 +48,18 @@ namespace
     return write_bytes<Frame>([&](auto& data) { return data.fill(set<0>(set<1, Quote>(value))); });
   }
 
-  constexpr auto invalid_size = std::unexpected(polyglot::err::id::field_invalid_size);
+  constexpr auto invalid_size = std::unexpected(polyglot::err::encoder::invalid_size);
 }
 
 TEST_CASE("encoder fills an element of a fixed size")
 {
   CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("ab") == byte_vector{'a', 'b', 0, 0});
   CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("abcd") == byte_vector{'a', 'b', 'c', 'd'});
-  CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("abcde") == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_only<fixed_frame<4, text<size::fixed<4>>>>("abcde") == std::unexpected(polyglot::err::codec::output_buffer_too_small));
   CHECK(write_only<fixed_frame<4, decimal<size::fixed<4>>>>(42) == byte_vector{'4', '2', 0, 0});
 
   CHECK(write_only<fixed_frame<3, number<size::fixed<3>>>>(258) == byte_vector{0, 1, 2});
-  CHECK(write_only<fixed_frame<1, number<size::fixed<1>>>>(258) == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write_only<fixed_frame<1, number<size::fixed<1>>>>(258) == std::unexpected(polyglot::err::codec::value_out_of_range));
 }
 
 TEST_CASE("encoder rejects an element that does not fill its container")
@@ -100,7 +100,7 @@ TEST_CASE("encoder rejects a container that does not fill its size")
   CHECK(write(3) == byte_vector{0, 9, 1, 9, 2, 9});
   CHECK(write(2) == invalid_size);
   CHECK(write(0) == invalid_size);
-  CHECK(write(4) == std::unexpected(polyglot::err::id::container_invalid_count));
+  CHECK(write(4) == std::unexpected(polyglot::err::encoder::invalid_count));
 
   // Several delimited positions share the size.
   using pair = polyglot::tuple<size::fixed<5>, split::delimited<','>, polyglot::field<1, decimal<size::implicit>>, polyglot::field<2, decimal<size::implicit>>>;
@@ -126,5 +126,5 @@ TEST_CASE("encoder fills a fixed size behind the escapes of its text")
 
   CHECK(write("a\"") == byte_vector{'"', 'a', '\\', '"', 0, '"'});
   CHECK(write("ab\"") == byte_vector{'"', 'a', 'b', '\\', '"', '"'});
-  CHECK(write("abc\"") == std::unexpected(polyglot::err::id::codec_value_out_of_range));
+  CHECK(write("abc\"") == std::unexpected(polyglot::err::field::output_buffer_too_small));
 }

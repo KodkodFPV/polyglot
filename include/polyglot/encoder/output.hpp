@@ -111,7 +111,7 @@ namespace polyglot::detail
       write([&](std::span<std::uint8_t> room) -> std::expected<std::size_t, error>
       {
         if (count > room.size())
-          return std::unexpected(err::id::codec_value_out_of_range);
+          return std::unexpected(err::field::output_buffer_too_small);
 
         return count;
       });
@@ -124,7 +124,7 @@ namespace polyglot::detail
       {
         const auto used = m_position - start;
         if (used > size || size - used > room.size())
-          return std::unexpected(err::id::codec_value_out_of_range);
+          return std::unexpected(err::field::output_buffer_too_small);
 
         std::ranges::fill(room.first(size - used), std::uint8_t{0});
 

@@ -7,7 +7,7 @@ Defines the contract between value bytes and decoded values, and the behavior of
 ## Requirements
 
 ### Requirement: Codec contract
-A codec SHALL provide `value_type`, `accepts_size(size)`, `decode(bytes)` returning `std::expected<T, polyglot::error>`, and `encode(value, bytes)` returning `std::expected<std::size_t, polyglot::error>`. `encode` writes the value at the start of `bytes`, returns how many bytes it wrote, and MUST NOT change the bytes after them. The type of a `value` or `checksum` MUST equal `value_type`.
+A codec SHALL provide `value_type`, `accepts_size(size)`, `decode(bytes)` returning a `std::expected` of `T`, and `encode(value, bytes)` returning a `std::expected` of `std::size_t`. `encode` writes the value at the start of `bytes`, returns how many bytes it wrote, and MUST NOT change the bytes after them. The type of a `value` or `checksum` MUST equal `value_type`.
 
 #### Scenario: [compile-check] Provided codecs
 - **WHEN** a library codec is used through the contract
@@ -22,7 +22,7 @@ A codec SHALL provide `value_type`, `accepts_size(size)`, `decode(bytes)` return
 - **THEN** it returns the size of the text, and the last two bytes are unchanged
 
 #### Scenario: [compile-check] Bare ID as the error type
-- **WHEN** a `value`, a `length`, a `checksum`, or a size prefix uses a codec whose `decode` or `encode` returns a `std::expected` with the error type `err::id`
+- **WHEN** a `value`, a `length`, a `checksum`, or a size prefix uses a codec whose `decode` or `encode` returns a `std::expected` with the error type `err::codec`, or with `int`, which does not convert
 - **THEN** the declaration is rejected
 
 ### Requirement: Codec without state
@@ -60,7 +60,7 @@ Widths known from the schema SHALL be checked at compile time through `accepts_s
 #### Scenario: Width from the wire
 - **GIVEN** a terminated value with a one-byte integer codec
 - **WHEN** two value bytes arrive
-- **THEN** parsing returns `codec_invalid_size`
+- **THEN** parsing returns `codec::invalid_size`
 
 ### Requirement: Largest stated size
 A codec for sizes SHALL be allowed to declare `max_value(size)`, the largest value that an accepted width can represent. The integer codecs declare it. Without it, only the range of `T` limits a size.
@@ -94,10 +94,10 @@ A codec for sizes SHALL be allowed to declare `max_value(size)`, the largest val
 
 #### Scenario: Unsupported width
 - **WHEN** a 64-bit codec receives zero or nine bytes
-- **THEN** it returns `codec_invalid_size`
+- **THEN** it returns `codec::invalid_size`
 
 ### Requirement: Narrow binary integers
-Decoding a signed binary integer from fewer bytes than its type SHALL extend its sign. Encoding MUST reject a value that does not fit the output width with `codec_value_out_of_range`.
+Decoding a signed binary integer from fewer bytes than its type SHALL extend its sign. Encoding MUST reject a value that does not fit the output width with `codec::value_out_of_range`.
 
 #### Scenario: Sign extension
 - **WHEN** `80 00` is decoded with a 64-bit signed `integer_be`
@@ -105,7 +105,7 @@ Decoding a signed binary integer from fewer bytes than its type SHALL extend its
 
 #### Scenario: Value that does not fit
 - **WHEN** 128 or -129 is encoded into one byte with a signed codec
-- **THEN** encoding returns `codec_value_out_of_range` and leaves the output unchanged
+- **THEN** encoding returns `codec::value_out_of_range` and leaves the output unchanged
 
 ### Requirement: Binary floating point
 `codec::bin::float_le<T>` and `float_be<T>` SHALL convert IEEE 754 `float` and `double` in exactly 4 or 8 bytes and keep NaN payloads.
@@ -120,7 +120,7 @@ Decoding a signed binary integer from fewer bytes than its type SHALL extend its
 
 #### Scenario: Wrong width
 - **WHEN** a `float` codec receives three or five bytes
-- **THEN** it returns `codec_invalid_size`
+- **THEN** it returns `codec::invalid_size`
 
 ### Requirement: ASCII text
 `codec::ascii::text` SHALL expose a view into the input. It accepts 7-bit characters followed by optional `0x00` padding. The text MAY be empty, with or without padding. Encoding writes only the characters. The codec neither adds nor removes the markers and escapes of an enclosure.
@@ -140,15 +140,15 @@ Decoding a signed binary integer from fewer bytes than its type SHALL extend its
 
 #### Scenario: Character after padding
 - **WHEN** `41 00 42 00` is decoded
-- **THEN** decoding returns `codec_invalid_format`
+- **THEN** decoding returns `codec::invalid_format`
 
 #### Scenario: Character outside ASCII
 - **WHEN** a byte above `7F` is decoded or encoded
-- **THEN** the codec returns `codec_invalid_character`
+- **THEN** the codec returns `codec::invalid_character`
 
 #### Scenario: Text longer than the field
 - **WHEN** four characters are encoded into three bytes
-- **THEN** encoding returns `codec_value_out_of_range`
+- **THEN** encoding returns `codec::output_buffer_too_small`
 
 ### Requirement: ASCII decimal integers
 `codec::ascii::decimal<T, Width>` SHALL write the digits after an optional minus sign. Decoding accepts `0x00` only after the digits.
@@ -159,15 +159,15 @@ Decoding a signed binary integer from fewer bytes than its type SHALL extend its
 
 #### Scenario: Zero byte between digits
 - **WHEN** `34 00 32 00` is decoded
-- **THEN** decoding returns `codec_invalid_character`
+- **THEN** decoding returns `codec::invalid_character`
 
 #### Scenario: Explicit plus sign
 - **WHEN** `+42` is decoded
-- **THEN** decoding returns `codec_invalid_character`
+- **THEN** decoding returns `codec::invalid_character`
 
 #### Scenario: Value outside the type
 - **WHEN** `18446744073709551616` is decoded as an unsigned 64-bit integer
-- **THEN** decoding returns `codec_value_out_of_range`
+- **THEN** decoding returns `codec::value_out_of_range`
 
 ### Requirement: Hexadecimal prefix
 `codec::ascii::hexadecimal` SHALL use the prefix policy `none`, `lower` (`0x`), or `upper` (`0X`). A configured prefix is both written and required, and a sign precedes it.
@@ -179,7 +179,7 @@ Decoding a signed binary integer from fewer bytes than its type SHALL extend its
 #### Scenario: Missing or different prefix
 - **GIVEN** a codec with the lower prefix
 - **WHEN** `-002A` or `-0X2A` is decoded
-- **THEN** decoding returns `codec_invalid_format`
+- **THEN** decoding returns `codec::invalid_format`
 
 ### Requirement: Hexadecimal letter case
 The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both cases and writes lowercase; the others accept only their own case. The prefix and the letter case are independent.
@@ -192,7 +192,7 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 #### Scenario: Wrong case
 - **GIVEN** a codec with `lower` letters and the lower prefix
 - **WHEN** `0xAABBCCDD` is decoded
-- **THEN** decoding returns `codec_invalid_character`
+- **THEN** decoding returns `codec::invalid_character`
 
 ### Requirement: Hexadecimal width
 `codec::ascii::hexadecimal<T, Prefix, LetterCase, Width>` SHALL write the shortest form, with one digit for zero, unless `Width` asks for more bytes.
@@ -211,7 +211,7 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: Output too short
 - **WHEN** the output is one byte shorter than the text
-- **THEN** encoding returns `codec_value_out_of_range` and leaves the output unchanged
+- **THEN** encoding returns `codec::output_buffer_too_small` and leaves the output unchanged
 
 ### Requirement: Hexadecimal input
 `hexadecimal` decoding SHALL accept any number of leading zeros, and `0x00` only after the digits. At least one digit is required.
@@ -222,7 +222,7 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: One digit too many
 - **WHEN** `0x10000000000000000` is decoded as an unsigned 64-bit integer
-- **THEN** decoding returns `codec_value_out_of_range`
+- **THEN** decoding returns `codec::value_out_of_range`
 
 #### Scenario: Many leading zeros
 - **WHEN** `-0x00000000000000001` is decoded as a signed 64-bit integer
@@ -234,11 +234,11 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: Zero byte between digits
 - **WHEN** `31 00 32` is decoded
-- **THEN** decoding returns `codec_invalid_character`
+- **THEN** decoding returns `codec::invalid_character`
 
 #### Scenario: Prefix without digits
 - **WHEN** `0x` followed by `00` is decoded
-- **THEN** decoding returns `codec_invalid_format`
+- **THEN** decoding returns `codec::invalid_format`
 
 ### Requirement: ASCII binary integers
 `codec::ascii::binary<T, Prefix, Width>` SHALL write a number as binary digits, and a negative one as every bit of its two's complement. It supports the prefix policies `none`, `lower` (`0b`), and `upper` (`0B`). Decoding accepts one or more digits, whose value MUST fit the bits of `T`, and `0x00` only after them.
@@ -249,7 +249,7 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: Different width
 - **WHEN** the output is one byte shorter or longer than the text
-- **THEN** encoding returns `codec_value_out_of_range` for the shorter one and leaves it unchanged, and returns the size of the text for the longer one
+- **THEN** encoding returns `codec::output_buffer_too_small` for the shorter one and leaves it unchanged, and returns the size of the text for the longer one
 
 #### Scenario: Every bit by default
 - **WHEN** 5 is encoded as an unsigned 8-bit integer without a prefix
@@ -266,12 +266,12 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: More bits than the type
 - **WHEN** `100000000` is decoded as an unsigned 8-bit integer
-- **THEN** decoding returns `codec_value_out_of_range`
+- **THEN** decoding returns `codec::value_out_of_range`
 
 #### Scenario: Different prefix
 - **GIVEN** a codec with the lower prefix
 - **WHEN** a text with `0B` is decoded
-- **THEN** decoding returns `codec_invalid_format`
+- **THEN** decoding returns `codec::invalid_format`
 
 ### Requirement: ASCII floating-point output
 `codec::ascii::floating_point<T, Format, Precision, Width>` SHALL write `float` and `double` as `std::to_chars` does. `Format` is `general` (the default), `fixed`, or `scientific`. `Precision` defaults to 6, MUST be nonnegative, and may round.
@@ -288,7 +288,7 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: Output too short
 - **WHEN** `-12.5` is encoded into four bytes
-- **THEN** encoding returns `codec_value_out_of_range`
+- **THEN** encoding returns `codec::output_buffer_too_small`
 
 #### Scenario: Unsupported parameters
 - **WHEN** the format is `hex` or the precision is negative
@@ -300,7 +300,7 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 #### Scenario: Format is enforced
 - **GIVEN** the `fixed` format
 - **WHEN** `1e3` is decoded
-- **THEN** decoding returns `codec_invalid_character`
+- **THEN** decoding returns `codec::invalid_character`
 
 #### Scenario: Special values
 - **WHEN** `inf`, `-INFINITY`, or `nan` is decoded
@@ -308,11 +308,11 @@ The letter case SHALL be `lower`, `upper`, or `mixed`. `mixed` accepts both case
 
 #### Scenario: Value outside the type
 - **WHEN** `1e1000` is decoded
-- **THEN** decoding returns `codec_value_out_of_range`
+- **THEN** decoding returns `codec::value_out_of_range`
 
 #### Scenario: Zero byte inside the text
 - **WHEN** `31 00 32 00` is decoded
-- **THEN** decoding returns `codec_invalid_character`
+- **THEN** decoding returns `codec::invalid_character`
 
 ### Requirement: Encoded size
 A codec whose values take the same number of bytes wherever the schema leaves the width open SHALL declare that number as `encoded_size`. The binary integer and floating-point codecs declare `sizeof(T)`. The ASCII codecs MUST NOT declare it, because their size depends on the value.
@@ -326,15 +326,15 @@ A codec whose values take the same number of bytes wherever the schema leaves th
 - **THEN** none of them declares `encoded_size`
 
 ### Requirement: Output that is too short
-An ASCII codec SHALL return `codec_value_out_of_range` whenever its output cannot hold the representation, also when the output is empty. The output is then unspecified, unless the codec promises to leave it unchanged.
+An ASCII codec SHALL return `codec::output_buffer_too_small` whenever its output cannot hold the representation, also when the output is empty. The output is then unspecified, unless the codec promises to leave it unchanged.
 
 #### Scenario: Empty output
 - **WHEN** a number, or a text of one character, is encoded into zero bytes with any ASCII codec
-- **THEN** encoding returns `codec_value_out_of_range`
+- **THEN** encoding returns `codec::output_buffer_too_small`
 
 #### Scenario: One byte missing
 - **WHEN** `-42` is encoded into two bytes with `decimal`
-- **THEN** encoding returns `codec_value_out_of_range`
+- **THEN** encoding returns `codec::output_buffer_too_small`
 
 ### Requirement: Minimum width
 `Width`, the last parameter of every ASCII number codec, SHALL be the smallest number of bytes that `encode` writes. A shorter number gets `0` characters after its sign and prefix, and a longer one is written in full. `Width` MUST be positive. It defaults to 1, and in `binary` to the prefix and every bit of `T`. Decoding does not depend on it.
@@ -428,53 +428,57 @@ An ASCII codec SHALL return `codec_value_out_of_range` whenever its output canno
 - **THEN** encoding returns 2 and leaves the third byte unchanged
 
 ### Requirement: Failed field conversion
-`decode` of a field SHALL return the error that parsing reports for the same value bytes. `encode` MUST return the error of the codec for a `value`, `field_invalid_enum` for a value without a case, `field_invalid_length` or `checksum_invalid` if the codec of that field cannot write it, and `field_invalid_size` for `bytes` that do not have their fixed size.
+`decode` of a field SHALL return the error that parsing reports for the same value bytes. `encode` MUST return the error of the codec for a `value`, a `length`, and a `checksum`, `field::invalid_length` for a size that the number type of the length cannot hold, `field::invalid_enum` for a value without a case, and `field::invalid_size` for `bytes` that do not have their fixed size.
 
 #### Scenario: Bytes that a field rejects
 - **WHEN** a marker, an `enumeration`, a decimal `length`, and a decimal `checksum` decode the byte `x`, which fits none of them
-- **THEN** they return the error of that marker, `field_invalid_enum`, `field_invalid_length`, and `checksum_invalid`
+- **THEN** they return the error of that marker, `field::invalid_enum`, and twice `codec::invalid_character`
 
 #### Scenario: Value without a case
 - **WHEN** an `enumeration` with the values 1 and 2 encodes 3
-- **THEN** it returns `field_invalid_enum`
+- **THEN** it returns `field::invalid_enum`
 
 #### Scenario: Size beyond the length
 - **WHEN** a one-byte binary `length` encodes 256, or a two-digit decimal one encodes 100
-- **THEN** both return `field_invalid_length`
+- **THEN** the first returns `field::invalid_length`, and the second `codec::output_buffer_too_small`
 
 #### Scenario: Checksum beyond its field
 - **WHEN** a two-digit decimal `checksum` encodes 100
-- **THEN** it returns `checksum_invalid`
+- **THEN** it returns `codec::output_buffer_too_small`
 
 #### Scenario: Bytes of another size
 - **WHEN** `bytes<size::fixed<4>>` encode two or five bytes
-- **THEN** both return `field_invalid_size`, because the library invents no padding for them
+- **THEN** both return `field::invalid_size`, because the library invents no padding for them
 
 #### Scenario: Value longer than its field
 - **WHEN** a `text` of five characters is encoded with the size `fixed<4>` into eight bytes
-- **THEN** encoding returns `codec_value_out_of_range`, and the bytes behind the field are unchanged
+- **THEN** encoding returns `codec::output_buffer_too_small`, and the bytes behind the field are unchanged
 
 ### Requirement: Room for a field
-`encode` of a field SHALL return `codec_value_out_of_range` if `output` has no room for a marker, a case, `bytes`, or the width that a size policy or an `encoded_size` states. For such a width, this MUST be reported before a value that the codec cannot write, and the output stays unchanged.
+`encode` of a field SHALL return `field::output_buffer_too_small` if `output` has no room for a marker, a case, `bytes`, or the width that a size policy or an `encoded_size` states. For such a width, this MUST be reported before a value that the codec cannot write, and the output stays unchanged.
 
 #### Scenario: Output too small
 - **WHEN** a two-byte marker, a two-byte case, and two bytes of `bytes` are each encoded into one byte
-- **THEN** each returns `codec_value_out_of_range`
+- **THEN** each returns `field::output_buffer_too_small`
 
 #### Scenario: Output smaller than a fixed field
 - **WHEN** a `value`, an `enumeration`, a `length`, and a `checksum` of at least two bytes are each encoded into one byte
-- **THEN** each returns `codec_value_out_of_range` and leaves the output unchanged
+- **THEN** each returns `field::output_buffer_too_small` and leaves the output unchanged
 
 #### Scenario: Binary value with too little room
 - **WHEN** a 16-bit `integer_be` value of an open size encodes 5 into one byte
-- **THEN** encoding returns `codec_value_out_of_range` and leaves the output unchanged, instead of writing a narrower number
+- **THEN** encoding returns `field::output_buffer_too_small` and leaves the output unchanged, instead of writing a narrower number
+
+#### Scenario: Text with too little room
+- **WHEN** a `text` of three characters with the size `implicit` is encoded into two bytes
+- **THEN** encoding returns `codec::output_buffer_too_small`, the error of the codec
 
 #### Scenario: Neither room nor a possible value
 - **WHEN** a two-digit `length`, a two-digit size prefix, and a two-digit `checksum`, all with a decimal 8-bit codec, encode 100 into one byte, and the first two also encode 300
-- **THEN** each returns `codec_value_out_of_range`
+- **THEN** each returns `field::output_buffer_too_small`
 
 ### Requirement: Conversion of a size prefix
-`size::dynamic<N, Codec>` SHALL provide static functions `decode(bytes)` and `encode(size, output)` for its prefix. `encode` writes exactly `N` bytes, like a `length`. Both return `field_invalid_length` for a size that the prefix cannot state, and `decode` also for one that is too large for `std::size_t` together with the prefix. Without room for the prefix, `encode` returns `codec_value_out_of_range`.
+`size::dynamic<N, Codec>` SHALL provide static functions `decode(bytes)` and `encode(size, output)` for its prefix. `encode` writes exactly `N` bytes, like a `length`. Both return an error of the codec unchanged. `encode` returns `field::invalid_length` for a size that the number type of the codec cannot hold, and `decode` for one that is too large for `std::size_t` together with the prefix. Without room for the prefix, `encode` returns `field::output_buffer_too_small`.
 
 #### Scenario: Prefix in both directions
 - **GIVEN** a two-byte prefix with a 16-bit `integer_be`, and a three-byte one with a decimal codec
@@ -483,12 +487,19 @@ An ASCII codec SHALL return `codec_value_out_of_range` whenever its output canno
 
 #### Scenario: Size beyond the prefix
 - **WHEN** a one-byte binary prefix encodes 256, or a two-digit decimal one encodes 100
-- **THEN** both return `field_invalid_length`
+- **THEN** the first returns `field::invalid_length`, and the second `codec::output_buffer_too_small`
 
 #### Scenario: Output smaller than the prefix
 - **WHEN** a two-byte prefix is encoded into one byte
-- **THEN** encoding returns `codec_value_out_of_range`
+- **THEN** encoding returns `field::output_buffer_too_small`
 
 #### Scenario: Unusable prefix bytes
 - **WHEN** a one-character decimal prefix decodes `x`, or an eight-byte binary one decodes eight bytes `FF`
-- **THEN** both return `field_invalid_length`
+- **THEN** the first returns `codec::invalid_character`, and the second `field::invalid_length`
+
+### Requirement: Errors of a codec
+The error type of `decode` and `encode` MUST convert to `polyglot::error` and MUST NOT be a bare enumeration. A library codec SHALL use `elib::error<err::codec>`, so it cannot return an error of another module. A codec of the application MAY use `elib::error` of its own enumeration, or `polyglot::error` to return errors of several modules.
+
+#### Scenario: [compile-check] Error type of an own codec
+- **WHEN** a `value`, a `length`, a `checksum`, or a size prefix uses a codec whose `decode` and `encode` return `elib::error` of an enumeration of the application, or `polyglot::error`
+- **THEN** the declaration is valid

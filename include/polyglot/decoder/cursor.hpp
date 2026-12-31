@@ -24,7 +24,7 @@ namespace polyglot::detail
     static constexpr std::size_t unbounded = std::numeric_limits<std::size_t>::max();
 
     //! The input may reach beyond the end. Overflow is reported when an element cannot fit that end.
-    constexpr explicit cursor(byte_view input, std::size_t end = unbounded, error overflow = err::id::field_invalid_size)
+    constexpr explicit cursor(byte_view input, std::size_t end = unbounded, error overflow = err::decoder::invalid_size)
       : m_input{input}
       , m_end{end}
       , m_overflow{overflow}
@@ -74,7 +74,7 @@ namespace polyglot::detail
         return std::unexpected(m_overflow);
 
       if (count > m_input.size())
-        return std::unexpected(err::id::frame_not_ready);
+        return std::unexpected(err::decoder::frame_not_ready);
 
       const auto bytes = m_input.first(count);
       advance(count);
@@ -94,7 +94,7 @@ namespace polyglot::detail
       for (std::size_t i = 0; i < first.size() + second.size(); ++i)
       {
         if (i == bytes.size())
-          return std::unexpected(err::id::frame_not_ready);
+          return std::unexpected(err::decoder::frame_not_ready);
 
         if (bytes[i] != (i < first.size() ? first[i] : second[i - first.size()]))
           return false;
@@ -129,6 +129,6 @@ namespace polyglot::detail
     byte_view   m_input;                // Arrived bytes from the position on. They may reach beyond the end.
     std::size_t m_position = 0;
     std::size_t m_end      = unbounded; // Permitted end, counted from the position.
-    error       m_overflow = err::id::field_invalid_size;
+    error       m_overflow = err::decoder::invalid_size;
   };
 }
